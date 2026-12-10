@@ -18,7 +18,7 @@ workflows:
     scripts:
       - flutter pub get
       - xcode-project use-profiles
-      - flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
+      - flutter build ipa --release --dart-define=APP_API_KEY=$APP_API_KEY --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -48,7 +48,7 @@ workflows:
     scripts:
       - flutter pub get
       - xcode-project use-profiles
-      - flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
+      - flutter build ipa --release --dart-define=APP_API_KEY=$APP_API_KEY --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa

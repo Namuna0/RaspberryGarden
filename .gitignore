@@ -45,3 +45,5 @@ web/.dart_tool/
 
 *.log
 *.tmp
+# Android のバグレポート
+bugreport-*.zip
