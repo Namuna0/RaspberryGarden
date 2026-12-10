@@ -7,10 +7,12 @@ import '../routes/application_api.dart';
 import '../routes/white_fade.dart';
 import '../services/app_user_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/battle_unit.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
 
-/// バトル画面。戦況を見ながら、チャットと同じ戦闘コマンドを送る。
+/// バトル画面。戦場に味方とエネミーを並べ、HP の増減を数字で出す。
+/// 操作はチャットと同じコマンドを送る。チャットの記録は「ログ」で確認する。
 class BattlePage extends StatefulWidget {
   const BattlePage({super.key, this.onOpenMenu});
 
@@ -22,17 +24,23 @@ class BattlePage extends StatefulWidget {
 
 class _BattlePageState extends State<BattlePage> with SingleTickerProviderStateMixin {
   static const _interval = Duration(seconds: 2);
+  static const _floatDuration = Duration(milliseconds: 1300);
 
   late final AnimationController _fade;
-  final _numberCtrl = TextEditingController();
+  final _textCtrl = TextEditingController();
   final _focusNode = FocusNode();
 
   Timer? _timer;
   bool _refreshing = false;
   String? _appUserId;
   BattleStatus _status = BattleStatus.none;
-  List<DiscordMessage> _notices = [];
+  List<DiscordMessage> _messages = [];
   String? _error;
+
+  // HP の増減を数字で出すための、前回の HP と表示中の数字。
+  final Map<String, double> _lastHp = {};
+  final List<BattleFloat> _floats = [];
+  int _floatSeq = 0;
 
   @override
   void initState() {
@@ -55,12 +63,12 @@ class _BattlePageState extends State<BattlePage> with SingleTickerProviderStateM
   void dispose() {
     _timer?.cancel();
     _fade.dispose();
-    _numberCtrl.dispose();
+    _textCtrl.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  /// 戦況と、Bot からの最新の案内（スキル一覧・対象の選択など）を読む。
+  /// 戦況とチャットを読む。HP が変わった人には数字を出す。
   Future<void> _refresh() async {
     final me = _appUserId;
     if (me == null || _refreshing) return;
@@ -75,17 +83,70 @@ class _BattlePageState extends State<BattlePage> with SingleTickerProviderStateM
           ? await fetchDiscordMessages(baseUrl: AppConfig.baseUrl, apiKey: AppConfig.apiKey)
           : <DiscordMessage>[];
       if (!mounted) return;
+      final floats = _damageFloats(status);
       setState(() {
         _status = status;
-        _notices = messages.where((m) => m.appUserId == null).toList().reversed.take(3).toList().reversed.toList();
+        _messages = messages;
         _error = null;
+        _floats.addAll(floats);
       });
+      for (final f in floats) {
+        Timer(_floatDuration, () {
+          if (mounted) setState(() => _floats.removeWhere((x) => x.id == f.id));
+        });
+      }
     } catch (e) {
       debugPrint('battle refresh error: $e');
       if (mounted) setState(() => _error = '通信できませんでした');
     } finally {
       _refreshing = false;
     }
+  }
+
+  static double? _hpOf(BattleActor a) {
+    for (final r in a.resources) {
+      if (r.name == 'HP') return r.value;
+    }
+    return null;
+  }
+
+  static String _fmt(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+  /// 前回から HP が変わった人の数字を作る。戦闘が無いときは記録を消す。
+  List<BattleFloat> _damageFloats(BattleStatus status) {
+    if (!status.inCombat || !status.started) {
+      _lastHp.clear();
+      return [];
+    }
+    final out = <BattleFloat>[];
+    final next = <String, double>{};
+    for (final a in status.actors) {
+      final hp = _hpOf(a);
+      if (hp == null) continue;
+      next[a.id] = hp;
+      final prev = _lastHp[a.id];
+      if (prev != null && prev != hp) {
+        final diff = hp - prev;
+        out.add(BattleFloat(
+          id: ++_floatSeq,
+          actorId: a.id,
+          text: diff < 0 ? '-${_fmt(-diff)}' : '+${_fmt(diff)}',
+          heal: diff > 0,
+        ));
+      }
+    }
+    _lastHp
+      ..clear()
+      ..addAll(next);
+    return out;
+  }
+
+  /// 最新の案内（Bot の返事。アプリから送った発言は除く）。
+  DiscordMessage? get _latestNotice {
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      if (_messages[i].appUserId == null) return _messages[i];
+    }
+    return null;
   }
 
   /// チャットと同じコマンドを、このユーザーの操作として送る。
@@ -108,57 +169,73 @@ class _BattlePageState extends State<BattlePage> with SingleTickerProviderStateM
     }
   }
 
-  Future<void> _sendNumber() async {
-    final text = _numberCtrl.text.trim();
+  Future<void> _sendText() async {
+    final text = _textCtrl.text.trim();
     if (text.isEmpty) return;
-    _numberCtrl.clear();
+    _textCtrl.clear();
     await _send('?s $text');
     if (mounted) _focusNode.requestFocus();
   }
 
-  Widget _buildNoCombat() {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-        decoration: glassCard(opacity: 0.9),
-        child: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('⚔', style: TextStyle(fontSize: 30)),
-            SizedBox(height: 6),
-            Text(
-              '戦闘は始まっていません。\nチャットで「?enc エリア名」と入力すると\n戦闘が始まります。',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.7),
-            ),
-          ],
-        ),
-      ),
+  void _openLog() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _LogSheet(messages: _messages),
     );
   }
 
-  Widget _buildBattle() {
+  Widget _buildField() {
     final s = _status;
-    final allies = s.actors.where((a) => a.team == '味方').toList();
+    if (!s.started) {
+      return Center(
+        child: _InfoCard(text: '参加者を集めています。\nチャットで「?add party」と入力してください。'),
+      );
+    }
     final enemies = s.actors.where((a) => a.team != '味方').toList();
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        _TurnBar(status: s),
-        if (_notices.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _NoticeBox(messages: _notices),
+    final allies = s.actors.where((a) => a.team == '味方').toList();
+
+    Widget row(List<BattleActor> list) => Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 12,
+          children: [
+            for (final a in list)
+              BattleUnit(
+                actor: a,
+                active: s.actionable.contains(a.name),
+                floats: _floats.where((f) => f.actorId == a.id).toList(),
+              ),
+          ],
+        );
+
+    // 戦場：上がエネミー、下が味方。行動できるキャラクターは金色に光る。
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+      decoration: glassCard(radius: 24, opacity: 0.45),
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              const SizedBox(height: 34),
+              Expanded(child: Center(child: SingleChildScrollView(child: row(enemies)))),
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+                color: Colors.white.withValues(alpha: 0.9),
+              ),
+              Expanded(child: Center(child: SingleChildScrollView(child: row(allies)))),
+            ],
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Center(child: _TurnChip(status: s)),
+          ),
         ],
-        const SizedBox(height: 8),
-        if (!s.started)
-          _Notice(text: '参加者を集めています。チャットで「?add party」と入力してください。')
-        else ...[
-          if (enemies.isNotEmpty) const _SectionLabel('エネミー'),
-          for (final a in enemies) _ActorCard(actor: a, actionable: s.actionable.contains(a.name)),
-          if (allies.isNotEmpty) const _SectionLabel('味方'),
-          for (final a in allies) _ActorCard(actor: a, actionable: s.actionable.contains(a.name)),
-        ],
-      ],
+      ),
     );
   }
 
@@ -181,27 +258,35 @@ class _BattlePageState extends State<BattlePage> with SingleTickerProviderStateM
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     PageHeader(title: 'バトル', icon: Icons.shield_rounded, onMenu: widget.onOpenMenu),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: _error != null
                           ? Center(child: Text(_error!, style: const TextStyle(color: AppColors.ink)))
-                          : !inCombat
-                              ? _buildNoCombat()
-                              : _buildBattle(),
+                          : inCombat
+                              ? _buildField()
+                              : Center(
+                                  child: _InfoCard(
+                                    text: '⚔ 戦闘は始まっていません。\nチャットで「?enc エリア名」と入力すると\n戦闘が始まります。',
+                                  ),
+                                ),
                     ),
                     if (inCombat) ...[
                       const SizedBox(height: 8),
-                      _ActionBar(onSend: _send),
+                      _MessageWindow(notice: _latestNotice, onLog: _openLog),
                       const SizedBox(height: 8),
+                      _CommandWindow(onSend: _send),
+                      const SizedBox(height: 6),
+                      _NumberPad(onSend: _send),
+                      const SizedBox(height: 6),
                       Material(
                         color: Colors.transparent,
                         child: PillInputBar(
-                          controller: _numberCtrl,
+                          controller: _textCtrl,
                           focusNode: _focusNode,
-                          hintText: 'スキル・対象の番号（例：1）',
+                          hintText: '名前・番号で選ぶ（例：1）',
                           buttonIcon: Icons.north_east_rounded,
                           textInputAction: TextInputAction.send,
-                          onSubmit: _sendNumber,
+                          onSubmit: _sendText,
                         ),
                       ),
                     ],
@@ -217,77 +302,44 @@ class _BattlePageState extends State<BattlePage> with SingleTickerProviderStateM
   }
 }
 
-class _TurnBar extends StatelessWidget {
-  const _TurnBar({required this.status});
+class _TurnChip extends StatelessWidget {
+  const _TurnChip({required this.status});
 
   final BattleStatus status;
 
   @override
   Widget build(BuildContext context) {
+    final side = status.resultPhase
+        ? '結果'
+        : status.activeTeam.isEmpty
+            ? ''
+            : '${status.activeTeam}の番';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: glassCard(radius: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.blush, width: 1.5),
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('ターン ', style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
-          Text('${status.turn}',
-              style: const TextStyle(color: AppColors.raspberry, fontSize: 18, fontWeight: FontWeight.bold)),
-          const Spacer(),
-          if (status.resultPhase)
-            const _Chip(label: '結果', strong: true)
-          else if (status.activeTeam.isNotEmpty)
-            _Chip(label: '${status.activeTeam}の番', strong: true),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActorCard extends StatelessWidget {
-  const _ActorCard({required this.actor, required this.actionable});
-
-  final BattleActor actor;
-  final bool actionable;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: glassCard(radius: 18).copyWith(
-        border: Border.all(
-          color: actor.mine ? AppColors.raspberry : Colors.white,
-          width: actor.mine ? 2 : 1.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (actor.mine) const Padding(
-                padding: EdgeInsets.only(right: 4),
-                child: Text('♡', style: TextStyle(color: AppColors.raspberry)),
-              ),
-              Expanded(
-                child: Text(
-                  actor.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-              ),
-              _Chip(label: actor.state, strong: actionable),
-            ],
+          Text(
+            'ターン ${status.turn}',
+            style: const TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 6),
-          for (final r in actor.resources) _ResourceBar(resource: r),
-          if (actor.buffs.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [for (final b in actor.buffs) _Chip(label: b)],
+          if (side.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.raspberry,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                side,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ],
@@ -296,166 +348,263 @@ class _ActorCard extends StatelessWidget {
   }
 }
 
-class _ResourceBar extends StatelessWidget {
-  const _ResourceBar({required this.resource});
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.text});
 
-  final BattleResource resource;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final ratio = resource.max <= 0 ? 0.0 : (resource.value / resource.max).clamp(0.0, 1.0).toDouble();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+      decoration: glassCard(opacity: 0.9),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.7),
+      ),
+    );
+  }
+}
+
+/// 最新の案内（Bot の返事など）を1枚のメッセージ窓に出す。長い時はスクロールする。
+class _MessageWindow extends StatelessWidget {
+  const _MessageWindow({required this.notice, required this.onLog});
+
+  final DiscordMessage? notice;
+  final VoidCallback onLog;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
+      decoration: glassCard(radius: 16, opacity: 0.94),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 42,
-            child: Text(resource.name, style: const TextStyle(color: AppColors.inkSoft, fontSize: 12)),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 9,
-                backgroundColor: AppColors.blush,
-                valueColor: const AlwaysStoppedAnimation(AppColors.raspberry),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  notice?.user ?? '案内',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.raspberry, fontSize: 12, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
+              TextButton.icon(
+                onPressed: onLog,
+                icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                label: const Text('ログ'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.raspberry,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
           ),
-          SizedBox(
-            width: 70,
-            child: Text(
-              '${_num(resource.value)}/${_num(resource.max)}',
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: AppColors.ink, fontSize: 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 72),
+            child: SingleChildScrollView(
+              child: Text(
+                notice?.content ?? '（まだ案内はありません）',
+                style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+              ),
             ),
           ),
         ],
       ),
     );
   }
-
-  static String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+/// 行動のコマンド（宣言・決定・取消・行動終了・状況）。
+class _CommandWindow extends StatelessWidget {
+  const _CommandWindow({required this.onSend});
 
-  final String text;
+  final Future<void> Function(String command) onSend;
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-      child: Text(text, style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold)),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, this.strong = false});
-
-  final String label;
-  final bool strong;
+  static const _commands = [
+    ('宣言', '?dec'),
+    ('決定', '?y'),
+    ('取消', '?n'),
+    ('行動終了', '?end'),
+    ('状況', '?battle status'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: strong ? AppColors.raspberry : AppColors.blush.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(10),
+      padding: const EdgeInsets.all(5),
+      decoration: glassCard(radius: 16, opacity: 0.94),
+      child: Row(
+        children: [
+          for (final (label, command) in _commands)
+            Expanded(
+              child: _CommandButton(
+                label: label,
+                primary: command == '?y',
+                onTap: () => onSend(command),
+              ),
+            ),
+        ],
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: strong ? Colors.white : AppColors.ink,
-          fontSize: 11.5,
-          fontWeight: strong ? FontWeight.bold : FontWeight.normal,
+    );
+  }
+}
+
+class _CommandButton extends StatelessWidget {
+  const _CommandButton({required this.label, required this.primary, required this.onTap});
+
+  final String label;
+  final bool primary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          height: 38,
+          decoration: BoxDecoration(
+            gradient: primary ? AppColors.gradient : null,
+            color: primary ? null : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: primary ? null : Border.all(color: AppColors.blush, width: 1.5),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: primary ? Colors.white : AppColors.raspberry,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _Notice extends StatelessWidget {
-  const _Notice({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: glassCard(radius: 18),
-      child: Text(text, style: const TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.6)),
-    );
-  }
-}
-
-/// Bot からの最新の案内（スキル一覧・選択の質問など）。
-class _NoticeBox extends StatelessWidget {
-  const _NoticeBox({required this.messages});
-
-  final List<DiscordMessage> messages;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: glassCard(radius: 18, opacity: 0.94),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('案内', style: TextStyle(color: AppColors.raspberry, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          for (final m in messages)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(m.content, style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.6)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionBar extends StatelessWidget {
-  const _ActionBar({required this.onSend});
+/// 対象・スキルの番号を1〜10で選ぶ（?s 番号）。
+class _NumberPad extends StatelessWidget {
+  const _NumberPad({required this.onSend});
 
   final Future<void> Function(String command) onSend;
 
   @override
   Widget build(BuildContext context) {
-    const actions = [
-      ('宣言', '?dec'),
-      ('決定', '?y'),
-      ('取消', '?n'),
-      ('行動終了', '?end'),
-      ('状況', '?battle status'),
-    ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (label, command) in actions)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
+    return Row(
+      children: [
+        for (var n = 1; n <= 10; n++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Material(
-                color: Colors.white,
-                shape: const StadiumBorder(side: BorderSide(color: AppColors.blush, width: 1.5)),
-                child: InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: () => onSend(command),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Text(label,
-                        style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold)),
+                color: Colors.transparent,
+                child: Ink(
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.blush, width: 1.5),
+                  ),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => onSend('?s $n'),
+                    child: Center(
+                      child: Text(
+                        '$n',
+                        style: const TextStyle(
+                          color: AppColors.raspberry,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 戦闘ログ（チャットの記録）。新しいものを上にして確認する。
+class _LogSheet extends StatelessWidget {
+  const _LogSheet({required this.messages});
+
+  final List<DiscordMessage> messages;
+
+  static String _hhmm(DateTime t) {
+    final l = t.toLocal();
+    return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.of(context).size.height * 0.7;
+    final newestFirst = messages.reversed.toList();
+    return Container(
+      height: height,
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      decoration: glassCard(radius: 24, opacity: 0.97),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.receipt_long_rounded, color: AppColors.raspberry, size: 18),
+              const SizedBox(width: 6),
+              const Text(
+                '戦闘ログ（記録）',
+                style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
+              ),
+              const Spacer(),
+              Text('${messages.length}件', style: const TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+            ],
+          ),
+          const Divider(color: AppColors.blush),
+          Expanded(
+            child: newestFirst.isEmpty
+                ? const Center(
+                    child: Text('まだ記録がありません', style: TextStyle(color: AppColors.inkSoft)),
+                  )
+                : ListView.separated(
+                    itemCount: newestFirst.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final m = newestFirst[i];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${m.user}  ${_hhmm(m.time)}',
+                            style: const TextStyle(color: AppColors.inkSoft, fontSize: 11),
+                          ),
+                          SelectableText(
+                            m.content,
+                            style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+          ),
         ],
       ),
     );
