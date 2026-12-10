@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../models/battle_status.dart';
 import '../models/discord_message.dart';
 
 Future<String> fetchChannelName({
@@ -102,4 +103,21 @@ Future<String?> fetchSkillText({
 
   final data = jsonDecode(res.body) as Map<String, dynamic>;
   return data['text']?.toString();
+}
+Future<BattleStatus> fetchBattleStatus({
+  required String baseUrl,
+  required String apiKey,
+  required String appUserId,
+}) async {
+  final uri = Uri.parse('$baseUrl/api/battle/status').replace(
+    queryParameters: {'me': appUserId},
+  );
+
+  final res = await http.get(uri, headers: {'X-API-KEY': apiKey});
+
+  if (res.statusCode != 200) {
+    throw Exception('Failed: ${res.statusCode} ${res.body}');
+  }
+
+  return BattleStatus.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
 }

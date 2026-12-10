@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'battle_page.dart';
 import 'database_searcher.dart';
 import 'home_menu_page.dart';
 
@@ -53,6 +54,7 @@ class _AppShellState extends State<AppShell>
             children: [
               HomeMenuPage(onOpenMenu: _openMenu),
               DatabaseSearcher(onOpenMenu: _openMenu),
+              BattlePage(onOpenMenu: _openMenu),
             ],
           ),
           Positioned(
@@ -137,6 +139,13 @@ class _AppShellState extends State<AppShell>
                               label: 'データ検索',
                               selected: _pageIndex == 1,
                               onTap: () => _switchPage(1),
+                            ),
+                            const SizedBox(height: 6),
+                            _MenuItem(
+                              icon: Icons.shield_rounded,
+                              label: 'バトル',
+                              selected: _pageIndex == 2,
+                              onTap: () => _switchPage(2),
                             ),
                           ],
                         ),
