@@ -179,7 +179,7 @@ class _DatabaseSearcherState extends State<DatabaseSearcher>
             Text('🍓', style: TextStyle(fontSize: 30)),
             SizedBox(height: 6),
             Text(
-              'スキル・アイテム・エネミーなど\n調べたい名前を入れてね',
+              'スキル・アイテム・エネミーなど、\n調べたい名前を入力してください。',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.6),
             ),
