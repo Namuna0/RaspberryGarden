@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'battle_page.dart';
+import 'character_login_page.dart';
+import 'character_text_page.dart';
 import 'database_searcher.dart';
 import 'home_menu_page.dart';
 
@@ -55,6 +57,35 @@ class _AppShellState extends State<AppShell>
               HomeMenuPage(onOpenMenu: _openMenu),
               DatabaseSearcher(onOpenMenu: _openMenu),
               BattlePage(onOpenMenu: _openMenu),
+              CharacterLoginPage(active: _pageIndex == 3, onOpenMenu: _openMenu),
+              CharacterTextPage(
+                title: 'ステータス',
+                icon: Icons.person_rounded,
+                active: _pageIndex == 4,
+                sections: const [
+                  CharacterSection('ステータス', '/api/character/status'),
+                  CharacterSection('リソース', '/api/character/resources'),
+                ],
+                onOpenMenu: _openMenu,
+                onGoLogin: () => _switchPage(3),
+              ),
+              CharacterTextPage(
+                title: '装備',
+                icon: Icons.checkroom_rounded,
+                active: _pageIndex == 5,
+                sections: const [CharacterSection('装備', '/api/character/equipment')],
+                onOpenMenu: _openMenu,
+                onGoLogin: () => _switchPage(3),
+              ),
+              CharacterTextPage(
+                title: '所有品',
+                icon: Icons.inventory_2_rounded,
+                active: _pageIndex == 6,
+                pageable: true,
+                sections: const [CharacterSection('所有品', '/api/character/inventory')],
+                onOpenMenu: _openMenu,
+                onGoLogin: () => _switchPage(3),
+              ),
             ],
           ),
           Positioned(
@@ -146,6 +177,34 @@ class _AppShellState extends State<AppShell>
                               label: 'バトル',
                               selected: _pageIndex == 2,
                               onTap: () => _switchPage(2),
+                            ),
+                            const SizedBox(height: 6),
+                            _MenuItem(
+                              icon: Icons.login_rounded,
+                              label: 'ログイン',
+                              selected: _pageIndex == 3,
+                              onTap: () => _switchPage(3),
+                            ),
+                            const SizedBox(height: 6),
+                            _MenuItem(
+                              icon: Icons.person_rounded,
+                              label: 'ステータス',
+                              selected: _pageIndex == 4,
+                              onTap: () => _switchPage(4),
+                            ),
+                            const SizedBox(height: 6),
+                            _MenuItem(
+                              icon: Icons.checkroom_rounded,
+                              label: '装備',
+                              selected: _pageIndex == 5,
+                              onTap: () => _switchPage(5),
+                            ),
+                            const SizedBox(height: 6),
+                            _MenuItem(
+                              icon: Icons.inventory_2_rounded,
+                              label: '所有品',
+                              selected: _pageIndex == 6,
+                              onTap: () => _switchPage(6),
                             ),
                           ],
                         ),
