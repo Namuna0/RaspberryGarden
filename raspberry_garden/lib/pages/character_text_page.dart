@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import '../config/app_config.dart';
-import '../routes/character_api.dart';
-import '../routes/white_fade.dart';
-import '../services/app_user_service.dart';
+
+import '../api/api_client.dart';
+import '../models/character.dart';
+import '../session/app_session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/character_text_view.dart';
+import '../widgets/character/character_text_view.dart';
+import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
-/// 読み込む表示（見出しと API の経路）。
+/// 表示する見出しと、読み込む API の経路の組。
 class CharacterSection {
   const CharacterSection(this.label, this.path);
 
@@ -19,6 +20,7 @@ class CharacterSection {
 class CharacterTextPage extends StatefulWidget {
   const CharacterTextPage({
     super.key,
+    required this.session,
     required this.title,
     required this.icon,
     required this.sections,
@@ -28,6 +30,7 @@ class CharacterTextPage extends StatefulWidget {
     this.onGoLogin,
   });
 
+  final AppSession session;
   final String title;
   final IconData icon;
   final List<CharacterSection> sections;
@@ -38,36 +41,34 @@ class CharacterTextPage extends StatefulWidget {
   /// 今この画面が表示されているか。表示になったとき読み直す。
   final bool active;
   final VoidCallback? onOpenMenu;
+
+  /// 未ログインのときに出す「ログイン画面へ」の動き。
   final VoidCallback? onGoLogin;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
 }
 
-class _CharacterTextPageState extends State<CharacterTextPage> with SingleTickerProviderStateMixin {
-  late final AnimationController _fade;
-  String? _appUserId;
+class _CharacterTextPageState extends State<CharacterTextPage> {
+  static const _maxPage = 999;
+
   bool _loading = false;
   bool _loaded = false;
   String? _error;
-  String _name = '';
-  int? _page;
-  final Map<String, String> _texts = {};
+
+  /// 未ログインのときは true（ログイン画面への案内を出す）。
+  bool _needsLogin = false;
+
+  /// 利用者が選んだページ（所有品）。null のときは Bot が覚えている今のページ。
+  int? _requestedPage;
+
+  /// 見出しの経路ごとに読んだ結果。
+  Map<String, CharacterText> _results = {};
 
   @override
   void initState() {
     super.initState();
-    _fade = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-      value: 1.0,
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await _fade.reverse().timeout(const Duration(milliseconds: 500), onTimeout: () {});
-      _appUserId = await AppUserService.getOrCreateAppUserId();
-      if (widget.active) await _load();
-    });
+    if (widget.active) _load();
   }
 
   @override
@@ -77,43 +78,34 @@ class _CharacterTextPageState extends State<CharacterTextPage> with SingleTicker
     if (widget.active && !oldWidget.active) _load();
   }
 
-  @override
-  void dispose() {
-    _fade.dispose();
-    super.dispose();
-  }
-
   Future<void> _load() async {
-    final me = _appUserId;
-    if (me == null || _loading) return;
+    if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;
+      _needsLogin = false;
     });
+
     try {
-      final texts = <String, String>{};
-      var name = '';
-      for (final s in widget.sections) {
-        final r = await fetchCharacterText(
-          baseUrl: AppConfig.baseUrl,
-          apiKey: AppConfig.apiKey,
-          appUserId: me,
+      final entries = await Future.wait(widget.sections.map((s) async {
+        final text = await widget.session.character.text(
           path: s.path,
-          page: widget.pageable ? _page : null,
+          me: widget.session.userId,
+          page: widget.pageable ? _requestedPage : null,
         );
-        texts[s.path] = r.text;
-        name = r.name;
-      }
+        return MapEntry(s.path, text);
+      }));
       if (!mounted) return;
       setState(() {
-        _texts
-          ..clear()
-          ..addAll(texts);
-        _name = name;
+        _results = Map.fromEntries(entries);
         _loaded = true;
       });
-    } on CharacterApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _needsLogin = e.statusCode == 409;
+      });
     } catch (e) {
       debugPrint('character load error: $e');
       if (mounted) setState(() => _error = '通信できませんでした');
@@ -122,15 +114,20 @@ class _CharacterTextPageState extends State<CharacterTextPage> with SingleTicker
     }
   }
 
-  /// 所有品の「✥ページN」からページ番号を読む。
+  String get _name => _results.isEmpty ? '' : _results.values.first.name;
+
+  /// 今表示しているページ番号。選んだ番号があればそれ、無ければ文章の「✥ページN」、それも無ければ 1。
   int get _shownPage {
-    final m = RegExp(r'✥ページ(\d+)').firstMatch(_texts.values.join('\n'));
-    return _page ?? (m == null ? 1 : int.parse(m.group(1)!));
+    if (_requestedPage != null) return _requestedPage!;
+    for (final text in _results.values) {
+      final page = text.page;
+      if (page != null) return page;
+    }
+    return 1;
   }
 
   void _turnPage(int delta) {
-    final next = (_shownPage + delta).clamp(1, 999).toInt();
-    setState(() => _page = next);
+    setState(() => _requestedPage = (_shownPage + delta).clamp(1, _maxPage).toInt());
     _load();
   }
 
@@ -179,9 +176,8 @@ class _CharacterTextPageState extends State<CharacterTextPage> with SingleTicker
     );
   }
 
-  Widget _body() {
+  Widget _content() {
     if (_error != null) {
-      final needsLogin = _error!.contains('ログイン');
       return Center(
         child: Container(
           padding: const EdgeInsets.all(20),
@@ -189,8 +185,12 @@ class _CharacterTextPageState extends State<CharacterTextPage> with SingleTicker
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, height: 1.6)),
-              if (needsLogin && widget.onGoLogin != null) ...[
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.ink, height: 1.6),
+              ),
+              if (_needsLogin && widget.onGoLogin != null) ...[
                 const SizedBox(height: 12),
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: AppColors.raspberry),
@@ -212,14 +212,17 @@ class _CharacterTextPageState extends State<CharacterTextPage> with SingleTicker
         for (final s in widget.sections) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-            child: Text(s.label, style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold)),
+            child: Text(
+              s.label,
+              style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
+            ),
           ),
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
             decoration: glassCard(radius: 18, opacity: 0.93),
-            child: CharacterTextView(text: _texts[s.path] ?? ''),
+            child: CharacterTextView(text: _results[s.path]?.text ?? ''),
           ),
         ],
       ],
@@ -228,29 +231,13 @@ class _CharacterTextPageState extends State<CharacterTextPage> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        fit: StackFit.expand,
+    return GardenPage(
+      header: PageHeader(title: widget.title, icon: widget.icon, onMenu: widget.onOpenMenu),
+      body: Column(
         children: [
-          Image.asset('assets/images/main.png', fit: BoxFit.cover),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PageHeader(title: widget.title, icon: widget.icon, onMenu: widget.onOpenMenu),
-                  const SizedBox(height: 8),
-                  _toolbar(),
-                  const SizedBox(height: 8),
-                  Expanded(child: _body()),
-                ],
-              ),
-            ),
-          ),
-          WhiteFadeOverlay(animation: _fade, curve: Curves.easeOut),
+          _toolbar(),
+          const SizedBox(height: 8),
+          Expanded(child: _content()),
         ],
       ),
     );

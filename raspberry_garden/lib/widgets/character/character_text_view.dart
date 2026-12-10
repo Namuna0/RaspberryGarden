@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import '../../theme/app_theme.dart';
 
 /// キャラクターの文章を見やすく表示する。
 /// ●見出し、【項目】（ラベル＋値）、《名前》×数（名前と数を左右に分ける）、✥ページ、―― のフレーバー。

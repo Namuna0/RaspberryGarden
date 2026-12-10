@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+/// 白いフェード。animation が 0 のとき透明、1 のとき真っ白になる。
 class WhiteFadeOverlay extends StatelessWidget {
   const WhiteFadeOverlay({
     super.key,
@@ -12,20 +13,18 @@ class WhiteFadeOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(parent: animation, curve: curve);
-
     return IgnorePointer(
-      ignoring: true,
       child: AnimatedBuilder(
-        animation: curved,
-        builder: (_, __) => Container(
-          color: Colors.white.withOpacity(curved.value),
+        animation: animation,
+        builder: (_, _) => ColoredBox(
+          color: Colors.white.withValues(alpha: curve.transform(animation.value)),
         ),
       ),
     );
   }
 }
 
+/// 白くフェードアウトしてから、次の画面に置き換える。
 Future<void> whiteFadeReplace({
   required BuildContext context,
   required AnimationController controller,
@@ -37,7 +36,7 @@ Future<void> whiteFadeReplace({
   Navigator.of(context).pushReplacement(
     PageRouteBuilder(
       transitionDuration: Duration.zero,
-      pageBuilder: (_, __, ___) => nextPage,
+      pageBuilder: (_, _, _) => nextPage,
     ),
   );
 }

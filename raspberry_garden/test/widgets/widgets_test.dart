@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/navigation/app_section.dart';
+import 'package:raspberry_garden/navigation/side_menu.dart';
+import 'package:raspberry_garden/widgets/battle/battle_unit.dart';
+import 'package:raspberry_garden/widgets/character/character_text_view.dart';
+import 'package:raspberry_garden/widgets/data/data_text_view.dart';
+
+Widget _host(Widget child) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(child: child),
+      ),
+    );
+
+void main() {
+  testWidgets('データの文章：見出しの名前と、【項目】の値を表示する', (tester) async {
+    await tester.pumpWidget(_host(const DataTextView(text: '《マナアロー》\n【消費リソース】ACT-6, MP-6')));
+
+    expect(find.textContaining('マナアロー'), findsOneWidget);
+    expect(find.textContaining('ACT-6, MP-6'), findsOneWidget);
+  });
+
+  testWidgets('キャラクターの文章：●見出しと、《項目》の名前を表示する', (tester) async {
+    await tester.pumpWidget(_host(const CharacterTextView(text: '●技能\n《マナアロー》 100')));
+
+    expect(find.text('技能'), findsOneWidget);
+    expect(find.text('マナアロー'), findsOneWidget);
+    expect(find.text('100'), findsOneWidget);
+  });
+
+  testWidgets('戦場の1体：HP の現在値と最大値をゲージの横に出す', (tester) async {
+    const actor = BattleActor(
+      id: 'p1',
+      name: 'ミルフィ',
+      team: '味方',
+      isNpc: false,
+      mine: true,
+      state: '行動前',
+      act: 4,
+      resources: [
+        BattleResource(name: 'HP', value: 22, max: 30),
+        BattleResource(name: 'MP', value: 12, max: 20),
+      ],
+      buffs: [],
+    );
+
+    await tester.pumpWidget(_host(const BattleUnit(actor: actor)));
+
+    expect(find.text('ミルフィ'), findsOneWidget);
+    expect(find.text('22/30'), findsOneWidget);
+    expect(find.text('12/20'), findsOneWidget);
+  });
+
+  testWidgets('メニュー：全部の画面の名前が並び、選ぶと onSelect が呼ばれる', (tester) async {
+    AppSection? picked;
+    late final AnimationController menu;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        menu = AnimationController(vsync: tester, value: 1);
+        return Scaffold(
+          body: SideMenu(
+            animation: menu,
+            selected: AppSection.chat,
+            onSelect: (s) => picked = s,
+            onClose: () {},
+          ),
+        );
+      }),
+    ));
+    await tester.pump();
+
+    for (final section in AppSection.values) {
+      expect(find.text(section.label), findsOneWidget);
+    }
+
+    await tester.tap(find.text('バトル'));
+    await tester.pump();
+
+    expect(picked, AppSection.battle);
+    menu.dispose();
+  });
+}

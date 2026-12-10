@@ -1,29 +1,37 @@
 import 'package:flutter/material.dart';
-import '../config/app_config.dart';
-import '../routes/character_api.dart';
-import '../routes/white_fade.dart';
-import '../services/app_user_service.dart';
+
+import '../api/api_client.dart';
+import '../models/character.dart';
+import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
 
 /// ログイン画面。キャラクター名を入れて、この端末のキャラクターにする。チャットは使わない。
 class CharacterLoginPage extends StatefulWidget {
-  const CharacterLoginPage({super.key, this.active = false, this.onOpenMenu});
+  const CharacterLoginPage({
+    super.key,
+    required this.session,
+    this.active = false,
+    this.onOpenMenu,
+  });
+
+  final AppSession session;
 
   /// 今この画面が表示されているか。表示になったとき、いまのキャラクターを読み直す。
   final bool active;
+
   final VoidCallback? onOpenMenu;
 
   @override
   State<CharacterLoginPage> createState() => _CharacterLoginPageState();
 }
 
-class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTickerProviderStateMixin {
-  late final AnimationController _fade;
+class _CharacterLoginPageState extends State<CharacterLoginPage> {
   final _nameCtrl = TextEditingController();
   final _focusNode = FocusNode();
-  String? _appUserId;
+
   CurrentCharacter? _current;
   bool _busy = false;
   String? _message;
@@ -32,17 +40,7 @@ class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTick
   @override
   void initState() {
     super.initState();
-    _fade = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-      value: 1.0,
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await _fade.reverse().timeout(const Duration(milliseconds: 500), onTimeout: () {});
-      _appUserId = await AppUserService.getOrCreateAppUserId();
-      await _loadCurrent();
-    });
+    _loadCurrent();
   }
 
   @override
@@ -54,27 +52,20 @@ class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTick
 
   @override
   void dispose() {
-    _fade.dispose();
     _nameCtrl.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
   Future<void> _loadCurrent() async {
-    final me = _appUserId;
-    if (me == null) return;
     try {
-      final current = await fetchCurrentCharacter(
-        baseUrl: AppConfig.baseUrl,
-        apiKey: AppConfig.apiKey,
-        appUserId: me,
-      );
+      final current = await widget.session.character.current(me: widget.session.userId);
       if (mounted) setState(() => _current = current);
     } catch (e) {
       debugPrint('current character error: $e');
       if (mounted) {
         setState(() {
-          _message = '通信できませんでした';
+          _message = _errorText(e);
           _isError = true;
         });
       }
@@ -82,9 +73,8 @@ class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTick
   }
 
   Future<void> _login() async {
-    final me = _appUserId;
     final name = _nameCtrl.text.trim();
-    if (me == null || _busy) return;
+    if (_busy) return;
     if (name.isEmpty) {
       setState(() {
         _message = 'キャラクター名を入力してください。';
@@ -92,15 +82,14 @@ class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTick
       });
       return;
     }
+
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      final loggedIn = await loginCharacter(
-        baseUrl: AppConfig.baseUrl,
-        apiKey: AppConfig.apiKey,
-        appUserId: me,
+      final loggedIn = await widget.session.character.login(
+        appUserId: widget.session.userId,
         name: name,
       );
       if (!mounted) return;
@@ -110,18 +99,11 @@ class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTick
         _message = '「$loggedIn」でログインしました。';
         _isError = false;
       });
-    } on CharacterApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _message = e.message;
-          _isError = true;
-        });
-      }
     } catch (e) {
       debugPrint('login error: $e');
       if (mounted) {
         setState(() {
-          _message = '通信できませんでした';
+          _message = _errorText(e);
           _isError = true;
         });
       }
@@ -130,90 +112,78 @@ class _CharacterLoginPageState extends State<CharacterLoginPage> with SingleTick
     }
   }
 
+  String _errorText(Object e) => e is ApiException ? e.message : '通信できませんでした';
+
   @override
   Widget build(BuildContext context) {
     final current = _current;
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        fit: StackFit.expand,
+    return GardenPage(
+      header: PageHeader(
+        title: 'ログイン',
+        icon: Icons.login_rounded,
+        onMenu: widget.onOpenMenu,
+      ),
+      headerGap: 10,
+      body: Column(
         children: [
-          Image.asset('assets/images/main.png', fit: BoxFit.cover),
-          Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    PageHeader(title: 'ログイン', icon: Icons.login_rounded, onMenu: widget.onOpenMenu),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: glassCard(opacity: 0.93),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('いまのキャラクター',
-                              style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
-                          const SizedBox(height: 4),
-                          Text(
-                            current == null
-                                ? '確認中…'
-                                : current.loggedIn
-                                    ? (current.name ?? '')
-                                    : 'まだログインしていません',
-                            style: const TextStyle(
-                              color: AppColors.raspberry,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'キャラクター名を入力すると、この端末でそのキャラクターを使えるようになります。\n'
-                            '（チャットに入力する必要はありません）',
-                            style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5, height: 1.6),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_message != null) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: glassCard(radius: 14, opacity: 0.93),
-                        child: Text(
-                          _message!,
-                          style: TextStyle(
-                            color: _isError ? const Color(0xFFC8254F) : AppColors.ink,
-                            fontSize: 13,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    Material(
-                      color: Colors.transparent,
-                      child: PillInputBar(
-                        controller: _nameCtrl,
-                        focusNode: _focusNode,
-                        hintText: 'キャラクター名',
-                        buttonIcon: Icons.login_rounded,
-                        onSubmit: _login,
-                      ),
-                    ),
-                  ],
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: glassCard(opacity: 0.93),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'いまのキャラクター',
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  current == null
+                      ? '確認中…'
+                      : current.loggedIn
+                          ? (current.name ?? '')
+                          : 'まだログインしていません',
+                  style: const TextStyle(
+                    color: AppColors.raspberry,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'キャラクター名を入力すると、この端末でそのキャラクターを使えるようになります。\n'
+                  '（チャットに入力する必要はありません）',
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5, height: 1.6),
+                ),
+              ],
+            ),
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: glassCard(radius: 14, opacity: 0.93),
+              child: Text(
+                _message!,
+                style: TextStyle(
+                  color: _isError ? const Color(0xFFC8254F) : AppColors.ink,
+                  fontSize: 13,
+                  height: 1.5,
                 ),
               ),
             ),
-          ),
-          WhiteFadeOverlay(animation: _fade, curve: Curves.easeOut),
+          ],
         ],
       ),
+      footer: [
+        PillInputBar(
+          controller: _nameCtrl,
+          focusNode: _focusNode,
+          hintText: 'キャラクター名',
+          buttonIcon: Icons.login_rounded,
+          onSubmit: _login,
+        ),
+      ],
     );
   }
 }

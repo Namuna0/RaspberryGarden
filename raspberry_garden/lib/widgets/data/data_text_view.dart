@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import '../../theme/app_theme.dart';
 
 /// データブロックの文章を、行の種類ごとに飾って表示する。
 /// 《名前》は見出し、〈カテゴリー〉はチップ、【項目】は苺色のラベル、―― の後ろはフレーバーとして淡く表示する。

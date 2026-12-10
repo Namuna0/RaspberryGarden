@@ -1,0 +1,24 @@
+import '../api/api_client.dart';
+import '../api/battle_api.dart';
+import '../api/character_api.dart';
+import '../api/chat_api.dart';
+import '../api/database_api.dart';
+
+/// アプリ全体で共有する接続先と利用者（この端末の ID）。起動時に一度だけ作る。
+class AppSession {
+  AppSession({required this.api, required this.userId})
+      : chat = ChatApi(api),
+        database = DatabaseApi(api),
+        battle = BattleApi(api),
+        character = CharacterApi(api);
+
+  final ApiClient api;
+
+  /// この端末の利用者 ID（アプリから送った発言の印になる）。
+  final String userId;
+
+  final ChatApi chat;
+  final DatabaseApi database;
+  final BattleApi battle;
+  final CharacterApi character;
+}

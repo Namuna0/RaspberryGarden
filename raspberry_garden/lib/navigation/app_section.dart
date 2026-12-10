@@ -1,0 +1,18 @@
+import 'package:flutter/material.dart';
+
+/// メニューに並ぶ画面。並びはメニューの上から下の順。
+enum AppSection {
+  chat('チャット', Icons.chat_bubble_rounded),
+  search('データ検索', Icons.auto_stories_rounded),
+  battle('バトル', Icons.shield_rounded),
+  login('ログイン', Icons.login_rounded),
+  status('ステータス', Icons.person_rounded),
+  equipment('装備', Icons.checkroom_rounded),
+  inventory('所有品', Icons.inventory_2_rounded);
+
+  const AppSection(this.label, this.icon);
+
+  /// メニューと見出しに出す名前。
+  final String label;
+  final IconData icon;
+}

@@ -1,0 +1,24 @@
+import 'api_client.dart';
+
+/// データ検索（スキル・アイテム・エネミーなどの名前と文章）。
+class DatabaseApi {
+  const DatabaseApi(this._api);
+
+  final ApiClient _api;
+
+  Future<List<String>> suggest(String query) async {
+    final data = await _api.get('/api/database/suggest', query: {'q': query}) as List<dynamic>;
+    return data.map((e) => e.toString()).toList();
+  }
+
+  /// 名前の文章。見つからなければ null。
+  Future<String?> text(String name) async {
+    try {
+      final data = await _api.get('/api/database/${Uri.encodeComponent(name)}') as Map<String, dynamic>;
+      return data['text']?.toString();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+}

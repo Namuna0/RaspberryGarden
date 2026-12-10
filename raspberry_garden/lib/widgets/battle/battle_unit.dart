@@ -1,21 +1,17 @@
 import 'package:flutter/material.dart';
-import '../models/battle_status.dart';
-import '../theme/app_theme.dart';
 
-/// 戦場に出る数字（HP の増減）。前回の更新からの差を出す。
-class BattleFloat {
-  const BattleFloat({
-    required this.id,
-    required this.actorId,
-    required this.text,
-    required this.heal,
-  });
+import '../../models/battle_status.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/format.dart';
+import 'battle_floats.dart';
 
-  final int id;
-  final String actorId;
-  final String text;
-  final bool heal;
-}
+// 戦場の色。エネミーは紫、味方は苺色、行動できる人は金色、ダメージは赤、回復は緑。
+const _plum = Color(0xFF8E4A6E);
+const _plumDeep = Color(0xFF5B2A44);
+const _lavender = Color(0xFFB58DD6);
+const _gold = Color(0xFFFFD27A);
+const _damage = Color(0xFFC8254F);
+const _heal = Color(0xFF2E9C73);
 
 /// 戦場の1体（丸い肖像・名前・HP/MP のゲージ）。エネミーは紫、味方は苺色。
 class BattleUnit extends StatelessWidget {
@@ -27,31 +23,21 @@ class BattleUnit extends StatelessWidget {
   });
 
   final BattleActor actor;
+
+  /// 今行動できるか（金色に光る）。
   final bool active;
+
+  /// この人に出ている数字（HP の増減）。
   final List<BattleFloat> floats;
 
   static const double width = 104;
-  static const _plum = Color(0xFF8E4A6E);
-  static const _plumDeep = Color(0xFF5B2A44);
-  static const _lavender = Color(0xFFB58DD6);
-  static const _gold = Color(0xFFFFD27A);
-  static const _damage = Color(0xFFC8254F);
-  static const _heal = Color(0xFF2E9C73);
-
-  BattleResource? _resource(String name) {
-    for (final r in actor.resources) {
-      if (r.name == name) return r;
-    }
-    return null;
-  }
 
   @override
   Widget build(BuildContext context) {
-    final enemy = actor.team != '味方';
-    final hp = _resource('HP');
-    final mp = _resource('MP') ?? _resource('SP');
+    final enemy = !actor.isAlly;
+    final hp = actor.resource('HP');
+    final mp = actor.resource('MP') ?? actor.resource('SP');
     final defeated = hp != null && hp.value <= 0;
-    final initial = actor.name.trim().isEmpty ? '?' : actor.name.trim().characters.first;
 
     return SizedBox(
       width: width,
@@ -68,7 +54,7 @@ class BattleUnit extends StatelessWidget {
                   bottom: 0,
                   child: Opacity(
                     opacity: defeated ? 0.4 : 1,
-                    child: _portrait(enemy, initial),
+                    child: _Portrait(actor: actor, enemy: enemy, active: active),
                   ),
                 ),
                 for (final f in floats)
@@ -115,9 +101,21 @@ class BattleUnit extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _portrait(bool enemy, String initial) {
-    final glow = active ? _gold : (enemy ? _plumDeep : AppColors.raspberry);
+/// 丸い肖像。行動できる人は金色に光り、味方には小さなハートを付ける。
+class _Portrait extends StatelessWidget {
+  const _Portrait({required this.actor, required this.enemy, required this.active});
+
+  final BattleActor actor;
+  final bool enemy;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final glow = active
+        ? _gold
+        : (enemy ? _plumDeep : AppColors.raspberry);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -135,7 +133,10 @@ class BattleUnit extends StatelessWidget {
                     colors: [_plum, _plumDeep],
                   )
                 : AppColors.gradient,
-            border: Border.all(color: active ? _gold : Colors.white, width: active ? 3 : 2),
+            border: Border.all(
+              color: active ? _gold : Colors.white,
+              width: active ? 3 : 2,
+            ),
             boxShadow: [
               BoxShadow(
                 color: glow.withValues(alpha: active ? 0.7 : 0.25),
@@ -145,7 +146,7 @@ class BattleUnit extends StatelessWidget {
             ],
           ),
           child: Text(
-            initial,
+            initialOf(actor.name),
             style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
           ),
         ),
@@ -164,14 +165,13 @@ class BattleUnit extends StatelessWidget {
   }
 }
 
+/// 資源のゲージ（ラベル・バー・「現在/最大」）。
 class _Gauge extends StatelessWidget {
   const _Gauge({required this.label, required this.resource, required this.color});
 
   final String label;
   final BattleResource resource;
   final Color color;
-
-  static String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +203,7 @@ class _Gauge extends StatelessWidget {
           SizedBox(
             width: 40,
             child: Text(
-              '${_num(resource.value)}/${_num(resource.max)}',
+              '${formatNumber(resource.value)}/${formatNumber(resource.max)}',
               maxLines: 1,
               textAlign: TextAlign.right,
               style: const TextStyle(color: AppColors.ink, fontSize: 9),

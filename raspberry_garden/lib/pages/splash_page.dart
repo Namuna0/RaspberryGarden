@@ -1,27 +1,25 @@
 import 'package:flutter/material.dart';
-import '../routes/white_fade.dart';
-import 'app_shell.dart';
 
+import '../navigation/app_shell.dart';
+import '../session/app_session.dart';
+import '../transitions/white_fade.dart';
+
+/// 起動時のタイトル画面。タップすると白くフェードして本編へ進む。
 class SplashPage extends StatefulWidget {
-  const SplashPage({super.key});
+  const SplashPage({super.key, required this.session});
+
+  final AppSession session;
 
   @override
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _fade;
+class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+  );
   bool _tapped = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _fade = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    );
-  }
 
   @override
   void dispose() {
@@ -36,7 +34,7 @@ class _SplashPageState extends State<SplashPage>
     await whiteFadeReplace(
       context: context,
       controller: _fade,
-      nextPage: const AppShell(),
+      nextPage: AppShell(session: widget.session),
     );
   }
 
