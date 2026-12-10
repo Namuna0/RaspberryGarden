@@ -4,22 +4,33 @@ class BattleStatus {
     required this.inCombat,
     this.busy = false,
     this.started = false,
+    this.isHost = false,
     this.resultPhase = false,
     this.turn = 0,
+    this.area = '',
     this.activeTeam = '',
+    this.enemies = const [],
+    this.party = const [],
+    this.prompt,
     this.actionable = const [],
     this.actors = const [],
   });
 
   factory BattleStatus.fromJson(Map<String, dynamic> json) {
+    final promptJson = json['prompt'];
     return BattleStatus(
       inCombat: json['inCombat'] == true,
       busy: json['busy'] == true,
       started: json['started'] == true,
+      isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
       turn: (json['turn'] as num?)?.toInt() ?? 0,
+      area: json['area']?.toString() ?? '',
       activeTeam: json['activeTeam']?.toString() ?? '',
-      actionable: (json['actionable'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      enemies: _strings(json['enemies']),
+      party: _strings(json['party']),
+      prompt: promptJson is Map<String, dynamic> ? BattlePrompt.fromJson(promptJson) : null,
+      actionable: _strings(json['actionable']),
       actors: (json['actors'] as List<dynamic>? ?? [])
           .map((e) => BattleActor.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -30,14 +41,116 @@ class BattleStatus {
 
   final bool inCombat;
   final bool busy;
+
+  /// 戦闘の受付が終わって、戦闘が始まっているか。
   final bool started;
+
+  /// 今の戦闘の進行役か（戦闘開始などを押せるのは進行役だけ）。
+  final bool isHost;
   final bool resultPhase;
   final int turn;
+
+  /// 探索のエリア名。
+  final String area;
   final String activeTeam;
+
+  /// 受付中のエネミー名と、参加しているキャラクター名。
+  final List<String> enemies;
+  final List<String> party;
+
+  /// 直前の案内（選べる名前と、押すと送るボタン）。無ければ null。
+  final BattlePrompt? prompt;
 
   /// 今行動できるキャラクターの名前。
   final List<String> actionable;
   final List<BattleActor> actors;
+}
+
+List<String> _strings(Object? value) =>
+    (value as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+
+/// 直前の案内。Bot が次に求めている入力を、名前と日本語のボタンで持つ。
+class BattlePrompt {
+  const BattlePrompt({
+    required this.text,
+    this.choices = const [],
+    this.maxSelections = 1,
+    this.buttons = const [],
+  });
+
+  factory BattlePrompt.fromJson(Map<String, dynamic> json) {
+    final max = (json['maxSelections'] as num?)?.toInt() ?? 1;
+    return BattlePrompt(
+      text: cleanText(json['text']?.toString() ?? ''),
+      choices: (json['choices'] as List<dynamic>? ?? [])
+          .map((e) => BattleChoice.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      maxSelections: max < 1 ? 1 : max,
+      buttons: (json['buttons'] as List<dynamic>? ?? [])
+          .map((e) => BattlePromptButton.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  static final _mention = RegExp(r'<@!?\d+>\s*');
+  static final _commandParen = RegExp(r'[（(][^）)]*\?[^）)]*[）)]');
+  static final _command = RegExp(r'\?[A-Za-z]');
+
+  /// 画面に出す文章にする。Discord 向けの宛先（<@123>）と、操作の書き方（?battle start など）は外す。
+  /// 操作はボタンと入力欄で示すため、書き方だけの行は出さない。
+  static String cleanText(String text) {
+    final lines = <String>[];
+    for (final raw in text.replaceAll(_mention, '').split('\n')) {
+      final line = raw.replaceAll(_commandParen, '').trimRight();
+      if (_command.hasMatch(line)) continue;
+      lines.add(line);
+    }
+    return lines.join('\n').trim();
+  }
+
+  final String text;
+
+  /// 名前で選ぶ選択肢。value は ?s に渡す番号。
+  final List<BattleChoice> choices;
+
+  /// いくつまで選べるか（2以上なら複数選択）。
+  final int maxSelections;
+
+  /// 押すとそのコマンドを送るボタン。
+  final List<BattlePromptButton> buttons;
+
+  bool get multi => maxSelections > 1;
+}
+
+/// 名前で選ぶ選択肢。
+class BattleChoice {
+  const BattleChoice({required this.value, required this.label});
+
+  factory BattleChoice.fromJson(Map<String, dynamic> json) => BattleChoice(
+        value: json['value']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+      );
+
+  /// ?s に渡す番号。
+  final String value;
+
+  /// 画面に出す名前（スキル名・対象の名前など）。
+  final String label;
+}
+
+/// 押すと command を送るボタン。style は primary / success / secondary / danger。
+class BattlePromptButton {
+  const BattlePromptButton({required this.label, required this.command, this.style = 'secondary'});
+
+  factory BattlePromptButton.fromJson(Map<String, dynamic> json) => BattlePromptButton(
+        label: json['label']?.toString() ?? '',
+        command: json['command']?.toString() ?? '',
+        style: json['style']?.toString().toLowerCase() ?? 'secondary',
+      );
+
+  final String label;
+  final String command;
+  final String style;
 }
 
 class BattleResource {

@@ -20,6 +20,9 @@ abstract final class AppColors {
   /// カードの白（少し桃色がかった白）。
   static const cream = Color(0xFFFFFBFC);
 
+  /// 戻せない操作の印（戦闘を閉じるなど）。苺色より暗い赤。
+  static const danger = Color(0xFFC0475E);
+
   static const gradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

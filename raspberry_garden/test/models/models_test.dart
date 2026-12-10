@@ -90,6 +90,59 @@ void main() {
     });
   });
 
+  group('BattlePrompt', () {
+    test('名前の選択肢・ボタン・複数選択の数を読み、宛先（<@番号>）は画面に出さない', () {
+      final status = BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'isHost': true,
+        'area': 'アルゼーペン近郊',
+        'enemies': ['チルピッピA', 'チルピッピB'],
+        'party': ['ピッピ'],
+        'prompt': {
+          'text': '<@123> ピッピ\n>> 使用するスキルを選択してください。',
+          'choices': [
+            {'value': '1', 'label': 'マナアロー'},
+            {'value': '2', 'label': 'ヒール'},
+          ],
+          'maxSelections': 2,
+          'buttons': [
+            {'label': '取消', 'command': '?n', 'style': 'Danger'},
+          ],
+        },
+      });
+      final prompt = status.prompt!;
+
+      expect(status.isHost, isTrue);
+      expect(status.area, 'アルゼーペン近郊');
+      expect(status.enemies, ['チルピッピA', 'チルピッピB']);
+      expect(status.party, ['ピッピ']);
+      expect(prompt.text, 'ピッピ\n>> 使用するスキルを選択してください。');
+      expect(prompt.choices.map((c) => c.label), ['マナアロー', 'ヒール']);
+      expect(prompt.choices.first.value, '1');
+      expect(prompt.multi, isTrue);
+      expect(prompt.buttons.single.command, '?n');
+      expect(prompt.buttons.single.style, 'danger');
+    });
+
+    test('操作の書き方（?battle start など）は画面の文章から外し、入力の案内の丸かっこだけ消す', () {
+      final prompt = BattlePrompt.fromJson({
+        'text': '<@1> 参加者を集めています\n>> 今の戦闘を始めるには ?battle start\n>> 番号を入力してください。（?s 番号）',
+      });
+
+      expect(prompt.text, '参加者を集めています\n>> 番号を入力してください。');
+    });
+
+    test('案内が無いときは null、選べる数は1未満にならない', () {
+      final none = BattleStatus.fromJson({'inCombat': true, 'started': false});
+      final odd = BattlePrompt.fromJson({'text': 'x', 'maxSelections': 0});
+
+      expect(none.prompt, isNull);
+      expect(odd.maxSelections, 1);
+      expect(odd.multi, isFalse);
+    });
+  });
+
   group('CharacterText', () {
     test('「✥ページN」からページ番号を読む', () {
       const text = CharacterText(name: 'ミルフィ', text: '所持金 1,250\n✥ページ2\n');
