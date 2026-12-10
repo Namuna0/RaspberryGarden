@@ -11,10 +11,3 @@ Future<void> copyToClipboard(BuildContext context, String text) async {
     ),
   );
 }
-
-BoxDecoration darkRoundedBox({double opacity = 0.70, double radius = 8}) {
-  return BoxDecoration(
-    color: Colors.black.withOpacity(opacity),
-    borderRadius: BorderRadius.circular(radius),
-  );
-}

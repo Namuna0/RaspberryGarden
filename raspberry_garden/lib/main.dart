@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'pages/splash_page.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(const AppEntry());
@@ -10,10 +11,11 @@ class AppEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       title: 'Raspberry Garden',
       debugShowCheckedModeBanner: false,
-      home: SplashPage(),
+      theme: AppTheme.light,
+      home: const SplashPage(),
     );
   }
 }

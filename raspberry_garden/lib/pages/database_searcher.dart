@@ -3,10 +3,17 @@ import 'package:flutter/material.dart';
 import '../config/app_config.dart';
 import '../routes/application_api.dart';
 import '../routes/white_fade.dart';
+import '../theme/app_theme.dart';
+import '../widgets/data_text_view.dart';
+import '../widgets/page_header.dart';
+import '../widgets/pill_input_bar.dart';
 import '../widgets/ui_helpers.dart';
 
 class DatabaseSearcher extends StatefulWidget {
-  const DatabaseSearcher({super.key});
+  const DatabaseSearcher({super.key, this.onOpenMenu});
+
+  /// 見出しのメニューボタンで、横のメニューを開く。
+  final VoidCallback? onOpenMenu;
 
   @override
   State<DatabaseSearcher> createState() => _DatabaseSearcherState();
@@ -107,146 +114,137 @@ class _DatabaseSearcherState extends State<DatabaseSearcher>
     }
   }
 
+  Widget _buildResult() {
+    final text = _resultText!;
+    return Container(
+      decoration: glassCard(opacity: 0.92),
+      child: Stack(
+        children: [
+          // 文章が短いときはその高さに、長いときは画面に収まる高さでスクロールする。
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+            child: GestureDetector(
+              onLongPress: () => copyToClipboard(context, text),
+              child: DataTextView(text: text),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              tooltip: 'コピー',
+              icon: const Icon(Icons.content_copy_rounded, size: 18, color: AppColors.inkSoft),
+              onPressed: () => copyToClipboard(context, text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuggestions() {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: glassCard(),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: _suggestions.map((s) {
+          return Material(
+            color: Colors.white,
+            shape: const StadiumBorder(side: BorderSide(color: AppColors.blush, width: 1.5)),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () => _searchByQuery(s),
+              onLongPress: () => copyToClipboard(context, s),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                child: Text(s, style: const TextStyle(fontSize: 13, color: AppColors.raspberry, fontWeight: FontWeight.bold)),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildEmpty() {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+        decoration: glassCard(opacity: 0.8),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('🍓', style: TextStyle(fontSize: 30)),
+            SizedBox(height: 6),
+            Text(
+              'スキル・アイテム・エネミーなど\n調べたい名前を入れてね',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.6),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasContent = _loadingResult || _resultText != null || _suggestions.isNotEmpty;
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
+      backgroundColor: Colors.transparent,
       body: Stack(
         fit: StackFit.expand,
         children: [
           Image.asset('assets/images/main.png', fit: BoxFit.cover),
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 8,
-            right: 8,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 8,
+          Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
             child: SafeArea(
-              top: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_loadingResult)
-                          const Center(child: CircularProgressIndicator())
-                        else if (_resultText != null)
-                          Flexible(
-                            child: GestureDetector(
-                              onLongPress: () =>
-                                  copyToClipboard(context, _resultText!),
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.fromLTRB(12, 8, 8, 12),
-                                decoration: darkRoundedBox(),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Align(
-                                      alignment: Alignment.topRight,
-                                      child: IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(),
-                                        icon: const Icon(
-                                          Icons.copy,
-                                          size: 18,
-                                          color: Colors.white70,
-                                        ),
-                                        onPressed: () =>
-                                            copyToClipboard(context, _resultText!),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Flexible(
-                                      child: SingleChildScrollView(
-                                        child: Text(
-                                          _resultText!,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            height: 1.6,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageHeader(title: 'データ検索', icon: Icons.auto_stories_rounded, onMenu: widget.onOpenMenu),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: !hasContent
+                          ? _buildEmpty()
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_loadingResult)
+                                  const Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Center(child: CircularProgressIndicator()),
+                                  )
+                                else if (_resultText != null)
+                                  Flexible(child: _buildResult()),
+                                if (_suggestions.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  _buildSuggestions(),
+                                ],
+                                const SizedBox(height: 10),
+                              ],
                             ),
-                          ),
-                        if (_resultText != null || _loadingResult)
-                          const SizedBox(height: 8),
-                        if (_suggestions.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: darkRoundedBox(),
-                            child: Wrap(
-                              spacing: 4,
-                              runSpacing: 4,
-                              children: _suggestions.map((s) {
-                                return GestureDetector(
-                                  onTap: () => _searchByQuery(s),
-                                  onLongPress: () =>
-                                      copyToClipboard(context, s),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.15),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      s,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                        if (_suggestions.isNotEmpty)
-                          const SizedBox(height: 4),
-                      ],
                     ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          focusNode: _focusNode,
-                          controller: _searchCtrl,
-                          textInputAction: TextInputAction.search,
-                          decoration: const InputDecoration(
-                            hintText: 'データを検索',
-                            border: OutlineInputBorder(),
-                            filled: true,
-                            fillColor: Colors.white,
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 14,
-                            ),
-                          ),
-                          onSubmitted: (_) => _onSearch(),
-                        ),
+                    Material(
+                      color: Colors.transparent,
+                      child: PillInputBar(
+                        controller: _searchCtrl,
+                        focusNode: _focusNode,
+                        hintText: 'データを検索',
+                        buttonIcon: Icons.search_rounded,
+                        textInputAction: TextInputAction.search,
+                        onSubmit: _onSearch,
                       ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        onPressed: _onSearch,
-                        icon: const Icon(Icons.search),
-                        color: const Color(0xFFFF64AA),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

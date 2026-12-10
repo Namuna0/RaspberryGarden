@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'pill_input_bar.dart';
 
 class ChatInputBar extends StatelessWidget {
   const ChatInputBar({
@@ -14,34 +15,12 @@ class ChatInputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            focusNode: focusNode,
-            controller: controller,
-            textInputAction: TextInputAction.send,
-            decoration: const InputDecoration(
-              hintText: 'メッセージを入力',
-              border: OutlineInputBorder(),
-              filled: true,
-              fillColor: Colors.white,
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 14,
-              ),
-            ),
-            onSubmitted: (_) => onSend(),
-          ),
-        ),
-        const SizedBox(width: 8),
-        IconButton(
-          onPressed: onSend,
-          icon: const Icon(Icons.send),
-          color: const Color(0xFFFF64AA),
-        ),
-      ],
+    return PillInputBar(
+      controller: controller,
+      focusNode: focusNode,
+      hintText: 'メッセージを入力',
+      buttonIcon: Icons.send_rounded,
+      onSubmit: onSend,
     );
   }
 }

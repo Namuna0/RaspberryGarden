@@ -5,9 +5,13 @@ import '../routes/white_fade.dart';
 import '../services/app_user_service.dart';
 import '../widgets/chat_input_bar.dart';
 import '../widgets/chat_message_list.dart';
+import '../widgets/page_header.dart';
 
 class HomeMenuPage extends StatefulWidget {
-  const HomeMenuPage({super.key});
+  const HomeMenuPage({super.key, this.onOpenMenu});
+
+  /// 見出しのメニューボタンで、横のメニューを開く。
+  final VoidCallback? onOpenMenu;
 
   @override
   State<HomeMenuPage> createState() => _HomeMenuPageState();
@@ -141,9 +145,11 @@ class _HomeMenuPageState extends State<HomeMenuPage>
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
+    final channelName = controller?.channelName ?? '';
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
+      backgroundColor: Colors.transparent,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -155,53 +161,38 @@ class _HomeMenuPageState extends State<HomeMenuPage>
               fit: BoxFit.cover,
             ),
           ),
-          if (controller != null && controller.channelName.isNotEmpty)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 8,
-              left: 8,
-              right: 8,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.70),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  controller.channelName,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 58),
-              child: controller == null
-                  ? const SizedBox.shrink()
-                  : ChatMessageList(
-                      messages: controller.messages,
-                      scrollController: _scrollCtrl,
-                      isMyMessage: controller.isMyMessage,
-                    ),
-            ),
-          ),
-          Positioned(
-            left: 8,
-            right: 8,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 8,
+          // 見出し・メッセージ・入力欄を縦に並べ、互いに重ならないようにする。
+          // キーボードが出たときは背景を動かさず、この並びだけを持ち上げる。
+          Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
             child: SafeArea(
-              top: false,
-              child: Material(
-                color: Colors.transparent,
-                child: ChatInputBar(
-                  controller: _textCtrl,
-                  focusNode: _focusNode,
-                  onSend: _sendMessage,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Column(
+                  children: [
+                    PageHeader(
+                      title: channelName.isEmpty ? 'チャット' : channelName,
+                      icon: Icons.chat_bubble_rounded,
+                      onMenu: widget.onOpenMenu,
+                    ),
+                    Expanded(
+                      child: controller == null
+                          ? const SizedBox.shrink()
+                          : ChatMessageList(
+                              messages: controller.messages,
+                              scrollController: _scrollCtrl,
+                              isMyMessage: controller.isMyMessage,
+                            ),
+                    ),
+                    Material(
+                      color: Colors.transparent,
+                      child: ChatInputBar(
+                        controller: _textCtrl,
+                        focusNode: _focusNode,
+                        onSend: _sendMessage,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

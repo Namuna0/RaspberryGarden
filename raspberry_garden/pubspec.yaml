@@ -26,6 +26,13 @@ flutter:
   assets:
     - assets/images/
     - assets/icon/app_icon.png
+  fonts:
+    # Zen Maru Gothic（SIL Open Font License 1.1。assets/fonts/ZenMaruGothic-OFL.txt）
+    - family: ZenMaruGothic
+      fonts:
+        - asset: assets/fonts/ZenMaruGothic-Medium.ttf
+        - asset: assets/fonts/ZenMaruGothic-Bold.ttf
+          weight: 700
 
 flutter_launcher_icons:
   image_path: assets/icon/app_icon.png

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'database_searcher.dart';
 import 'home_menu_page.dart';
 
@@ -11,7 +12,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin {
-  static const double _menuWidth = 220;
+  static const double _menuWidth = 240;
   static const double _edgeThreshold = 40;
 
   late final AnimationController _menuAnim;
@@ -49,9 +50,9 @@ class _AppShellState extends State<AppShell>
         children: [
           IndexedStack(
             index: _pageIndex,
-            children: const [
-              HomeMenuPage(),
-              DatabaseSearcher(),
+            children: [
+              HomeMenuPage(onOpenMenu: _openMenu),
+              DatabaseSearcher(onOpenMenu: _openMenu),
             ],
           ),
           Positioned(
@@ -80,7 +81,7 @@ class _AppShellState extends State<AppShell>
                   GestureDetector(
                     onTap: _closeMenu,
                     child: Container(
-                      color: Colors.black.withOpacity(0.4 * _menuAnim.value),
+                      color: AppColors.ink.withValues(alpha: 0.25 * _menuAnim.value),
                     ),
                   ),
                   Positioned(
@@ -93,36 +94,47 @@ class _AppShellState extends State<AppShell>
                         if (d.delta.dx > 2) _closeMenu();
                       },
                       child: Container(
-                        color: Colors.black.withOpacity(0.85),
+                        decoration: BoxDecoration(
+                          color: AppColors.cream.withValues(alpha: 0.96),
+                          borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                          boxShadow: [
+                            BoxShadow(color: AppColors.raspberry.withValues(alpha: 0.2), blurRadius: 24),
+                          ],
+                        ),
                         padding: EdgeInsets.only(
-                          top: MediaQuery.of(context).padding.top + 16,
+                          top: MediaQuery.of(context).padding.top + 24,
                           bottom: 16,
+                          left: 12,
+                          right: 12,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 8),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
                               child: Text(
-                                'メニュー',
+                                '🍓 Raspberry Garden',
                                 style: TextStyle(
-                                  color: Colors.white.withOpacity(0.6),
-                                  fontSize: 12,
+                                  color: AppColors.raspberry,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
-                            const Divider(color: Colors.white24),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
+                              child: Text('メニュー', style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+                            ),
                             _MenuItem(
-                              icon: Icons.chat_bubble_outline,
+                              icon: Icons.chat_bubble_rounded,
                               label: 'チャット',
                               selected: _pageIndex == 0,
                               onTap: () => _switchPage(0),
                             ),
+                            const SizedBox(height: 6),
                             _MenuItem(
-                              icon: Icons.search,
-                              label: '予想検索',
+                              icon: Icons.auto_stories_rounded,
+                              label: 'データ検索',
                               selected: _pageIndex == 1,
                               onTap: () => _switchPage(1),
                             ),
@@ -156,26 +168,31 @@ class _MenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        color: selected ? Colors.white.withOpacity(0.1) : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon,
-                color: selected ? Colors.white : Colors.white70, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : Colors.white70,
-                fontSize: 15,
-                fontWeight:
-                    selected ? FontWeight.bold : FontWeight.normal,
-              ),
+    final color = selected ? Colors.white : AppColors.ink;
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: selected ? AppColors.gradient : null,
+          color: selected ? null : AppColors.blush.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Icon(icon, color: selected ? Colors.white : AppColors.raspberry, size: 20),
+                const SizedBox(width: 12),
+                Text(
+                  label,
+                  style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
