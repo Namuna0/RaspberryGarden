@@ -34,6 +34,9 @@ List<String> readEquipmentItems(String text) {
 bool isPlainName(String name) => name.isNotEmpty && !RegExp(r'\s').hasMatch(name);
 
 /// 装備の欄を一つ変えたときの「?set eqp」の文章。空の欄は「-」と書く（ボットは「-」を空にする）。
+/// 両手武器など、別の部位の装備が使っている欄に記載する名前。空きでも素手でもない。
+const multiSlotFiller = '複部位装備';
+
 String equipmentCommand(List<String> slots, int index, String value) {
   final values = [
     for (var i = 0; i < equipmentSlotLabels.length; i++)

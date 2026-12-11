@@ -51,6 +51,17 @@ void main() {
     );
   });
 
+  test('両手武器のもう片方の欄は「複部位装備」として送り、ほかの欄の複部位装備もそのまま残す', () {
+    final slots = readEquipmentSlots(equipmentText);
+    final twoHanded = equipmentCommand(slots, 1, multiSlotFiller);
+
+    expect(twoHanded, '?set eqp 鉄剣 複部位装備 革帽子 - 革靴 指輪 -');
+    expect(
+      equipmentCommand(['大剣', multiSlotFiller, '', '', '', '', ''], 2, '革帽子'),
+      '?set eqp 大剣 複部位装備 革帽子 - - - -',
+    );
+  });
+
   test('所有品の更新は、ページ・リスト・アイテム・増減個数の順に送る', () {
     expect(storageCommand(2, '素材', '薬草', -3), '?stgp 2 素材 薬草 -3');
     expect(storageCommand(1, '装備', '鉄剣', 1), '?stgp 1 装備 鉄剣 1');

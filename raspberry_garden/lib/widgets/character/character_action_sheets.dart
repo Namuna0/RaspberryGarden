@@ -217,7 +217,7 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
         me: widget.session.userId,
       );
       if (!mounted) return;
-      setState(() => _items = readEquipmentItems(text.text).where(isPlainName).toList());
+      setState(() => _items = readEquipmentItems(text.text).where((item) => isPlainName(item) && item != multiSlotFiller).toList());
     } catch (e) {
       debugPrint('equipment items error: $e');
       if (mounted) setState(() => _error = '所有品を読めませんでした');
@@ -300,6 +300,12 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
               style: 'secondary',
               onTap: () => _send(slots, index, item),
             ),
+          // 両手武器などのもう片方の欄は「複部位装備」で埋める
+          BattlePillButton(
+            label: multiSlotFiller,
+            style: 'secondary',
+            onTap: () => _send(slots, index, multiSlotFiller),
+          ),
         ],
       ),
     ];
@@ -317,7 +323,8 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            '「変える」で所有品の装備から選び、「外す」で空にします。（所有品の数は変わりません）',
+            '「変える」で所有品の装備から選び、「外す」で空にします。（所有品の数は変わりません）\n'
+            '両手武器などは、もう片方の欄を「複部位装備」にします。',
             style: sheetHint,
           ),
           if (_error != null) ...[
