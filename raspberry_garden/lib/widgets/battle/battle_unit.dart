@@ -109,12 +109,20 @@ class BattleUnit extends StatelessWidget {
                                   child: portrait,
                                 ),
                         ),
+                        // 衝撃はアイコンより大きいので、場所を取らずに上に重ねる
+                        //（大きさで並びが変わると、アイコンの位置がずれる）。
                         if (impacts.isNotEmpty)
-                          _ImpactBurst(
-                            key: ValueKey(impacts.last.id),
-                            color: impacts.last.impact == BattleImpact.magic
-                                ? _impactMagic
-                                : _impactPhysical,
+                          Positioned(
+                            left: -_ImpactBurst.overhang,
+                            top: -_ImpactBurst.overhang,
+                            right: -_ImpactBurst.overhang,
+                            bottom: -_ImpactBurst.overhang,
+                            child: _ImpactBurst(
+                              key: ValueKey(impacts.last.id),
+                              color: impacts.last.impact == BattleImpact.magic
+                                  ? _impactMagic
+                                  : _impactPhysical,
+                            ),
                           ),
                       ],
                     ),
@@ -189,6 +197,9 @@ class BattleUnit extends StatelessWidget {
 class _ImpactBurst extends StatelessWidget {
   const _ImpactBurst({super.key, required this.color});
 
+  /// アイコンの外へはみ出す幅（上下左右）。
+  static const double overhang = 18;
+
   final Color color;
 
   @override
@@ -198,7 +209,7 @@ class _ImpactBurst extends StatelessWidget {
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 520),
         builder: (context, t, _) => CustomPaint(
-          size: const Size.square(_Portrait._size + 36),
+          size: const Size.square(_Portrait._size + overhang * 2),
           painter: _ImpactPainter(t: t, color: color),
         ),
       ),

@@ -70,6 +70,7 @@ void main() {
   Widget field(
     BattleStatus status, {
     List<BattleCallout> callouts = const [],
+    List<BattleCallout> notes = const [],
   }) => MaterialApp(
     home: Scaffold(
       body: SizedBox(
@@ -79,6 +80,7 @@ void main() {
           status: status,
           floats: const [],
           callouts: callouts,
+          notes: notes,
         ),
       ),
     ),
@@ -145,6 +147,68 @@ void main() {
     // エネミー（上の列）は下へ、味方（下の列）は上へ、同じ幅だけ出る（戦場が少し縮むことがあるので、幅はおおよそで見る）。
     expect(iconY('ゴ') - enemyBack, closeTo(BattleUnit.stepForward, 1));
     expect(allyBack - iconY('ミ'), closeTo(BattleUnit.stepForward, 1));
+  });
+
+  testWidgets('演出（衝撃・スキルの知らせ・戦場の上の知らせ）が出ても、アイコンの位置は動かない', (tester) async {
+    BattleStatus status({required bool approached}) => BattleStatus(
+      inCombat: true,
+      started: true,
+      actors: [
+        _actor('e1', 'ゴブリン', '敵', approached: approached),
+        _actor('p1', 'ミルフィ', '味方', approached: approached),
+      ],
+    );
+    Offset icon(String initial) => tester.getCenter(find.text(initial));
+    const effects = [
+      BattleCallout(
+        id: 1,
+        text: '',
+        tone: BattleTone.neutral,
+        actorId: 'e1',
+        impact: BattleImpact.physical,
+      ),
+      BattleCallout(
+        id: 2,
+        text: '',
+        tone: BattleTone.neutral,
+        actorId: 'p1',
+        impact: BattleImpact.magic,
+      ),
+      BattleCallout(
+        id: 3,
+        text: '《ヒール》成功',
+        tone: BattleTone.success,
+        actorId: 'p1',
+      ),
+      BattleCallout(id: 4, text: '接近', tone: BattleTone.neutral, actorId: 'e1'),
+    ];
+
+    for (final approached in [false, true]) {
+      await tester.pumpWidget(field(status(approached: approached)));
+      await tester.pumpAndSettle();
+      final enemy = icon('ゴ');
+      final ally = icon('ミ');
+
+      await tester.pumpWidget(
+        field(
+          status(approached: approached),
+          callouts: effects,
+          notes: const [
+            BattleCallout(id: 5, text: '進行：2/5', tone: BattleTone.neutral),
+          ],
+        ),
+      );
+      // 衝撃が出ているあいだ（揺れの無いとき）も、位置は同じ。
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(icon('ゴ'), enemy, reason: '接近=$approached のエネミー');
+      expect(icon('ミ'), ally, reason: '接近=$approached の味方');
+
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(field(status(approached: approached)));
+      await tester.pumpAndSettle();
+      expect(icon('ゴ'), enemy);
+      expect(icon('ミ'), ally);
+    }
   });
 
   testWidgets('攻撃を受けた人のアイコンに、物理は赤、魔法は青の衝撃を出して、消える', (tester) async {
