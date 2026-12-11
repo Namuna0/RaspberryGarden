@@ -65,6 +65,25 @@ void main() {
       expect(out[2].actorId, 'c');
     });
 
+    test('攻撃を受けた出来事は、受けた人の衝撃にする（物理は赤、魔法は青。文字は出さない）', () {
+      final tracker = BattleEventTracker()..update(_status(seq: 0));
+      final out = tracker.update(
+        _status(
+          seq: 3,
+          events: [
+            _event(1, 'hit', actorId: 'e1', text: '物理'),
+            _event(2, 'hit', actorId: 'p1', text: '魔法'),
+            _event(3, 'skill', actorId: 'p1', ok: true, text: '《ヒール》成功'),
+          ],
+        ),
+      );
+      expect(out.map((c) => (c.actorId, c.impact, c.text)), [
+        ('e1', BattleImpact.physical, ''),
+        ('p1', BattleImpact.magic, ''),
+        ('p1', null, '《ヒール》成功'),
+      ]);
+    });
+
     test('同じ出来事は二度出さない', () {
       final tracker = BattleEventTracker();
       tracker.update(_status(seq: 5));

@@ -105,6 +105,12 @@ void main() {
     for (final section in AppSection.values) {
       expect(find.text(section.label), findsOneWidget);
     }
+    // 並びは上から、チャット・データ検索・ステータス・所有品・装備・バトル（ログインの画面は無い）。
+    const labels = ['チャット', 'データ検索', 'ステータス', '所有品', '装備', 'バトル'];
+    expect([for (final section in AppSection.values) section.label], labels);
+    final tops = [for (final label in labels) tester.getTopLeft(find.text(label)).dy];
+    expect(tops, [...tops]..sort());
+    expect(find.text('ログイン'), findsNothing);
 
     await tester.tap(find.text('バトル'));
     await tester.pump();

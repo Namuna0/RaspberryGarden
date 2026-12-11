@@ -4,11 +4,10 @@ import 'package:flutter/material.dart';
 enum AppSection {
   chat('チャット', Icons.chat_bubble_rounded),
   search('データ検索', Icons.auto_stories_rounded),
-  battle('バトル', Icons.shield_rounded),
-  login('ログイン', Icons.login_rounded),
   status('ステータス', Icons.person_rounded),
+  inventory('所有品', Icons.inventory_2_rounded),
   equipment('装備', Icons.checkroom_rounded),
-  inventory('所有品', Icons.inventory_2_rounded);
+  battle('バトル', Icons.shield_rounded);
 
   const AppSection(this.label, this.icon);
 

@@ -5,6 +5,7 @@ import '../../pages/character_text_page.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
+import 'sheet_parts.dart';
 
 const equipmentPath = '/api/character/equipment';
 const inventoryPath = '/api/character/inventory';
@@ -32,7 +33,8 @@ List<Widget> equipmentFooter(BuildContext context, AppSession session, Character
   BattlePillButton(
     label: '着脱',
     style: 'primary',
-    onTap: actions.busy || !actions.texts.containsKey(equipmentPath)
+    // 着脱は、今使っているページにだけ働く。ほかのページを見ているあいだは、先に「このページに切り替え」を押す。
+    onTap: actions.busy || !actions.onCurrentPage || !actions.texts.containsKey(equipmentPath)
         ? null
         : () => _openSheet(context, _EquipmentSheet(session: session, actions: actions)),
   ),
@@ -46,61 +48,6 @@ void _openSheet(BuildContext context, Widget sheet) {
     builder: (_) => sheet,
   );
 }
-
-/// 操作の窓の外枠（白いガラスの窓、見出し、中身）。キーボードが出ても隠れないよう、下に余白を取る。
-class _SheetShell extends StatelessWidget {
-  const _SheetShell({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-        decoration: glassCard(radius: 24, opacity: 0.97),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                child,
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-const _hint = TextStyle(color: AppColors.inkSoft, fontSize: 12.5, height: 1.5);
-
-InputDecoration _field(String hint) => InputDecoration(
-      hintText: hint,
-      isDense: true,
-      filled: true,
-      fillColor: AppColors.cream,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.blush, width: 1.5),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.blush, width: 1.5),
-      ),
-    );
 
 /// 習得称号の追加（?add sta 習得称号 名前）。
 class _TitleAddSheet extends StatefulWidget {
@@ -130,13 +77,13 @@ class _TitleAddSheetState extends State<_TitleAddSheet> {
   @override
   Widget build(BuildContext context) {
     final ok = isPlainName(_name.text.trim()) && !widget.actions.busy;
-    return _SheetShell(
+    return SheetShell(
       title: '称号を追加',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('習得称号に追加します。名前は空白を含めず、一つの言葉で書いてください。', style: _hint),
+          const Text('習得称号に追加します。名前は空白を含めず、一つの言葉で書いてください。', style: sheetHint),
           const SizedBox(height: 10),
           TextField(
             controller: _name,
@@ -145,7 +92,7 @@ class _TitleAddSheetState extends State<_TitleAddSheet> {
             onSubmitted: (_) {
               if (ok) _submit();
             },
-            decoration: _field('称号の名前'),
+            decoration: sheetField('称号の名前'),
           ),
           const SizedBox(height: 12),
           BattlePillButton(label: '追加する', style: 'primary', onTap: ok ? _submit : null),
@@ -193,13 +140,13 @@ class _ItemUpdateSheetState extends State<_ItemUpdateSheet> {
   @override
   Widget build(BuildContext context) {
     final busy = widget.actions.busy;
-    return _SheetShell(
+    return SheetShell(
       title: '所有品を更新（ページ ${widget.actions.page}）',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('リストを選び、アイテム名と増減個数を入れます。減らすときは「-」を付けます（例：-2）。', style: _hint),
+          const Text('リストを選び、アイテム名と増減個数を入れます。減らすときは「-」を付けます（例：-2）。', style: sheetHint),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -220,14 +167,14 @@ class _ItemUpdateSheetState extends State<_ItemUpdateSheet> {
           TextField(
             controller: _item,
             onChanged: (_) => setState(() {}),
-            decoration: _field('アイテム名'),
+            decoration: sheetField('アイテム名'),
           ),
           const SizedBox(height: 8),
           TextField(
             controller: _count,
             onChanged: (_) => setState(() {}),
             keyboardType: const TextInputType.numberWithOptions(signed: true),
-            decoration: _field('増減個数（例：3、-2）'),
+            decoration: sheetField('増減個数（例：3、-2）'),
           ),
           const SizedBox(height: 12),
           BattlePillButton(label: '更新する', style: 'primary', onTap: _ok ? _submit : null),
@@ -363,7 +310,7 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
     final slotsText = widget.actions.texts[equipmentPath];
     final slots = slotsText == null ? const <String>[] : readEquipmentSlots(slotsText.text);
     final items = _items;
-    return _SheetShell(
+    return SheetShell(
       title: '装備を着脱（ページ ${widget.actions.page}）',
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -371,7 +318,7 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
         children: [
           const Text(
             '「変える」で所有品の装備から選び、「外す」で空にします。（所有品の数は変わりません）',
-            style: _hint,
+            style: sheetHint,
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -379,11 +326,11 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
           ],
           if (items != null && items.isEmpty) ...[
             const SizedBox(height: 8),
-            const Text('所有品に装備がありません。', style: _hint),
+            const Text('所有品に装備がありません。', style: sheetHint),
           ],
           const SizedBox(height: 8),
           if (slots.isEmpty)
-            const Text('装備を読めませんでした。', style: _hint)
+            const Text('装備を読めませんでした。', style: sheetHint)
           else
             for (var i = 0; i < slots.length; i++) _slotRow(i, slots),
           if (_choosing != null && slots.isNotEmpty) ..._chooser(slots),

@@ -26,132 +26,233 @@ AppSession _session(Future<http.Response> Function(http.Request) handler) =>
       userId: 'U1',
     );
 
-/// キャラクターの文章の返事（「✥ページN」の付いた文章）。
-http.Response _text(Object page) =>
-    _json({'name': 'ゾルファ', 'text': '✥ページ$page\n●装備\n鉄剣×1 10/10'});
+/// キャラクターの文章の返事（表示したページと、キャラクターが今使っているページ）。
+http.Response _text(Object page, {Object? current}) => _json({
+  'name': 'ゾルファ',
+  'text': '✥ページ$page\n●装備\n鉄剣×1 10/10',
+  'page': int.parse('$page'),
+  'currentPage': int.parse('${current ?? page}'),
+});
 
 String _message(http.Request req) =>
     (jsonDecode(req.body) as Map<String, dynamic>)['message'] as String;
 
-void main() {
-  testWidgets('所有品は、設定を送ったあとも、めくったページを読み直す', (tester) async {
-    final pages = <String?>[];
-    final posts = <String>[];
-    final session = _session((req) async {
-      if (req.method == 'POST') {
-        posts.add(_message(req));
-        return _json({'ok': true});
-      }
-      // ページを指定しない読み込みには、Bot が覚えているページ（1）を返す。
-      pages.add(req.url.queryParameters['page']);
-      return _text(req.url.queryParameters['page'] ?? '1');
-    });
+Widget _page(
+  AppSession session, {
+  String title = '所有品',
+  String path = '/api/character/inventory',
+  String? pageCommand = '?set stgpage',
+  List<Widget> Function(BuildContext, CharacterActions)? footerBuilder,
+}) => MaterialApp(
+  home: CharacterTextPage(
+    session: session,
+    title: title,
+    icon: Icons.inventory_2_rounded,
+    active: true,
+    sections: [CharacterSection(title, path)],
+    pageCommand: pageCommand,
+    footerBuilder: footerBuilder,
+  ),
+);
 
-    late CharacterActions actions;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: CharacterTextPage(
-          session: session,
-          title: '所有品',
-          icon: Icons.inventory_2_rounded,
-          active: true,
-          pageable: true,
-          sections: const [CharacterSection('所有品', '/api/character/inventory')],
+void main() {
+  for (final (title, path, command) in [
+    ('所有品', '/api/character/inventory', '?set stgpage'),
+    ('装備', '/api/character/equipment', '?set eqppage'),
+  ]) {
+    testWidgets('$title：ページをめくって見て、「このページに切り替え」で今のページにする', (tester) async {
+      // Bot が覚えている、キャラクターの今のページ。
+      var botPage = 1;
+      final pages = <String?>[];
+      final posts = <String>[];
+      final session = _session((req) async {
+        if (req.method == 'POST') {
+          posts.add(_message(req));
+          botPage = int.parse(_message(req).split(' ').last);
+          return _json({'ok': true});
+        }
+        pages.add(req.url.queryParameters['page']);
+        return _text(
+          req.url.queryParameters['page'] ?? botPage,
+          current: botPage,
+        );
+      });
+
+      late CharacterActions actions;
+      await tester.pumpWidget(
+        _page(
+          session,
+          title: title,
+          path: path,
+          pageCommand: command,
           footerBuilder: (context, a) {
             actions = a;
             return const [];
           },
         ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    expect(pages, [null]);
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(pages, [null]);
+      expect(find.text('ページ 1'), findsOneWidget);
+      // 今のページを見ているあいだは、切り替えは押せない。
+      expect(find.text('今のページ'), findsOneWidget);
+      expect(find.text('このページに切り替え'), findsNothing);
+      expect(actions.onCurrentPage, isTrue);
+      // 前のページ・次のページを送るボタン（下の操作）は無い。
+      expect(find.text('前のページ'), findsNothing);
+      expect(find.text('次のページ'), findsNothing);
 
-    await tester.tap(find.byTooltip('次のページ'));
-    await tester.pump();
-    await tester.pump();
-    expect(pages.last, '2');
+      // 次のページを見る（見るだけ。設定は送らない）。
+      await tester.tap(find.byTooltip('次のページ'));
+      await tester.pump();
+      await tester.pump();
+      expect(pages.last, '2');
+      expect(posts, isEmpty);
+      expect(find.text('ページ 2'), findsOneWidget);
+      expect(actions.onCurrentPage, isFalse);
 
-    // 今のページ（2）でアイテムを更新する。送ったあと、2回読み直す。
-    unawaited(actions.send('?stgp ${actions.page} 装備 鉄剣 1'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 1600));
-    await tester.pump();
-    expect(posts, ['?stgp 2 装備 鉄剣 1']);
+      // このページに切り替える。
+      await tester.tap(find.text('このページに切り替え'));
+      await tester.pump();
+      expect(posts, ['$command 2']);
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      expect(find.text('ページ 2'), findsOneWidget);
+      expect(find.text('今のページ'), findsOneWidget);
+      expect(actions.onCurrentPage, isTrue);
 
-    // そのあと更新しても、めくったページ（2）を読む（Bot が覚えているページには戻らない）。
-    await tester.tap(find.byTooltip('更新'));
+      // 更新しても、めくったページ（2）を読む。
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('更新'));
+      await tester.pump();
+      await tester.pump();
+      expect(pages.last, '2');
+    });
+  }
+
+  testWidgets('所有品と装備は、下の操作が同じ並び（画面の操作｜このページに切り替え）', (tester) async {
+    final session = _session((req) async => _text(1));
+    for (final label in ['アイテムを更新', '着脱']) {
+      await tester.pumpWidget(
+        _page(
+          session,
+          footerBuilder: (context, a) => [
+            ElevatedButton(onPressed: () {}, child: Text(label)),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final action = tester.getCenter(find.text(label));
+      final switcher = tester.getCenter(find.text('今のページ'));
+      expect(action.dy, switcher.dy);
+      expect(action.dx, lessThan(switcher.dx));
+    }
+  });
+
+  testWidgets('未ログインなら、画面の中でログインして、そのまま読み込む', (tester) async {
+    var loggedIn = false;
+    final logins = <String>[];
+    final session = _session((req) async {
+      if (req.url.path == '/api/character/login') {
+        final name =
+            (jsonDecode(req.body) as Map<String, dynamic>)['name'] as String;
+        logins.add(name);
+        loggedIn = true;
+        return _json({'loggedIn': true, 'name': name});
+      }
+      return loggedIn ? _text(1) : _json({'message': 'ログインしてください。'}, 409);
+    });
+
+    await tester.pumpWidget(_page(session));
     await tester.pump();
     await tester.pump();
-    expect(pages.last, '2');
-    expect(find.text('ページ 2'), findsOneWidget);
+    // ログインの入力が出る。ページの操作は出ない・押せない。
+    expect(find.text('キャラクター名'), findsOneWidget);
+    expect(find.byTooltip('次のページ'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'ゾルファ');
+    await tester.tap(find.widgetWithText(InkWell, 'ログイン').last);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(logins, ['ゾルファ']);
+    expect(find.text('キャラクター名'), findsNothing);
+    expect(find.text('ゾルファ'), findsOneWidget);
+    expect(find.text('ページ 1'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('続けてページを変えたとき、前の分の読み直しが、あとで選んだページの表示を戻さない', (tester) async {
-    // Bot が覚えている装備のページ。設定を処理するまでは、前のページのまま答える。
-    var botPage = 1;
-    final posts = <String>[];
+  testWidgets('名前を押すと、キャラクターを切り替える窓が開き、切り替えると今のページから読み直す', (tester) async {
+    var name = 'ゾルファ';
+    final pages = <String?>[];
     final session = _session((req) async {
-      if (req.method == 'POST') {
-        posts.add(_message(req));
-        return _json({'ok': true});
+      if (req.url.path == '/api/character/login') {
+        name = (jsonDecode(req.body) as Map<String, dynamic>)['name'] as String;
+        return _json({'loggedIn': true, 'name': name});
       }
-      return _text(botPage);
+      pages.add(req.url.queryParameters['page']);
+      return _json({
+        'name': name,
+        'text': '✥ページ1',
+        'page': 1,
+        'currentPage': 1,
+      });
+    });
+
+    await tester.pumpWidget(_page(session));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byTooltip('次のページ'));
+    await tester.pump();
+    await tester.pump();
+    expect(pages.last, '2');
+
+    await tester.tap(find.text('ゾルファ'));
+    await tester.pumpAndSettle();
+    expect(find.text('キャラクターを切り替え'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'ミルフィ');
+    await tester.tap(find.widgetWithText(InkWell, 'ログイン'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('キャラクターを切り替え'), findsNothing);
+    expect(find.text('ミルフィ'), findsOneWidget);
+    // めくったページは外して、新しいキャラクターの今のページを読む。
+    expect(pages.last, isNull);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('ログインに失敗したら、理由を出して、入力はそのまま残す', (tester) async {
+    final session = _session((req) async {
+      if (req.url.path == '/api/character/login') {
+        return _json({'message': 'キャラクター「ナナシ」が見つかりません。'}, 404);
+      }
+      return _json({'message': 'ログインしてください。'}, 409);
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: CharacterTextPage(
-          session: session,
-          title: '装備',
-          icon: Icons.shield_rounded,
-          active: true,
-          sections: const [CharacterSection('装備', '/api/character/equipment')],
-          pageCommand: '?set eqppage',
-        ),
+      _page(
+        session,
+        title: 'ステータス',
+        path: '/api/character/status',
+        pageCommand: null,
       ),
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('ページ 1'), findsOneWidget);
-
-    await tester.tap(find.text('次のページ'));
+    await tester.enterText(find.byType(TextField), 'ナナシ');
+    await tester.tap(find.widgetWithText(InkWell, 'ログイン').last);
     await tester.pump();
-    botPage = 2;
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump();
-    expect(find.text('ページ 2'), findsOneWidget);
-
-    // 送ったあとの案内は下の操作に重なるので、払って消す（画面でも、下へ払うと消せる）。
-    tester
-        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
-        .removeCurrentSnackBar();
     await tester.pump();
 
-    // 1つ目の読み直しが残っているうちに、もう一度ページを進める（Bot は、まだ 2 と答える）。
-    await tester.tap(find.text('次のページ'));
-    await tester.pump();
-    expect(posts, ['?set eqppage 2', '?set eqppage 3']);
-    expect(find.text('ページ 3'), findsOneWidget);
-
-    // 1つ目の分の読み直しが終わっても、あとで選んだ 3 のままにする。
-    await tester.pump(const Duration(milliseconds: 1600));
-    await tester.pump();
-    expect(find.text('ページ 3'), findsOneWidget);
-
-    // Bot が2つ目を処理したあとは、Bot が答えたページ（3）を出す。
-    botPage = 3;
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pump();
-    expect(find.text('ページ 3'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    expect(find.text('キャラクター「ナナシ」が見つかりません。'), findsOneWidget);
+    expect(find.text('ナナシ'), findsOneWidget);
   });
 
   testWidgets('読み直している間に画面を閉じても、閉じた画面を更新しない', (tester) async {
@@ -165,19 +266,12 @@ void main() {
 
     late CharacterActions actions;
     await tester.pumpWidget(
-      MaterialApp(
-        home: CharacterTextPage(
-          session: session,
-          title: '所有品',
-          icon: Icons.inventory_2_rounded,
-          active: true,
-          pageable: true,
-          sections: const [CharacterSection('所有品', '/api/character/inventory')],
-          footerBuilder: (context, a) {
-            actions = a;
-            return const [];
-          },
-        ),
+      _page(
+        session,
+        footerBuilder: (context, a) {
+          actions = a;
+          return const [];
+        },
       ),
     );
     await tester.pump();
