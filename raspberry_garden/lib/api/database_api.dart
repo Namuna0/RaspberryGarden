@@ -11,10 +11,13 @@ class DatabaseApi {
     return data.map((e) => e.toString()).toList();
   }
 
-  /// 名前の文章。見つからなければ null。
-  Future<String?> text(String name) async {
+  /// 名前の文章。見つからなければ null。kind が 'state' のときは状態のデータだけから探す。
+  Future<String?> text(String name, {String? kind}) async {
     try {
-      final data = await _api.get('/api/database/${Uri.encodeComponent(name)}') as Map<String, dynamic>;
+      final data = await _api.get(
+        '/api/database/${Uri.encodeComponent(name)}',
+        query: kind == null ? null : {'kind': kind},
+      ) as Map<String, dynamic>;
       return data['text']?.toString();
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;

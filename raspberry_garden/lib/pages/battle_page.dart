@@ -534,6 +534,8 @@ class _BattlePageState extends State<BattlePage> {
         floats: _floats,
         callouts: _callouts,
         notes: _notes,
+        describeState: (name) =>
+            widget.session.database.text(name, kind: 'state'),
       );
     }
 
