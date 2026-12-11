@@ -34,7 +34,8 @@ class BattlePage extends StatefulWidget {
 
 class _BattlePageState extends State<BattlePage> {
   static const _interval = Duration(seconds: 2);
-  static const _floatDuration = Duration(milliseconds: 1300);
+  /// 数字の演出（battle_unit.dart の _FloatText、1.8 秒）が終わるまで残す。
+  static const _floatDuration = Duration(milliseconds: 2000);
 
   /// キャラクターの上の出来事と、戦場の上の知らせが消えるまで。
   static const _calloutDuration = Duration(milliseconds: 1800);
@@ -233,7 +234,11 @@ class _BattlePageState extends State<BattlePage> {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (_) => BattleLogSheet(messages: messages),
+        builder: (_) => BattleLogSheet(
+          messages: messages,
+          chat: widget.session.chat,
+          appUserId: widget.session.userId,
+        ),
       );
     } catch (e) {
       debugPrint('battle log error: $e');
@@ -318,6 +323,10 @@ class _BattlePageState extends State<BattlePage> {
     ];
   }
 
+  /// 案内のボタンに「閉じる」（?battle close）があるか。あれば結果の窓には閉じるを重ねて出さない。
+  bool _promptHasClose(BattlePrompt? prompt) =>
+      prompt != null && prompt.buttons.any((b) => b.command == '?battle close');
+
   /// 自分のキャラクターが今行動できるか（宣言・行動終了を出すか）。結果の段階では出さない。
   bool get _canDeclare =>
       !_status.resultPhase &&
@@ -356,7 +365,10 @@ class _BattlePageState extends State<BattlePage> {
         child: SingleChildScrollView(
           child: BattleResultCard(
             result: _status.result,
-            onClose: () => _send('?battle close'),
+            // 閉じるは下の案内（探索を終了など）で出す。案内に閉じるが無いときだけ、ここに出す。
+            onClose: _promptHasClose(_status.prompt)
+                ? null
+                : () => _run('?battle close'),
           ),
         ),
       );

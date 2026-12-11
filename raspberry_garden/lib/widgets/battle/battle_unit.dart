@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
@@ -19,7 +21,7 @@ const _heal = Color(0xFF2E9C73);
 
 /// 戦場の1体（丸い肖像・名前・資源のゲージ）。エネミーは紫、味方は苺色。
 /// 味方は Discord のアイコンを出し、アイコンが無いときは頭文字の丸にする。
-/// 資源（HP・SP・SAN・MP）は、持っているものをすべて2列のゲージで出す。
+/// 資源（HP・SAN・SP・MP の順）は、持っているものをすべて2列のゲージで出す。
 class BattleUnit extends StatelessWidget {
   const BattleUnit({
     super.key,
@@ -54,6 +56,9 @@ class BattleUnit extends StatelessWidget {
     final hp = actor.resource('HP');
     final defeated = hp != null && hp.value <= 0;
     final gauges = actor.resources.where((r) => r.name != 'ACT').toList();
+    // ダメージ（回復ではない数字）があったとき、肖像を揺らす。最新の数字で揺れ直す。
+    final hits = floats.where((f) => !f.heal).toList();
+    final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
 
     return SizedBox(
       width: width,
@@ -70,16 +75,14 @@ class BattleUnit extends StatelessWidget {
                   bottom: 0,
                   child: Opacity(
                     opacity: defeated ? 0.4 : 1,
-                    child: _Portrait(
-                      actor: actor,
-                      enemy: enemy,
-                      active: active,
-                    ),
+                    child: hits.isEmpty
+                        ? portrait
+                        : _Shake(key: ValueKey(hits.last.id), child: portrait),
                   ),
                 ),
                 for (final f in floats)
                   Positioned(
-                    top: 20,
+                    top: 18,
                     left: 0,
                     right: 0,
                     child: Center(
@@ -277,29 +280,34 @@ class _CalloutPill extends StatelessWidget {
   }
 }
 
-/// 資源のゲージを2列に並べる。1つだけのとき（エネミーの HP）は左に寄せる。
+/// 資源のゲージを2列に並べる。並びは HP・SAN ／ SP・MP（Bot の返す順には頼らない）。
+/// 1つだけのとき（エネミーの HP）は左に寄せる。
 class _Gauges extends StatelessWidget {
   const _Gauges({required this.resources, required this.enemy});
 
   final List<BattleResource> resources;
   final bool enemy;
 
+  /// 資源の並びの決まり。ここに無い名前は、後ろにもとの順で出す。
+  static const _rank = ['HP', 'SAN', 'SP', 'MP'];
+
   @override
   Widget build(BuildContext context) {
-    if (resources.isEmpty) return const SizedBox.shrink();
+    final items = _ordered(resources);
+    if (items.isEmpty) return const SizedBox.shrink();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < resources.length; i += 2)
+        for (var i = 0; i < items.length; i += 2)
           Padding(
             padding: const EdgeInsets.only(bottom: 3),
             child: Row(
               children: [
-                Expanded(child: _gauge(resources[i])),
+                Expanded(child: _gauge(items[i])),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: i + 1 < resources.length
-                      ? _gauge(resources[i + 1])
+                  child: i + 1 < items.length
+                      ? _gauge(items[i + 1])
                       : const SizedBox.shrink(),
                 ),
               ],
@@ -319,6 +327,21 @@ class _Gauges extends StatelessWidget {
     'MP' => _lavender,
     _ => AppColors.inkSoft,
   };
+
+  /// 決まった並びに直す。同じ順位の資源は、もとの順を保つ。
+  static List<BattleResource> _ordered(List<BattleResource> resources) {
+    int rankOf(int index) {
+      final at = _rank.indexOf(resources[index].name);
+      return at < 0 ? _rank.length : at;
+    }
+
+    final order = [for (var i = 0; i < resources.length; i++) i];
+    order.sort((a, b) {
+      final byRank = rankOf(a).compareTo(rankOf(b));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    });
+    return [for (final i in order) resources[i]];
+  }
 }
 
 /// 資源1つのゲージ。「名前 現在/最大」を上に、細い棒を下に置く。
@@ -374,32 +397,78 @@ class _Gauge extends StatelessWidget {
   }
 }
 
-/// 数字が上へ浮かんで消える演出。
+/// 数字が跳ねてから上へ浮かんで消える演出。白い縁取りで、どの背景でも読めるようにする。
 class _FloatText extends StatelessWidget {
   const _FloatText({super.key, required this.text, required this.color});
 
   final String text;
   final Color color;
 
+  /// 演出の長さ（戦場の側で、この後に数字を消す）。
+  static const duration = Duration(milliseconds: 1800);
+
+  static const _style = TextStyle(
+    fontSize: 26,
+    fontWeight: FontWeight.w900,
+    height: 1.0,
+  );
+
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 1100),
-      curve: Curves.easeOut,
-      builder: (context, t, child) => Opacity(
-        opacity: (1 - t).clamp(0.0, 1.0),
-        child: Transform.translate(offset: Offset(0, -30 * t), child: child),
+      duration: duration,
+      builder: (context, t, child) {
+        // 最初の4分の1で跳ねるように大きくし、そのあと上へ浮かぶ。後の4割で消える。
+        final pop = t < 0.25 ? Curves.easeOutBack.transform(t / 0.25) : 1.0;
+        final scale = 0.5 + 0.5 * pop;
+        final fade = t < 0.6
+            ? 1.0
+            : ((1 - t) / 0.4).clamp(0.0, 1.0).toDouble();
+        final rise = Curves.easeOut.transform(t);
+        return Opacity(
+          opacity: fade,
+          child: Transform.translate(
+            offset: Offset(0, -40 * rise),
+            child: Transform.scale(scale: scale, child: child),
+          ),
+        );
+      },
+      child: Stack(
+        children: [
+          // 白い縁取り（後ろに重ねる文字）。
+          Text(
+            text,
+            style: _style.copyWith(
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 5
+                ..color = Colors.white,
+            ),
+          ),
+          Text(text, style: _style.copyWith(color: color)),
+        ],
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          shadows: const [Shadow(color: Colors.white, blurRadius: 4)],
-        ),
+    );
+  }
+}
+
+/// ダメージを受けたときに、肖像を左右に短く揺らす。
+class _Shake extends StatelessWidget {
+  const _Shake({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 480),
+      builder: (context, t, inner) => Transform.translate(
+        offset: Offset(math.sin(t * math.pi * 6) * 7 * (1 - t), 0),
+        child: inner,
       ),
+      child: child,
     );
   }
 }

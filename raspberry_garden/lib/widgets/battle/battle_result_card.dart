@@ -7,22 +7,20 @@ import 'battle_controls.dart';
 /// 戦闘が終わったときの窓（戦場の代わりに出す）。見出しと獲得した品、閉じるボタン。
 /// 続きの探索があるときの次へ進む操作は、下の案内のボタンで出す。
 class BattleResultCard extends StatelessWidget {
-  const BattleResultCard({
-    super.key,
-    required this.result,
-    required this.onClose,
-  });
+  const BattleResultCard({super.key, required this.result, this.onClose});
 
   /// 戦闘の結果（見出しと獲得品）。まだ届いていないときは null。
   final BattleResult? result;
 
-  /// 「閉じる」を押したとき。
-  final VoidCallback onClose;
+  /// 「閉じる」を押したとき。null のときは閉じるを出さない
+  /// （下の案内に「探索を終了」などの閉じる操作があるときは、そちらを使う）。
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
     final headline = result?.headline ?? '';
     final loot = result?.loot ?? const <BattleLoot>[];
+    final close = onClose;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -91,8 +89,10 @@ class BattleResultCard extends StatelessWidget {
                   ),
               ],
             ),
-          const SizedBox(height: 18),
-          BattlePillButton(label: '閉じる', style: 'primary', onTap: onClose),
+          if (close != null) ...[
+            const SizedBox(height: 18),
+            BattlePillButton(label: '閉じる', style: 'primary', onTap: close),
+          ],
         ],
       ),
     );
