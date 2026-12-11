@@ -27072,7 +27072,7 @@ s=A.U(s,s.$ti.i("v.E"))
 p=a.h(0,"kind")
 p=p==null?null:J.bc(p)
 if(p==null)p="choice"
-return new A.oG(o,r,q,s,p,J.d(a.h(0,"typed"),!0))},
+return new A.oG(o,r,q,s,p,J.d(a.h(0,"typed"),!0),J.d(a.h(0,"forMe"),!0))},
 aNc(a){var s,r,q,p,o,n=A.b([],t.s),m=$.aJB()
 m=A.eB(a,m,"").split("\n")
 s=m.length
@@ -27151,13 +27151,14 @@ _.b=b
 _.c=c
 _.f=d
 _.r=e},
-oG:function oG(a,b,c,d,e,f){var _=this
+oG:function oG(a,b,c,d,e,f,g){var _=this
 _.a=a
 _.b=b
 _.c=c
 _.d=d
 _.e=e
-_.f=f},
+_.f=f
+_.r=g},
 a14:function a14(){},
 a15:function a15(){},
 a16:function a16(){},
@@ -90728,7 +90729,7 @@ af6(){var s=this.x
 if(s.e)return B.BU
 if(!s.c&&s.y.length!==0){s=A.b([B.BQ],t.Nk)
 if(this.x.d)s.push(B.BR)
-return new A.oG("\u30d1\u30fc\u30c6\u30a3\u30fc\u306b\u53c2\u52a0\u3059\u308b\u3068\u3001\u9032\u884c\u5f79\u304c\u6226\u95d8\u3092\u59cb\u3081\u307e\u3059\u3002",B.hR,1,s,"choice",!1)}if(this.ga86())return B.BV
+return new A.oG("\u30d1\u30fc\u30c6\u30a3\u30fc\u306b\u53c2\u52a0\u3059\u308b\u3068\u3001\u9032\u884c\u5f79\u304c\u6226\u95d8\u3092\u59cb\u3081\u307e\u3059\u3002",B.hR,1,s,"choice",!1,!0)}if(this.ga86())return B.BV
 return B.BW},
 GQ(a){var s=this.x,r=s.a?s.ch:null
 if(r==null)return new A.m4(this.af6(),"\u64cd\u4f5c",a)
@@ -90740,11 +90741,13 @@ s=p.guo()
 if(p.ay){if(new A.dn(Date.now(),0,!1).rg(p.at)&&!s)return
 r=p.x
 q=r.a?r.ch:null
-if(p.ch&&q==null&&!s)p.OD()
+if(p.ch)r=(q==null||!q.r)&&!s
+else r=!1
+if(r)p.OD()
 else{if(q!=null)p.ax=q.git()
 p.cx.st(p.GQ(s))}}else if(!new A.dn(Date.now(),0,!1).rg(p.at)&&!s){r=p.x
 q=r.a?r.ch:null
-if(q!=null&&q.git()!==p.ax){p.ax=q.git()
+if(q!=null&&q.r&&q.git()!==p.ax){p.ax=q.git()
 p.S0(!0)}}},
 S0(a){var s,r=this
 if(r.ay)return
@@ -96170,13 +96173,13 @@ B.BR=new A.fG("\u6226\u95d8\u958b\u59cb","?battle start","success")
 B.hR=s([],A.ai("x<oC>"))
 B.BT=new A.fG("\u9589\u3058\u308b","?battle close","danger")
 B.KA=s([B.BT],t.Nk)
-B.BU=new A.oG("\u6226\u95d8\u306f\u7d42\u4e86\u3057\u3066\u3044\u307e\u3059\u3002",B.hR,1,B.KA,"choice",!1)
+B.BU=new A.oG("\u6226\u95d8\u306f\u7d42\u4e86\u3057\u3066\u3044\u307e\u3059\u3002",B.hR,1,B.KA,"choice",!1,!0)
 B.BS=new A.fG("\u5ba3\u8a00","?dec","primary")
 B.BP=new A.fG("\u884c\u52d5\u7d42\u4e86","?end","secondary")
 B.KT=s([B.BS,B.BP],t.Nk)
-B.BV=new A.oG("\u884c\u52d5\u3092\u9078\u3093\u3067\u304f\u3060\u3055\u3044\u3002",B.hR,1,B.KT,"choice",!1)
+B.BV=new A.oG("\u884c\u52d5\u3092\u9078\u3093\u3067\u304f\u3060\u3055\u3044\u3002",B.hR,1,B.KT,"choice",!1,!0)
 B.Kt=s([],t.Nk)
-B.BW=new A.oG("\u4eca\u306f\u64cd\u4f5c\u304c\u3042\u308a\u307e\u305b\u3093\u3002",B.hR,1,B.Kt,"choice",!1)
+B.BW=new A.oG("\u4eca\u306f\u64cd\u4f5c\u304c\u3042\u308a\u307e\u305b\u3093\u3002",B.hR,1,B.Kt,"choice",!1,!0)
 B.Ku=s([],A.ai("x<ky>"))
 B.Kv=s([],A.ai("x<oD>"))
 B.BX=new A.xD(!1,!1,!1,!1,!1,null,0,!1,"","","","","","",B.bb,B.bb,null,B.bb,B.Ku,"",B.Kv,null)
