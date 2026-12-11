@@ -6,19 +6,20 @@ import '../models/battle_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
-import '../widgets/battle/battle_declaration_sheet.dart';
 import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_floats.dart';
 import '../widgets/battle/battle_log_sheet.dart';
+import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/battle_result_card.dart';
 import '../widgets/battle/battle_start_card.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
-import '../widgets/pill_input_bar.dart';
 
 /// バトル画面。戦闘の開始から進行まで、ボタンと名前の選択で操作する（チャットに書かない）。
 /// 戦場に味方とエネミーを並べ、スキルの発動と成否・接近はキャラクターの上に、遭遇・進行・ドロップは戦場の上に出す。
+/// 操作（宣言・対象選択・実行処理・結果の確認など）は、すべて窓（ポップアップ）で出す。
+/// 下の欄は「操作」と「ログ」だけなので、案内が出ても戦場の並びは動かない。
 /// チャットの記録は補助の機能で、「ログ」を押したときだけ開く。
 class BattlePage extends StatefulWidget {
   const BattlePage({super.key, required this.session, this.onOpenMenu});
@@ -32,8 +33,17 @@ class BattlePage extends StatefulWidget {
   State<BattlePage> createState() => _BattlePageState();
 }
 
+/// 操作の窓に出す中身（案内と見出し）。
+class _Shown {
+  const _Shown(this.prompt, this.title);
+
+  final BattlePrompt prompt;
+  final String title;
+}
+
 class _BattlePageState extends State<BattlePage> {
   static const _interval = Duration(seconds: 2);
+
   /// 数字の演出（battle_unit.dart の _FloatText、1.8 秒）が終わるまで残す。
   static const _floatDuration = Duration(milliseconds: 2000);
 
@@ -45,12 +55,11 @@ class _BattlePageState extends State<BattlePage> {
   static const _afterSendDelay = Duration(milliseconds: 600);
   static const _settleDelay = Duration(milliseconds: 1500);
 
-  final _textCtrl = TextEditingController();
-  final _focusNode = FocusNode();
   final _floatTracker = BattleFloatTracker();
   final _eventTracker = BattleEventTracker();
 
   Timer? _timer;
+  Timer? _playTimer;
   bool _refreshing = false;
   BattleStatus _status = BattleStatus.none;
   String? _error;
@@ -58,9 +67,17 @@ class _BattlePageState extends State<BattlePage> {
   final List<BattleCallout> _callouts = [];
   final List<BattleCallout> _notes = [];
 
-  /// 開いている宣言の窓（閉じるときに使う）と、答えたばかりの宣言の案内（答えた後はもう一度開かない）。
+  /// 出来事の演出（数字・知らせ）が再生し終わる時刻。これより前は、新しい案内の窓を出さない。
+  DateTime _playingUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 案内が来て自動で開いた窓の鍵。同じ案内は一度だけ自動で開く（もう一度は「操作」から）。
+  String? _shownKey;
+
+  /// 操作の窓が開いているか、その窓の中身（案内が変わると差し替える）と、閉じるときに使う文脈。
+  bool _sheetOpen = false;
+  bool _sheetAuto = false;
   BuildContext? _sheetContext;
-  String? _answeredDeclaration;
+  final ValueNotifier<_Shown?> _sheet = ValueNotifier<_Shown?>(null);
 
   @override
   void initState() {
@@ -72,8 +89,8 @@ class _BattlePageState extends State<BattlePage> {
   @override
   void dispose() {
     _timer?.cancel();
-    _textCtrl.dispose();
-    _focusNode.dispose();
+    _playTimer?.cancel();
+    _sheet.dispose();
     super.dispose();
   }
 
@@ -90,6 +107,7 @@ class _BattlePageState extends State<BattlePage> {
 
       final floats = _floatTracker.update(status);
       final fresh = _eventTracker.update(status);
+      _holdForPlayback(hasFloats: floats.isNotEmpty, fresh: fresh);
       setState(() {
         _status = status;
         _error = null;
@@ -98,7 +116,7 @@ class _BattlePageState extends State<BattlePage> {
           (c.actorId.isEmpty ? _notes : _callouts).add(c);
         }
       });
-      _syncDeclaration(status.inCombat ? status.prompt : null);
+      _syncPrompt();
       for (final f in floats) {
         Timer(_floatDuration, () {
           if (mounted) setState(() => _floats.removeWhere((x) => x.id == f.id));
@@ -122,45 +140,161 @@ class _BattlePageState extends State<BattlePage> {
     }
   }
 
-  /// 宣言の確認が来たら、スキルの詳細と宣言・取消を出す窓を開く。
-  /// 窓の外では閉じず、答えるまで開いたままにする。案内が変わったら窓を閉じる。
-  void _syncDeclaration(BattlePrompt? prompt) {
-    final isDeclaration =
-        prompt != null && prompt.isDeclaration && prompt.buttons.isNotEmpty;
-    if (!isDeclaration) _answeredDeclaration = null;
+  /// 出来事を再生しているあいだは、次の案内を出さない。再生が終わったら、そのときに出す。
+  void _holdForPlayback({
+    required bool hasFloats,
+    required List<BattleCallout> fresh,
+  }) {
+    var longest = hasFloats ? _floatDuration : Duration.zero;
+    for (final c in fresh) {
+      final d = c.actorId.isEmpty ? _noteDuration : _calloutDuration;
+      if (d > longest) longest = d;
+    }
+    if (longest == Duration.zero) return;
+    final until = DateTime.now().add(longest);
+    if (until.isAfter(_playingUntil)) _playingUntil = until;
+    _playTimer?.cancel();
+    _playTimer = Timer(_playingUntil.difference(DateTime.now()), () {
+      if (!mounted) return;
+      setState(() {});
+      _syncPrompt();
+    });
+  }
 
-    if (prompt != null &&
-        isDeclaration &&
-        prompt.text != _answeredDeclaration) {
-      if (_sheetContext != null) return;
-      showModalBottomSheet<void>(
-        context: context,
-        isDismissible: false,
-        enableDrag: false,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (sheetContext) {
-          _sheetContext = sheetContext;
-          return BattleDeclarationSheet(
-            prompt: prompt,
-            onAnswer: (command) {
-              _answeredDeclaration = prompt.text;
-              _closeDeclaration();
-              _run(command);
-            },
-          );
-        },
-      ).whenComplete(() => _sheetContext = null);
-    } else {
-      _closeDeclaration();
+  /// 再生が終わっているか。
+  bool get _settled => !DateTime.now().isBefore(_playingUntil);
+
+  /// Bot が今求めている案内（戦闘の中だけ）。
+  BattlePrompt? get _botPrompt => _status.inCombat ? _status.prompt : null;
+
+  /// 案内が無いときの操作（参加・戦闘開始・宣言・行動終了・結果の閉じる）。
+  BattlePrompt _idleOperation() {
+    if (_status.resultPhase) {
+      return const BattlePrompt(
+        text: '戦闘は終了しています。',
+        buttons: [
+          BattlePromptButton(
+            label: '閉じる',
+            command: '?battle close',
+            style: 'danger',
+          ),
+        ],
+      );
+    }
+    if (!_status.started && _status.area.isNotEmpty) {
+      return BattlePrompt(
+        text: 'パーティーに参加すると、進行役が戦闘を始めます。',
+        buttons: [
+          const BattlePromptButton(
+            label: '参加',
+            command: '?add party',
+            style: 'primary',
+          ),
+          if (_status.isHost)
+            const BattlePromptButton(
+              label: '戦闘開始',
+              command: '?battle start',
+              style: 'success',
+            ),
+        ],
+      );
+    }
+    if (_canDeclare) {
+      return const BattlePrompt(
+        text: '行動を選んでください。',
+        buttons: [
+          BattlePromptButton(label: '宣言', command: '?dec', style: 'primary'),
+          BattlePromptButton(
+            label: '行動終了',
+            command: '?end',
+            style: 'secondary',
+          ),
+        ],
+      );
+    }
+    return const BattlePrompt(text: '今は操作がありません。');
+  }
+
+  /// 操作の窓に出す中身。Bot の案内があればそれ、無ければ今の状況でできる操作。
+  _Shown _shownContent() {
+    final bot = _botPrompt;
+    if (bot == null) return _Shown(_idleOperation(), '操作');
+    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading);
+  }
+
+  /// 案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたら、自動で開いた窓は閉じる。
+  /// 再生の途中は何もしない（再生が終わってから、もう一度ここで決める）。
+  void _syncPrompt() {
+    if (!mounted || !_settled) return;
+    final bot = _botPrompt;
+    if (_sheetOpen) {
+      if (_sheetAuto && bot == null) {
+        _closeSheet();
+      } else {
+        if (bot != null) _shownKey = bot.key;
+        _sheet.value = _shownContent();
+      }
+    } else if (bot != null && bot.key != _shownKey) {
+      _shownKey = bot.key;
+      _openSheet(auto: true);
     }
   }
 
-  /// 開いている宣言の窓を閉じる。
-  void _closeDeclaration() {
+  /// 操作の窓を開く。自動で開いたものは、案内が消えたら閉じる。
+  void _openSheet({required bool auto}) {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    _sheetAuto = auto;
+    _sheet.value = _shownContent();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        _sheetContext = sheetContext;
+        return ValueListenableBuilder<_Shown?>(
+          valueListenable: _sheet,
+          builder: (_, shown, _) {
+            if (shown == null) return const SizedBox.shrink();
+            return BattlePromptSheet(
+              key: ValueKey(shown.prompt.key),
+              prompt: shown.prompt,
+              title: shown.title,
+              onAnswer: _answer,
+              onSendText: _answerText,
+            );
+          },
+        );
+      },
+    ).whenComplete(() {
+      _sheetOpen = false;
+      _sheetContext = null;
+    });
+  }
+
+  /// 開いている操作の窓を閉じる。
+  void _closeSheet() {
     final sheet = _sheetContext;
     _sheetContext = null;
     if (sheet != null && sheet.mounted) Navigator.of(sheet).pop();
+  }
+
+  /// 「操作」を押したとき：窓を開く（閉じていれば）。
+  void _openOperations() {
+    if (_sheetOpen) return;
+    _openSheet(auto: false);
+  }
+
+  /// 窓で選んだ操作。窓を閉じてから送る（戦闘の結果は、読み直したあとに次の窓を出す）。
+  void _answer(String command) {
+    _closeSheet();
+    _run(command);
+  }
+
+  /// 窓の入力欄の文字（?s 番号・数量など）を送る。
+  void _answerText(String text) {
+    _closeSheet();
+    _run('?s $text');
   }
 
   /// バトルの操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
@@ -184,40 +318,33 @@ class _BattlePageState extends State<BattlePage> {
     await _refresh();
   }
 
-  /// ボタンや選択肢から操作を送る。戦闘を閉じるときは、押し間違いを防ぐために確かめる。
+  /// ボタンや選択肢から操作を送る。戦闘を終了するときは、押し間違いを防ぐために確かめる。
   Future<void> _run(String command) async {
     if (command == '?battle close' && !await _confirmClose()) return;
     await _send(command);
   }
 
+  /// 戦闘を終了する前の確認。「終了する」で終わり、「続ける」で何もしない。
   Future<bool> _confirmClose() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('戦闘を閉じますか？'),
+        title: const Text('戦闘を終了しますか？'),
         content: const Text('今の戦闘（探索）を終わりにします。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('やめる'),
+            child: const Text('続ける'),
           ),
           TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('閉じる'),
+            child: const Text('終了する'),
           ),
         ],
       ),
     );
     return ok == true;
-  }
-
-  /// 入力欄の名前・数量を送る（案内が名前や数量を求めたときだけ使う）。
-  Future<void> _sendText() async {
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty) return;
-    _textCtrl.clear();
-    await _run('?s $text');
-    if (mounted) _focusNode.requestFocus();
   }
 
   /// エリア名で探索を始める（?enc エリア名）。
@@ -250,89 +377,31 @@ class _BattlePageState extends State<BattlePage> {
     }
   }
 
-  /// 下の操作の窓（戦闘の中）。案内の文章・選択肢・ボタン、受付や戦闘の操作、入力欄。
-  List<Widget> _footerChildren(BattlePrompt? prompt) {
-    final promptCommands = {
-      for (final b in prompt?.buttons ?? const <BattlePromptButton>[])
-        b.command,
-    };
-
-    // 戦闘の受付の操作。エリアが決まって案内が無いときだけ出す
-    // （探索の途中で参加・戦闘開始を押すと、Bot は「エネミーがいない」と返すだけになるため）。
-    final session = [
-      if (!_status.started && prompt == null && _status.area.isNotEmpty) ...[
-        const BattlePromptButton(
-          label: '参加',
-          command: '?add party',
-          style: 'primary',
-        ),
-        if (_status.isHost)
-          const BattlePromptButton(
-            label: '戦闘開始',
-            command: '?battle start',
-            style: 'success',
-          ),
-      ],
-    ].where((b) => !promptCommands.contains(b.command)).toList();
-
-    final promptText = prompt?.text ?? '';
-    return [
-      if (promptText.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        BattleMessageWindow(title: '今やること', text: promptText),
-      ],
-      if (prompt != null && prompt.choices.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        BattleChoicePanel(
-          // 選択肢が変わったら、選びかけの状態を捨てる。
-          key: ValueKey(
-            '${prompt.text}|${prompt.choices.map((c) => c.value).join(',')}',
-          ),
-          choices: prompt.choices,
-          maxSelections: prompt.maxSelections,
-          onSend: _run,
-        ),
-      ],
-      if (prompt != null && prompt.buttons.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        BattleButtonRow(buttons: prompt.buttons, onSend: _run),
-      ],
-      if (session.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        BattleButtonRow(buttons: session, onSend: _run),
-      ],
-      // 宣言と行動終了は、案内が無く、自分のキャラクターが今行動できるときだけ出す。
-      if (_status.started && prompt == null && _canDeclare) ...[
-        const SizedBox(height: 8),
-        BattleActionBar(onSend: _run),
-      ],
-      const SizedBox(height: 2),
-      _utilityRow(close: !_status.resultPhase),
-      // 入力欄は、番号を入力してもらう案内のときだけ出す。
-      if (prompt?.typed == true) ...[
-        const SizedBox(height: 4),
-        PillInputBar(
-          controller: _textCtrl,
-          focusNode: _focusNode,
-          hintText: '番号を入力（複数は空白で区切る）',
-          buttonIcon: Icons.north_east_rounded,
-          textInputAction: TextInputAction.send,
-          onSubmit: _sendText,
-        ),
-      ],
-    ];
-  }
-
-  /// 案内のボタンに「閉じる」（?battle close）があるか。あれば結果の窓には閉じるを重ねて出さない。
-  bool _promptHasClose(BattlePrompt? prompt) =>
-      prompt != null && prompt.buttons.any((b) => b.command == '?battle close');
-
-  /// 自分のキャラクターが今行動できるか（宣言・行動終了を出すか）。結果の段階では出さない。
+  /// 自分のキャラクターが今行動できるか（宣言・行動終了を操作に出すか）。結果の段階では出さない。
   bool get _canDeclare =>
       !_status.resultPhase &&
       _status.actors.any((a) => a.mine && _status.actionable.contains(a.name));
 
-  /// 下のすみの小さな操作：「ログ」（補助）と「戦闘を閉じる」（緊急用・目立たない文字）。
+  /// 下の欄（戦闘の中）：「操作」（案内があれば選択待ちを示す）と、下のすみの小さな操作。
+  /// 高さは案内の有無で変わらない（戦場の並びを動かさない）。
+  List<Widget> _footerChildren() {
+    final pending = _settled && _botPrompt != null;
+    return [
+      if (_status.inCombat) ...[
+        BattlePillButton(
+          label: pending ? '操作する（選択待ち）' : '操作',
+          style: pending ? 'primary' : 'secondary',
+          onTap: _openOperations,
+        ),
+        const SizedBox(height: 4),
+      ],
+      _utilityRow(
+        close: _status.inCombat ? !_status.resultPhase : _status.finished,
+      ),
+    ];
+  }
+
+  /// 下のすみの小さな操作：「ログ」（補助）と「戦闘を終了」（緊急用・目立たない文字）。
   Widget _utilityRow({required bool close}) {
     return Row(
       children: [
@@ -359,17 +428,11 @@ class _BattlePageState extends State<BattlePage> {
       );
     } else if (!_status.started) {
       body = BattleWaitingCard(status: _status);
-    } else if (_status.resultPhase) {
-      // 戦闘が終わったら、戦場の代わりに結果を出す。
+    } else if (_status.resultPhase && _settled) {
+      // 戦闘が終わったら、戦場の代わりに結果を出す（閉じるなどの操作は窓で出す）。
       body = Center(
         child: SingleChildScrollView(
-          child: BattleResultCard(
-            result: _status.result,
-            // 閉じるは下の案内（探索を終了など）で出す。案内に閉じるが無いときだけ、ここに出す。
-            onClose: _promptHasClose(_status.prompt)
-                ? null
-                : () => _run('?battle close'),
-          ),
+          child: BattleResultCard(result: _status.result),
         ),
       );
     } else {
@@ -389,22 +452,12 @@ class _BattlePageState extends State<BattlePage> {
       ),
       headerGap: 8,
       body: body,
-      // 戦闘の外では、ログと（探索が終わっていれば）閉じるだけを出す。
-      footer: [
-        _BattleFooter(
-          children: inCombat
-              // 宣言の確認は窓で出すので、下の案内には出さない。
-              ? _footerChildren(
-                  _status.prompt?.isDeclaration == true ? null : _status.prompt,
-                )
-              : [_utilityRow(close: _status.finished)],
-        ),
-      ],
+      footer: [_BattleFooter(children: _footerChildren())],
     );
   }
 }
 
-/// 操作の窓。高さが足りないときは中でスクロールし、戦場の絵を押しのけすぎないようにする。
+/// 下の欄。高さを変えないように、中身は「操作」と「ログ」の行だけにする。
 class _BattleFooter extends StatelessWidget {
   const _BattleFooter({required this.children});
 
@@ -412,16 +465,10 @@ class _BattleFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
     );
   }
 }

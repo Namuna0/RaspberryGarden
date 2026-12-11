@@ -3,43 +3,6 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 
-/// 案内の窓。Bot が今求めている入力の文章を出す。長いときはスクロールする。
-class BattleMessageWindow extends StatelessWidget {
-  const BattleMessageWindow({super.key, required this.title, required this.text});
-
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
-      decoration: glassCard(radius: 16, opacity: 0.94),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppColors.raspberry, fontSize: 12, fontWeight: FontWeight.bold),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 72),
-            child: SingleChildScrollView(
-              child: Text(
-                text,
-                style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 「ログ」：Bot の記録（チャット）を開く。普段は使わない補助の機能なので、小さく控えめに出す。
 class BattleLogButton extends StatelessWidget {
   const BattleLogButton({super.key, required this.onTap});
@@ -61,7 +24,7 @@ class BattleLogButton extends StatelessWidget {
   }
 }
 
-/// 「戦闘を閉じる」（緊急用）。目立たない小さな文字にして、誤って押さないようにする。
+/// 「戦闘を終了」（緊急用）。目立たない小さな文字にして、誤って押さないようにする。
 /// 押すと確認を出す（確認は画面側）。
 class BattleEmergencyClose extends StatelessWidget {
   const BattleEmergencyClose({super.key, required this.onTap});
@@ -73,7 +36,7 @@ class BattleEmergencyClose extends StatelessWidget {
     return TextButton.icon(
       onPressed: onTap,
       icon: const Icon(Icons.power_settings_new_rounded, size: 14),
-      label: const Text('戦闘を閉じる'),
+      label: const Text('戦闘を終了'),
       style: TextButton.styleFrom(
         foregroundColor: AppColors.inkSoft,
         visualDensity: VisualDensity.compact,

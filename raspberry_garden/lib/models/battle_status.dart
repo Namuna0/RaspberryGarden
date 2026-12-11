@@ -203,7 +203,8 @@ class BattlePrompt {
   /// 押すとそのコマンドを送るボタン。
   final List<BattlePromptButton> buttons;
 
-  /// 案内の種類。declaration は宣言の確認（スキルの詳細と宣言・取消を窓で出す）、confirm は実行・取消、choice は選択。
+  /// 案内の種類。declare はスキルを選んだ直後の宣言、target は対象選択、other はその他の処理（消費・武器・属性・使用方法）、
+  /// execute は宣言後の実行処理、declaration は非戦闘の宣言の確認、choice はそれ以外の選択。
   final String kind;
 
   /// 番号を入力してもらう案内か（同じ対象を重ねて選ぶとき）。このときだけ入力欄を出す。
@@ -211,8 +212,24 @@ class BattlePrompt {
 
   bool get multi => maxSelections > 1;
 
-  /// 宣言の確認か（スキルの窓を出す）。
-  bool get isDeclaration => kind == 'declaration';
+  /// 窓の見出し（案内の種類ごと）。
+  String get heading => switch (kind) {
+    'declare' => 'スキルを宣言',
+    'target' => '対象選択',
+    'other' => 'その他の処理',
+    'execute' => '実行処理',
+    'declaration' => 'スキルを宣言します',
+    _ => '今やること',
+  };
+
+  /// 同じ案内かを見分ける鍵。同じ案内が続くあいだは、窓を開き直さない。
+  String get key => [
+    kind,
+    typed,
+    text,
+    for (final b in buttons) b.command,
+    for (final c in choices) c.value,
+  ].join('|');
 }
 
 /// 戦闘の結果。見出し（「エネミーを全て撃破しました。」など）と、この探索で得た品。

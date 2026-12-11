@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
-import 'package:raspberry_garden/widgets/battle/battle_declaration_sheet.dart';
+import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/widgets/battle/battle_result_card.dart';
 
 Widget _host(Widget child) => MaterialApp(
@@ -13,16 +13,24 @@ void main() {
     final sent = <String>[];
     const prompt = BattlePrompt(
       text: 'ミルフィ：《マナアロー》\n対象：チルピッピA\n発動ロール：1d100 目標50 => 成功率50%',
-      kind: 'declaration',
+      kind: 'declare',
       buttons: [
         BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
         BattlePromptButton(label: '取消', command: '?n', style: 'danger'),
       ],
     );
     await tester.pumpWidget(
-      _host(BattleDeclarationSheet(prompt: prompt, onAnswer: sent.add)),
+      _host(
+        BattlePromptSheet(
+          prompt: prompt,
+          title: prompt.heading,
+          onAnswer: sent.add,
+          onSendText: (_) {},
+        ),
+      ),
     );
 
+    expect(find.text('スキルを宣言'), findsOneWidget);
     expect(find.textContaining('《マナアロー》'), findsOneWidget);
     expect(find.textContaining('成功率50%'), findsOneWidget);
 
@@ -30,6 +38,47 @@ void main() {
     await tester.tap(find.text('取消'));
 
     expect(sent, ['?y', '?n']);
+  });
+
+  testWidgets('対象選択の窓は、選択肢を押すと ?s 番号 を返す', (tester) async {
+    final sent = <String>[];
+    const prompt = BattlePrompt(
+      text: '対象を選択してください。',
+      kind: 'target',
+      choices: [
+        BattleChoice(value: '1', label: 'チルピッピA'),
+        BattleChoice(value: '2', label: 'チルピッピB'),
+      ],
+      buttons: [
+        BattlePromptButton(label: '取消', command: '?n', style: 'danger'),
+      ],
+    );
+    await tester.pumpWidget(
+      _host(
+        BattlePromptSheet(
+          prompt: prompt,
+          title: prompt.heading,
+          onAnswer: sent.add,
+          onSendText: (_) {},
+        ),
+      ),
+    );
+
+    expect(find.text('対象選択'), findsOneWidget);
+    await tester.tap(find.text('チルピッピB'));
+
+    expect(sent, ['?s 2']);
+  });
+
+  test('案内の種類ごとに見出しが分かれ、同じ案内は同じ鍵になる', () {
+    expect(const BattlePrompt(text: '', kind: 'other').heading, 'その他の処理');
+    expect(const BattlePrompt(text: '', kind: 'execute').heading, '実行処理');
+    expect(const BattlePrompt(text: '').heading, '今やること');
+
+    const a = BattlePrompt(text: '同じ文', kind: 'target');
+    const b = BattlePrompt(text: '同じ文', kind: 'other');
+    expect(a.key == b.key, isFalse);
+    expect(a.key, const BattlePrompt(text: '同じ文', kind: 'target').key);
   });
 
   testWidgets('結果の窓は、見出しと獲得した品を出し、閉じるで知らせる', (tester) async {
@@ -69,7 +118,7 @@ void main() {
         'buttons': [
           {'label': '宣言', 'command': '?y', 'style': 'success'},
         ],
-        'kind': 'declaration',
+        'kind': 'execute',
         'typed': true,
       },
       'result': {
@@ -80,7 +129,8 @@ void main() {
       },
     });
 
-    expect(status.prompt!.isDeclaration, isTrue);
+    expect(status.prompt!.kind, 'execute');
+    expect(status.prompt!.heading, '実行処理');
     expect(status.prompt!.typed, isTrue);
     expect(status.result!.headline, 'エネミーを全て撃破しました。');
     expect(status.result!.loot.single.name, 'マナの石');
@@ -96,7 +146,7 @@ void main() {
 
     expect(status.result, isNull);
     expect(status.prompt!.kind, 'choice');
-    expect(status.prompt!.isDeclaration, isFalse);
+    expect(status.prompt!.heading, '今やること');
     expect(status.prompt!.typed, isFalse);
   });
 }
