@@ -150,6 +150,27 @@ void main() {
     expect(status.prompt!.typed, isFalse);
   });
 
+  test('自分宛ての案内だけ、自動で開く対象になる（宛先が無い応答は対象外）', () {
+    BattleStatus withPrompt(Map<String, dynamic> extra) {
+      return BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'prompt': {
+          'text': '選んでください',
+          'choices': [],
+          'buttons': [],
+          ...extra,
+        },
+      });
+    }
+
+    expect(withPrompt({'forMe': true}).prompt!.forMe, isTrue);
+    expect(withPrompt({'forMe': false}).prompt!.forMe, isFalse);
+    expect(withPrompt({}).prompt!.forMe, isFalse);
+    // 自分の操作の窓（Bot の案内が無いときの操作）は、自分の操作なので対象。
+    expect(const BattlePrompt(text: '行動を選んでください。').forMe, isTrue);
+  });
+
   testWidgets('処理中は、選択肢とボタンを押せないが、戦闘を終了は見出しの横から押せる', (tester) async {
     final sent = <String>[];
     const prompt = BattlePrompt(

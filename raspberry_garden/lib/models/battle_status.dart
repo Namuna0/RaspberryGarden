@@ -181,6 +181,7 @@ class BattlePrompt {
     this.buttons = const [],
     this.kind = 'choice',
     this.typed = false,
+    this.forMe = true,
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -198,6 +199,7 @@ class BattlePrompt {
           .toList(),
       kind: json['kind']?.toString() ?? 'choice',
       typed: json['typed'] == true,
+      forMe: json['forMe'] == true,
     );
   }
 
@@ -234,6 +236,10 @@ class BattlePrompt {
 
   /// 番号を入力してもらう案内か（同じ対象を重ねて選ぶとき）。このときだけ入力欄を出す。
   final bool typed;
+
+  /// 宛先に自分が入っているか。自分宛ての案内だけ、自動で窓を開く（他の人の処理では開かない）。
+  /// 自分の操作の窓（Bot の案内が無いときの操作）は、自分の操作なので true。
+  final bool forMe;
 
   bool get multi => maxSelections > 1;
 
