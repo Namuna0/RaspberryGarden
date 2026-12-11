@@ -61,7 +61,10 @@ class _BattlePageState extends State<BattlePage> {
   static const _noteDuration = Duration(milliseconds: 2800);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
-  static const _afterSendDelay = Duration(milliseconds: 600);
+  static const _afterSendDelay = Duration(milliseconds: 250);
+
+  /// 演出の前に操作の窓を閉じるときの、閉じ終わるまでの待ち（窓の下に演出が隠れないように）。
+  static const _sheetCloseDelay = Duration(milliseconds: 300);
   static const _settleDelay = Duration(milliseconds: 1500);
 
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。過ぎたら、同じ案内でももう一度押せる。
@@ -133,6 +136,13 @@ class _BattlePageState extends State<BattlePage> {
 
       final floats = _floatTracker.update(status);
       final fresh = _eventTracker.update(status);
+      // 演出があるときに窓が開いていたら、先に窓を閉じてから再生する（敵の行動などが窓に隠れないように）。
+      // 閉じ終わるまでは画面を前のままにして、演出と数字の変化を一緒に見せる。
+      if ((floats.isNotEmpty || fresh.isNotEmpty) && _sheetOpen) {
+        _closeSheetForPlayback();
+        await Future<void>.delayed(_sheetCloseDelay);
+        if (!mounted) return;
+      }
       _holdForPlayback(hasFloats: floats.isNotEmpty, fresh: fresh);
       setState(() {
         _serverBusy = false;
@@ -323,6 +333,12 @@ class _BattlePageState extends State<BattlePage> {
       _sheetOpen = false;
       _sheetContext = null;
     });
+  }
+
+  /// 演出のために窓を閉じる。再生が終わったあと、自分宛ての案内があれば、同じ案内でももう一度自動で開く。
+  void _closeSheetForPlayback() {
+    _shownKey = null;
+    _closeSheet();
   }
 
   /// 開いている操作の窓を閉じる。
