@@ -9,6 +9,7 @@ import 'battle_unit.dart';
 
 /// 戦場。上がエネミー、下が味方。行動できるキャラクターは金色に光り、今の番の人は「▶」で示す。
 /// スキルの発動と成否・接近はキャラクターの上に出し、遭遇・進行・ドロップは戦場の上の知らせにする。
+/// フェーズ・ターン・行動順の知らせは、戦場の上の帯（BattlePhaseBar）に出す。
 class BattleField extends StatelessWidget {
   const BattleField({
     super.key,
@@ -58,7 +59,7 @@ class BattleField extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const SizedBox(height: 34),
+                        const SizedBox(height: 8),
                         if (notes.isNotEmpty) _NoteBanner(note: notes.last),
                         _row(enemies, unit),
                         Container(
@@ -74,12 +75,6 @@ class BattleField extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Center(child: _TurnChip(status: status)),
               ),
             ],
           ),
@@ -105,76 +100,6 @@ class BattleField extends StatelessWidget {
             callouts: callouts.where((c) => c.actorId == actor.id).toList(),
           ),
       ],
-    );
-  }
-}
-
-/// 「ターン N」と、今どちらの番か（結果のときは「結果」）。進行ロールの進みも並べる。
-class _TurnChip extends StatelessWidget {
-  const _TurnChip({required this.status});
-
-  final BattleStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final side = status.resultPhase
-        ? '結果'
-        : status.activeTeam.isEmpty
-        ? ''
-        : '${status.activeTeam}の番';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.blush, width: 1.5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'ターン ${status.turn}',
-            style: const TextStyle(
-              color: AppColors.ink,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          if (side.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.raspberry,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                side,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-          if (status.progress.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                status.progress,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.raspberry,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

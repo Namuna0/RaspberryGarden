@@ -38,6 +38,8 @@ class BattleEventTracker {
     final out = <BattleCallout>[];
     for (final e in status.events) {
       if (e.seq <= seen) continue;
+      // フェーズの移行と行動順の知らせは、上の帯に出す（戦場の知らせには重ねない）。
+      if (e.isPhaseNotice) continue;
       // スキルと接近は、その人の上に出す。遭遇・進行・ドロップは戦場の上の知らせ。
       final onActor =
           (e.kind == 'skill' || e.kind == 'approach') && e.actorId.isNotEmpty;

@@ -160,4 +160,24 @@ void main() {
       expect(status.events.single.skill, 'ヒール');
     });
   });
+
+  group('フェーズ・ターンの知らせ', () {
+    test('フェーズの移行と行動順は戦場の上の帯で出すので、戦場の一時表示には出さない', () {
+      final tracker = BattleEventTracker();
+      tracker.update(_status(seq: 1));
+
+      final out = tracker.update(
+        _status(
+          seq: 4,
+          events: [
+            _event(2, 'phase', text: 'スタンバイフェーズに移行しました'),
+            _event(3, 'turn', actorId: 'a', text: 'アイの行動順が回ってきました'),
+            _event(4, 'skill', actorId: 'a', ok: true, text: '《ヒール》成功'),
+          ],
+        ),
+      );
+
+      expect(out.map((c) => c.text), ['《ヒール》成功']);
+    });
+  });
 }

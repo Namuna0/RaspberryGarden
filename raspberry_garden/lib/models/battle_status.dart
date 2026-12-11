@@ -13,6 +13,8 @@ class BattleStatus {
     this.area = '',
     this.progress = '',
     this.activeTeam = '',
+    this.phaseName = '',
+    this.phase = '',
     this.enemies = const [],
     this.party = const [],
     this.prompt,
@@ -41,6 +43,8 @@ class BattleStatus {
       area: json['area']?.toString() ?? '',
       progress: json['progress']?.toString() ?? '',
       activeTeam: json['activeTeam']?.toString() ?? '',
+      phaseName: json['phaseName']?.toString() ?? '',
+      phase: json['phase']?.toString() ?? '',
       enemies: _strings(json['enemies']),
       party: _strings(json['party']),
       prompt: promptJson is Map<String, dynamic>
@@ -87,6 +91,21 @@ class BattleStatus {
   final String progress;
   final String activeTeam;
 
+  /// フェーズの名前（例：メインフェーズ）と、その記号（Encounter・Action など）。
+  final String phaseName;
+  final String phase;
+
+  /// 今がエンカウントフェーズか（ターンはまだ始まっていない。チームの番は出さない）。
+  bool get inEncounter => phase == 'Encounter';
+
+  /// 直近のフェーズの移行・行動順が回ってきた知らせ（上の帯に、次の知らせが来るまで出す）。無ければ null。
+  BattleEvent? get latestNotice {
+    for (final e in events.reversed) {
+      if (e.isPhaseNotice) return e;
+    }
+    return null;
+  }
+
   /// 受付中のエネミー名と、参加しているキャラクター名。
   final List<String> enemies;
   final List<String> party;
@@ -116,7 +135,8 @@ String? _nonEmpty(Object? value) {
   return text.isEmpty ? null : text;
 }
 
-/// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）。
+/// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
+/// phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
 class BattleEvent {
   const BattleEvent({
     required this.seq,
@@ -147,6 +167,9 @@ class BattleEvent {
   /// 判定の成否（判定の無いスキル・遭遇などは null）。
   final bool? ok;
   final String text;
+
+  /// フェーズの移行・行動順が回ってきた知らせか（戦場の知らせではなく、上の帯に出す）。
+  bool get isPhaseNotice => kind == 'phase' || kind == 'turn';
 }
 
 /// 直前の案内。Bot が次に求めている入力を、名前と日本語のボタンで持つ。

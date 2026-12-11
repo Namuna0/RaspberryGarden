@@ -10,6 +10,7 @@ import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_floats.dart';
 import '../widgets/battle/battle_log_sheet.dart';
+import '../widgets/battle/battle_phase_bar.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/battle_result_card.dart';
 import '../widgets/battle/battle_start_card.dart';
@@ -472,7 +473,7 @@ class _BattlePageState extends State<BattlePage> {
   Widget build(BuildContext context) {
     final inCombat = _status.inCombat;
 
-    final Widget body;
+    Widget body;
     if (_error != null) {
       body = Center(
         child: Text(_error!, style: const TextStyle(color: AppColors.ink)),
@@ -497,6 +498,17 @@ class _BattlePageState extends State<BattlePage> {
         floats: _floats,
         callouts: _callouts,
         notes: _notes,
+      );
+    }
+
+    // 戦闘中は、フェーズ・ターン・番・知らせを戦場の上に常に出す。
+    if (inCombat && _status.started && _error == null) {
+      body = Column(
+        children: [
+          BattlePhaseBar(status: _status),
+          const SizedBox(height: 8),
+          Expanded(child: body),
+        ],
       );
     }
 
