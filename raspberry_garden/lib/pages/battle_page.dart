@@ -6,10 +6,12 @@ import '../models/battle_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
+import '../widgets/battle/battle_declaration_sheet.dart';
 import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_floats.dart';
 import '../widgets/battle/battle_log_sheet.dart';
+import '../widgets/battle/battle_result_card.dart';
 import '../widgets/battle/battle_start_card.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
@@ -55,6 +57,10 @@ class _BattlePageState extends State<BattlePage> {
   final List<BattleCallout> _callouts = [];
   final List<BattleCallout> _notes = [];
 
+  /// 開いている宣言の窓（閉じるときに使う）と、答えたばかりの宣言の案内（答えた後はもう一度開かない）。
+  BuildContext? _sheetContext;
+  String? _answeredDeclaration;
+
   @override
   void initState() {
     super.initState();
@@ -91,6 +97,7 @@ class _BattlePageState extends State<BattlePage> {
           (c.actorId.isEmpty ? _notes : _callouts).add(c);
         }
       });
+      _syncDeclaration(status.inCombat ? status.prompt : null);
       for (final f in floats) {
         Timer(_floatDuration, () {
           if (mounted) setState(() => _floats.removeWhere((x) => x.id == f.id));
@@ -112,6 +119,47 @@ class _BattlePageState extends State<BattlePage> {
     } finally {
       _refreshing = false;
     }
+  }
+
+  /// 宣言の確認が来たら、スキルの詳細と宣言・取消を出す窓を開く。
+  /// 窓の外では閉じず、答えるまで開いたままにする。案内が変わったら窓を閉じる。
+  void _syncDeclaration(BattlePrompt? prompt) {
+    final isDeclaration =
+        prompt != null && prompt.isDeclaration && prompt.buttons.isNotEmpty;
+    if (!isDeclaration) _answeredDeclaration = null;
+
+    if (prompt != null &&
+        isDeclaration &&
+        prompt.text != _answeredDeclaration) {
+      if (_sheetContext != null) return;
+      showModalBottomSheet<void>(
+        context: context,
+        isDismissible: false,
+        enableDrag: false,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          _sheetContext = sheetContext;
+          return BattleDeclarationSheet(
+            prompt: prompt,
+            onAnswer: (command) {
+              _answeredDeclaration = prompt.text;
+              _closeDeclaration();
+              _run(command);
+            },
+          );
+        },
+      ).whenComplete(() => _sheetContext = null);
+    } else {
+      _closeDeclaration();
+    }
+  }
+
+  /// 開いている宣言の窓を閉じる。
+  void _closeDeclaration() {
+    final sheet = _sheetContext;
+    _sheetContext = null;
+    if (sheet != null && sheet.mounted) Navigator.of(sheet).pop();
   }
 
   /// バトルの操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
@@ -248,23 +296,32 @@ class _BattlePageState extends State<BattlePage> {
         const SizedBox(height: 8),
         BattleButtonRow(buttons: session, onSend: _run),
       ],
-      if (_status.started) ...[
+      // 宣言と行動終了は、案内が無く、自分のキャラクターが今行動できるときだけ出す。
+      if (_status.started && prompt == null && _canDeclare) ...[
         const SizedBox(height: 8),
-        BattleActionBar(onSend: _run, skip: promptCommands),
+        BattleActionBar(onSend: _run),
       ],
       const SizedBox(height: 2),
-      _utilityRow(close: true),
-      const SizedBox(height: 4),
-      PillInputBar(
-        controller: _textCtrl,
-        focusNode: _focusNode,
-        hintText: '名前や数量を入力して送る（必要なときだけ）',
-        buttonIcon: Icons.north_east_rounded,
-        textInputAction: TextInputAction.send,
-        onSubmit: _sendText,
-      ),
+      _utilityRow(close: !_status.resultPhase),
+      // 入力欄は、番号を入力してもらう案内のときだけ出す。
+      if (prompt?.typed == true) ...[
+        const SizedBox(height: 4),
+        PillInputBar(
+          controller: _textCtrl,
+          focusNode: _focusNode,
+          hintText: '番号を入力（複数は空白で区切る）',
+          buttonIcon: Icons.north_east_rounded,
+          textInputAction: TextInputAction.send,
+          onSubmit: _sendText,
+        ),
+      ],
     ];
   }
+
+  /// 自分のキャラクターが今行動できるか（宣言・行動終了を出すか）。結果の段階では出さない。
+  bool get _canDeclare =>
+      !_status.resultPhase &&
+      _status.actors.any((a) => a.mine && _status.actionable.contains(a.name));
 
   /// 下のすみの小さな操作：「ログ」（補助）と「戦闘を閉じる」（緊急用・目立たない文字）。
   Widget _utilityRow({required bool close}) {
@@ -293,6 +350,16 @@ class _BattlePageState extends State<BattlePage> {
       );
     } else if (!_status.started) {
       body = BattleWaitingCard(status: _status);
+    } else if (_status.resultPhase) {
+      // 戦闘が終わったら、戦場の代わりに結果を出す。
+      body = Center(
+        child: SingleChildScrollView(
+          child: BattleResultCard(
+            result: _status.result,
+            onClose: () => _send('?battle close'),
+          ),
+        ),
+      );
     } else {
       body = BattleField(
         status: _status,
@@ -314,7 +381,10 @@ class _BattlePageState extends State<BattlePage> {
       footer: [
         _BattleFooter(
           children: inCombat
-              ? _footerChildren(_status.prompt)
+              // 宣言の確認は窓で出すので、下の案内には出さない。
+              ? _footerChildren(
+                  _status.prompt?.isDeclaration == true ? null : _status.prompt,
+                )
               : [_utilityRow(close: _status.finished)],
         ),
       ],

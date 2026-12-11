@@ -7,19 +7,24 @@ import 'battle_events.dart';
 import 'battle_floats.dart';
 
 // 戦場の色。エネミーは紫、味方は苺色、行動できる人は金色、ダメージは赤、回復は緑。
+// 資源は HP 苺・SP 琥珀・SAN 空色・MP 藤色で分ける。
 const _plum = Color(0xFF8E4A6E);
 const _plumDeep = Color(0xFF5B2A44);
 const _lavender = Color(0xFFB58DD6);
+const _amber = Color(0xFFE8A33D);
+const _sky = Color(0xFF5E9BD1);
 const _gold = Color(0xFFFFD27A);
 const _damage = Color(0xFFC8254F);
 const _heal = Color(0xFF2E9C73);
 
-/// 戦場の1体（丸い肖像・名前・HP/MP のゲージ）。エネミーは紫、味方は苺色。
+/// 戦場の1体（丸い肖像・名前・資源のゲージ）。エネミーは紫、味方は苺色。
 /// 味方は Discord のアイコンを出し、アイコンが無いときは頭文字の丸にする。
+/// 資源（HP・SP・SAN・MP）は、持っているものをすべて2列のゲージで出す。
 class BattleUnit extends StatelessWidget {
   const BattleUnit({
     super.key,
     required this.actor,
+    this.width = 104,
     this.active = false,
     this.acting = false,
     this.floats = const [],
@@ -27,6 +32,9 @@ class BattleUnit extends StatelessWidget {
   });
 
   final BattleActor actor;
+
+  /// 1体の幅。画面の幅に合わせて戦場が決める。
+  final double width;
 
   /// 今行動できるか（金色に光る）。
   final bool active;
@@ -40,14 +48,12 @@ class BattleUnit extends StatelessWidget {
   /// この人の上に出ている出来事（スキルの発動と成否・接近）。新しいものを1つ出す。
   final List<BattleCallout> callouts;
 
-  static const double width = 104;
-
   @override
   Widget build(BuildContext context) {
     final enemy = !actor.isAlly;
     final hp = actor.resource('HP');
-    final mp = actor.resource('MP') ?? actor.resource('SP');
     final defeated = hp != null && hp.value <= 0;
+    final gauges = actor.resources.where((r) => r.name != 'ACT').toList();
 
     return SizedBox(
       width: width,
@@ -55,7 +61,7 @@ class BattleUnit extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            height: 96,
+            height: 88,
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.bottomCenter,
@@ -100,7 +106,7 @@ class BattleUnit extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
@@ -124,14 +130,7 @@ class BattleUnit extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          if (hp != null)
-            _Gauge(
-              label: 'HP',
-              resource: hp,
-              color: enemy ? _plum : AppColors.raspberry,
-            ),
-          if (mp != null)
-            _Gauge(label: mp.name, resource: mp, color: _lavender),
+          _Gauges(resources: gauges, enemy: enemy),
           const SizedBox(height: 2),
           Text(
             actor.state,
@@ -156,6 +155,8 @@ class _Portrait extends StatelessWidget {
   final bool enemy;
   final bool active;
 
+  static const double _size = 52;
+
   @override
   Widget build(BuildContext context) {
     final glow = active ? _gold : (enemy ? _plumDeep : AppColors.raspberry);
@@ -164,7 +165,7 @@ class _Portrait extends StatelessWidget {
         initialOf(actor.name),
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 22,
+          fontSize: 21,
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -175,8 +176,8 @@ class _Portrait extends StatelessWidget {
       children: [
         AnimatedContainer(
           duration: const Duration(milliseconds: 250),
-          width: 56,
-          height: 56,
+          width: _size,
+          height: _size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: enemy
@@ -276,15 +277,55 @@ class _CalloutPill extends StatelessWidget {
   }
 }
 
-/// 資源のゲージ（ラベル・バー・「現在/最大」）。
-class _Gauge extends StatelessWidget {
-  const _Gauge({
-    required this.label,
-    required this.resource,
-    required this.color,
-  });
+/// 資源のゲージを2列に並べる。1つだけのとき（エネミーの HP）は左に寄せる。
+class _Gauges extends StatelessWidget {
+  const _Gauges({required this.resources, required this.enemy});
 
-  final String label;
+  final List<BattleResource> resources;
+  final bool enemy;
+
+  @override
+  Widget build(BuildContext context) {
+    if (resources.isEmpty) return const SizedBox.shrink();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < resources.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Row(
+              children: [
+                Expanded(child: _gauge(resources[i])),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: i + 1 < resources.length
+                      ? _gauge(resources[i + 1])
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _gauge(BattleResource resource) =>
+      _Gauge(resource: resource, color: _gaugeColor(resource.name, enemy));
+
+  static Color _gaugeColor(String name, bool enemy) => switch (name) {
+    'HP' => enemy ? _plum : AppColors.raspberry,
+    'SP' => _amber,
+    'SAN' => _sky,
+    'MP' => _lavender,
+    _ => AppColors.inkSoft,
+  };
+}
+
+/// 資源1つのゲージ。「名前 現在/最大」を上に、細い棒を下に置く。
+/// 幅が狭いときは文字を縮め、見切れないようにする。
+class _Gauge extends StatelessWidget {
+  const _Gauge({required this.resource, required this.color});
+
   final BattleResource resource;
   final Color color;
 
@@ -293,41 +334,42 @@ class _Gauge extends StatelessWidget {
     final ratio = resource.max <= 0
         ? 0.0
         : (resource.value / resource.max).clamp(0.0, 1.0).toDouble();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 26,
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              style: const TextStyle(color: AppColors.inkSoft, fontSize: 9),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text.rich(
+            TextSpan(
+              style: const TextStyle(fontSize: 9, color: AppColors.ink),
+              children: [
+                TextSpan(
+                  text: '${resource.name} ',
+                  style: const TextStyle(color: AppColors.inkSoft),
+                ),
+                TextSpan(
+                  text:
+                      '${formatNumber(resource.value)}/${formatNumber(resource.max)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
+            maxLines: 1,
           ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 6,
-                backgroundColor: AppColors.blush,
-                valueColor: AlwaysStoppedAnimation(color),
-              ),
-            ),
+        ),
+        const SizedBox(height: 1),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: 4,
+            backgroundColor: AppColors.blush,
+            valueColor: AlwaysStoppedAnimation(color),
           ),
-          SizedBox(
-            width: 40,
-            child: Text(
-              '${formatNumber(resource.value)}/${formatNumber(resource.max)}',
-              maxLines: 1,
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: AppColors.ink, fontSize: 9),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

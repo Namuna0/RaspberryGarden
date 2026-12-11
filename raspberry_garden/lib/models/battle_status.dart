@@ -6,6 +6,7 @@ class BattleStatus {
     this.started = false,
     this.isHost = false,
     this.resultPhase = false,
+    this.result,
     this.turn = 0,
     this.finished = false,
     this.lastRun = '',
@@ -24,12 +25,16 @@ class BattleStatus {
 
   factory BattleStatus.fromJson(Map<String, dynamic> json) {
     final promptJson = json['prompt'];
+    final resultJson = json['result'];
     return BattleStatus(
       inCombat: json['inCombat'] == true,
       busy: json['busy'] == true,
       started: json['started'] == true,
       isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
+      result: resultJson is Map<String, dynamic>
+          ? BattleResult.fromJson(resultJson)
+          : null,
       turn: (json['turn'] as num?)?.toInt() ?? 0,
       finished: json['finished'] == true,
       lastRun: json['lastRun']?.toString() ?? '',
@@ -64,6 +69,9 @@ class BattleStatus {
   /// 今の戦闘の進行役か（戦闘開始などを押せるのは進行役だけ）。
   final bool isHost;
   final bool resultPhase;
+
+  /// 戦闘の結果（結果の段階のときだけ入る）。見出しと、この探索で得た品。
+  final BattleResult? result;
   final int turn;
 
   /// 探索が遭遇なしで完了し、まだ閉じていないか（戦闘の画面は出さず、結果だけを伝える）。
@@ -148,6 +156,8 @@ class BattlePrompt {
     this.choices = const [],
     this.maxSelections = 1,
     this.buttons = const [],
+    this.kind = 'choice',
+    this.typed = false,
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -161,6 +171,8 @@ class BattlePrompt {
       buttons: (json['buttons'] as List<dynamic>? ?? [])
           .map((e) => BattlePromptButton.fromJson(e as Map<String, dynamic>))
           .toList(),
+      kind: json['kind']?.toString() ?? 'choice',
+      typed: json['typed'] == true,
     );
   }
 
@@ -191,7 +203,44 @@ class BattlePrompt {
   /// 押すとそのコマンドを送るボタン。
   final List<BattlePromptButton> buttons;
 
+  /// 案内の種類。declaration は宣言の確認（スキルの詳細と宣言・取消を窓で出す）、confirm は実行・取消、choice は選択。
+  final String kind;
+
+  /// 番号を入力してもらう案内か（同じ対象を重ねて選ぶとき）。このときだけ入力欄を出す。
+  final bool typed;
+
   bool get multi => maxSelections > 1;
+
+  /// 宣言の確認か（スキルの窓を出す）。
+  bool get isDeclaration => kind == 'declaration';
+}
+
+/// 戦闘の結果。見出し（「エネミーを全て撃破しました。」など）と、この探索で得た品。
+class BattleResult {
+  const BattleResult({required this.headline, this.loot = const []});
+
+  factory BattleResult.fromJson(Map<String, dynamic> json) => BattleResult(
+    headline: json['headline']?.toString() ?? '',
+    loot: (json['loot'] as List<dynamic>? ?? [])
+        .map((e) => BattleLoot.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
+
+  final String headline;
+  final List<BattleLoot> loot;
+}
+
+/// 獲得した品（名前と個数）。
+class BattleLoot {
+  const BattleLoot({required this.name, required this.count});
+
+  factory BattleLoot.fromJson(Map<String, dynamic> json) => BattleLoot(
+    name: json['name']?.toString() ?? '',
+    count: (json['count'] as num?)?.toInt() ?? 0,
+  );
+
+  final String name;
+  final int count;
 }
 
 /// 名前で選ぶ選択肢。

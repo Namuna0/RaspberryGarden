@@ -76,6 +76,7 @@ void main() {
     expect(find.text('宣言'), findsOneWidget);
     expect(find.text('スキルを選ぶ'), findsOneWidget);
     expect(find.text('取消'), findsNothing);
+    expect(find.text('状況'), findsNothing);
 
     await tester.tap(find.text('宣言'));
     expect(sent, ['?dec']);

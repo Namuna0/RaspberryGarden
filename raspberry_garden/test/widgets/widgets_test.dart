@@ -29,7 +29,7 @@ void main() {
     expect(find.text('100'), findsOneWidget);
   });
 
-  testWidgets('戦場の1体：HP の現在値と最大値をゲージの横に出す', (tester) async {
+  testWidgets('戦場の1体：HP・SP・SAN・MP の現在値と最大値をすべてゲージの横に出す', (tester) async {
     const actor = BattleActor(
       id: 'p1',
       name: 'ミルフィ',
@@ -40,6 +40,8 @@ void main() {
       act: 4,
       resources: [
         BattleResource(name: 'HP', value: 22, max: 30),
+        BattleResource(name: 'SP', value: 8, max: 10),
+        BattleResource(name: 'SAN', value: 12, max: 20),
         BattleResource(name: 'MP', value: 12, max: 20),
       ],
       buffs: [],
@@ -48,8 +50,38 @@ void main() {
     await tester.pumpWidget(_host(const BattleUnit(actor: actor)));
 
     expect(find.text('ミルフィ'), findsOneWidget);
-    expect(find.text('22/30'), findsOneWidget);
-    expect(find.text('12/20'), findsOneWidget);
+    expect(find.text('HP 22/30'), findsOneWidget);
+    expect(find.text('SP 8/10'), findsOneWidget);
+    expect(find.text('SAN 12/20'), findsOneWidget);
+    expect(find.text('MP 12/20'), findsOneWidget);
+  });
+
+  testWidgets('1体は指定の幅に収まり、狭い画面でも資源の文字で例外が出ない', (tester) async {
+    tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const actor = BattleActor(
+      id: 'p1',
+      name: 'ミルフィ',
+      team: '味方',
+      isNpc: false,
+      mine: true,
+      state: '行動前',
+      act: 4,
+      resources: [
+        BattleResource(name: 'HP', value: 22, max: 30),
+        BattleResource(name: 'SP', value: 8, max: 10),
+        BattleResource(name: 'SAN', value: 12, max: 20),
+        BattleResource(name: 'MP', value: 12, max: 20),
+      ],
+      buffs: [],
+    );
+    await tester.pumpWidget(_host(const BattleUnit(actor: actor, width: 92)));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('SAN 12/20'), findsOneWidget);
   });
 
   testWidgets('メニュー：全部の画面の名前が並び、選ぶと onSelect が呼ばれる', (tester) async {

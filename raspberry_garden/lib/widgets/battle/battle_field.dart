@@ -38,44 +38,57 @@ class BattleField extends StatelessWidget {
     final enemies = status.actors.where((a) => !a.isAlly).toList();
     final allies = status.actors.where((a) => a.isAlly).toList();
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-      decoration: glassCard(radius: 24, opacity: 0.45),
-      child: Stack(
-        children: [
-          Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const padding = 8.0;
+        final inner = constraints.maxWidth - padding * 2;
+        // 3体が並ぶ幅を目安に1体の幅を決める（狭い画面では小さく、広い画面では大きく）。
+        final unit = ((inner - 16) / 3).clamp(88.0, 116.0).toDouble();
+        return Container(
+          padding: const EdgeInsets.all(padding),
+          decoration: glassCard(radius: 24, opacity: 0.45),
+          child: Stack(
             children: [
-              const SizedBox(height: 34),
-              if (notes.isNotEmpty) _NoteBanner(note: notes.last),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(child: _row(enemies)),
+              // 高さが足りないときは縮めて、全員と知らせを見せる（上や下を切らない）。
+              Positioned.fill(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: inner,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 34),
+                        if (notes.isNotEmpty) _NoteBanner(note: notes.last),
+                        _row(enemies, unit),
+                        Container(
+                          height: 1,
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 6,
+                          ),
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                        _row(allies, unit),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              Container(
-                height: 1,
-                margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-                color: Colors.white.withValues(alpha: 0.9),
-              ),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(child: _row(allies)),
-                ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Center(child: _TurnChip(status: status)),
               ),
             ],
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Center(child: _TurnChip(status: status)),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _row(List<BattleActor> actors) {
+  Widget _row(List<BattleActor> actors, double unit) {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
@@ -84,6 +97,7 @@ class BattleField extends StatelessWidget {
         for (final actor in actors)
           BattleUnit(
             actor: actor,
+            width: unit,
             active: status.actionable.contains(actor.name),
             acting:
                 status.turnHolder.isNotEmpty && status.turnHolder == actor.id,
@@ -146,12 +160,16 @@ class _TurnChip extends StatelessWidget {
           ],
           if (status.progress.isNotEmpty) ...[
             const SizedBox(width: 8),
-            Text(
-              status.progress,
-              style: const TextStyle(
-                color: AppColors.raspberry,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
+            Flexible(
+              child: Text(
+                status.progress,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.raspberry,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],

@@ -293,11 +293,10 @@ class BattleActionBar extends StatelessWidget {
   /// 案内のボタンに同じものがあるときは出さない（コマンドで判定する）。
   final Set<String> skip;
 
+  // 取消は案内のボタンで出し、状況は戦場の絵で見えるので、ここには自分の番の操作だけを置く。
   static const _actions = [
     _Action(label: '宣言', caption: 'スキルを選ぶ', command: '?dec', icon: Icons.edit_note_rounded),
     _Action(label: '行動終了', caption: '番を終える', command: '?end', icon: Icons.skip_next_rounded),
-    _Action(label: '取消', caption: '直前を取り消す', command: '?n', icon: Icons.undo_rounded),
-    _Action(label: '状況', caption: '今の状態を見る', command: '?battle status', icon: Icons.visibility_rounded),
   ];
 
   @override
