@@ -178,10 +178,61 @@ void main() {
     expect(find.text('80 目標値30'), findsOneWidget);
     expect(find.text('-12'), findsWidgets);
 
-    // 演出が終わっても、最後の発動ロールの達成値は残す（カウンターを決めるときに見る）
+    // 後にカウンターを選ばないときは、演出が終われば達成値も消す
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('《体当たり》'), findsNothing);
-    expect(find.text('80 目標値30'), findsOneWidget);
+    expect(find.text('80 目標値30'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('カウンターを選んでいる間は、相手の達成値を残す', (tester) async {
+    var status = _status();
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async => _json(status)),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    status = {
+      ..._status(
+        seq: 2,
+        events: [
+          {
+            'seq': 2,
+            'kind': 'roll',
+            'actorId': 'E',
+            'actor': 'スライム',
+            'ok': true,
+            'text': '《噛みつき》',
+            'roll': 49,
+            'target': 30,
+          },
+        ],
+      ),
+      'counterRoot': 'E',
+    };
+    var shown = false;
+    for (var i = 0; i < 60 && !shown; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      shown = find.text('49 目標値30').evaluate().isNotEmpty;
+    }
+    expect(shown, isTrue);
+    // 演出（スキル名）が消えても、カウンターを選んでいる間は達成値を残す
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('《噛みつき》'), findsNothing);
+    expect(find.text('49 目標値30'), findsOneWidget);
+
+    // カウンターの受付が終わったら消す
+    status = {..._status(seq: 2), 'counterRoot': ''};
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('49 目標値30'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
