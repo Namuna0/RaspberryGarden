@@ -222,7 +222,7 @@ class _BattlePageState extends State<BattlePage> {
     }
     if (!_status.started && _status.area.isNotEmpty) {
       return BattlePrompt(
-        text: 'パーティーに参加すると、進行役が戦闘を始めます。',
+        text: 'パーティーに参加して、「戦闘開始」で始めます。',
         buttons: [
           const BattlePromptButton(
             label: '参加',

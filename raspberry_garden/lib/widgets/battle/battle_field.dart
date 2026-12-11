@@ -76,7 +76,6 @@ class BattleField extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const SizedBox(height: 8),
-                        if (notes.isNotEmpty) _NoteBanner(note: notes.last),
                         _row(context, enemies, unit),
                         Container(
                           height: 1,
@@ -92,6 +91,17 @@ class BattleField extends StatelessWidget {
                   ),
                 ),
               ),
+              // 戦場の上の知らせは、キャラクターの並びに入れず、上に重ねる
+              //（並びに入れると、出たり消えたりするたびに全員の位置がずれる）。
+              if (notes.isNotEmpty)
+                Positioned(
+                  top: 0,
+                  left: 16,
+                  right: 16,
+                  child: IgnorePointer(
+                    child: Center(child: _NoteBanner(note: notes.last)),
+                  ),
+                ),
             ],
           ),
         );
