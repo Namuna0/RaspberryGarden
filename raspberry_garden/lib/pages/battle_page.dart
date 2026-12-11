@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/battle_status.dart';
-import '../models/discord_message.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
+import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_floats.dart';
 import '../widgets/battle/battle_log_sheet.dart';
@@ -16,7 +16,8 @@ import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
 
 /// バトル画面。戦闘の開始から進行まで、ボタンと名前の選択で操作する（チャットに書かない）。
-/// 戦場に味方とエネミーを並べ、HP の増減を数字で出す。チャットの記録は「ログ」で確認する。
+/// 戦場に味方とエネミーを並べ、スキルの発動と成否・接近はキャラクターの上に、遭遇・進行・ドロップは戦場の上に出す。
+/// チャットの記録は補助の機能で、「ログ」を押したときだけ開く。
 class BattlePage extends StatefulWidget {
   const BattlePage({super.key, required this.session, this.onOpenMenu});
 
@@ -33,6 +34,10 @@ class _BattlePageState extends State<BattlePage> {
   static const _interval = Duration(seconds: 2);
   static const _floatDuration = Duration(milliseconds: 1300);
 
+  /// キャラクターの上の出来事と、戦場の上の知らせが消えるまで。
+  static const _calloutDuration = Duration(milliseconds: 1800);
+  static const _noteDuration = Duration(milliseconds: 2800);
+
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
   static const _afterSendDelay = Duration(milliseconds: 600);
   static const _settleDelay = Duration(milliseconds: 1500);
@@ -40,13 +45,15 @@ class _BattlePageState extends State<BattlePage> {
   final _textCtrl = TextEditingController();
   final _focusNode = FocusNode();
   final _floatTracker = BattleFloatTracker();
+  final _eventTracker = BattleEventTracker();
 
   Timer? _timer;
   bool _refreshing = false;
   BattleStatus _status = BattleStatus.none;
-  List<DiscordMessage> _messages = [];
   String? _error;
   final List<BattleFloat> _floats = [];
+  final List<BattleCallout> _callouts = [];
+  final List<BattleCallout> _notes = [];
 
   @override
   void initState() {
@@ -63,7 +70,7 @@ class _BattlePageState extends State<BattlePage> {
     super.dispose();
   }
 
-  /// 戦況とチャットを読む。HP が変わった人には数字を出す。
+  /// 戦況を読む。HP が変わった人には数字を出し、新しい出来事を画面に出して、少しして消す。
   Future<void> _refresh() async {
     if (_refreshing) return;
     _refreshing = true;
@@ -72,21 +79,31 @@ class _BattlePageState extends State<BattlePage> {
         me: widget.session.userId,
       );
       // 戦闘の処理中は、前の画面のまま次の読み直しを待つ（空の画面に戻さない）。
-      if (status.busy) return;
-      // 戦闘の外でも、Bot の最新の案内（失敗の理由など）を戦闘前の画面に出すため読む。
-      final messages = await widget.session.chat.fetchMessages();
-      if (!mounted) return;
+      if (status.busy || !mounted) return;
 
       final floats = _floatTracker.update(status);
+      final fresh = _eventTracker.update(status);
       setState(() {
         _status = status;
-        _messages = messages;
         _error = null;
         _floats.addAll(floats);
+        for (final c in fresh) {
+          (c.actorId.isEmpty ? _notes : _callouts).add(c);
+        }
       });
       for (final f in floats) {
         Timer(_floatDuration, () {
           if (mounted) setState(() => _floats.removeWhere((x) => x.id == f.id));
+        });
+      }
+      for (final c in fresh) {
+        final onActor = c.actorId.isNotEmpty;
+        Timer(onActor ? _calloutDuration : _noteDuration, () {
+          if (!mounted) return;
+          setState(
+            () =>
+                (onActor ? _callouts : _notes).removeWhere((x) => x.id == c.id),
+          );
         });
       }
     } catch (e) {
@@ -95,14 +112,6 @@ class _BattlePageState extends State<BattlePage> {
     } finally {
       _refreshing = false;
     }
-  }
-
-  /// 最新の案内（Bot の返事。アプリから送った発言は除く）。
-  DiscordMessage? get _latestNotice {
-    for (final m in _messages.reversed) {
-      if (!m.isFromApp) return m;
-    }
-    return null;
   }
 
   /// バトルの操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
@@ -167,23 +176,35 @@ class _BattlePageState extends State<BattlePage> {
     _run('?enc $area');
   }
 
-  void _openLog() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => BattleLogSheet(messages: _messages),
-    );
+  /// 「ログ」：Bot の記録（チャット）を開く。補助の機能なので、押したときだけ読む。
+  Future<void> _openLog() async {
+    try {
+      final messages = await widget.session.chat.fetchMessages();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => BattleLogSheet(messages: messages),
+      );
+    } catch (e) {
+      debugPrint('battle log error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('ログを読めませんでした')));
+      }
+    }
   }
 
-  /// 操作の窓。案内が出しているボタンと同じものは、重ねて出さない。
+  /// 下の操作の窓（戦闘の中）。案内の文章・選択肢・ボタン、受付や戦闘の操作、入力欄。
   List<Widget> _footerChildren(BattlePrompt? prompt) {
     final promptCommands = {
       for (final b in prompt?.buttons ?? const <BattlePromptButton>[])
         b.command,
     };
 
-    // 戦闘の受付・終了の操作。エリアが決まって案内が無いときだけ、受付の操作を出す
+    // 戦闘の受付の操作。エリアが決まって案内が無いときだけ出す
     // （探索の途中で参加・戦闘開始を押すと、Bot は「エネミーがいない」と返すだけになるため）。
     final session = [
       if (!_status.started && prompt == null && _status.area.isNotEmpty) ...[
@@ -199,23 +220,14 @@ class _BattlePageState extends State<BattlePage> {
             style: 'success',
           ),
       ],
-      const BattlePromptButton(
-        label: '戦闘を閉じる',
-        command: '?battle close',
-        style: 'danger',
-      ),
     ].where((b) => !promptCommands.contains(b.command)).toList();
 
     final promptText = prompt?.text ?? '';
     return [
-      const SizedBox(height: 8),
-      BattleMessageWindow(
-        title: prompt != null ? '今やること' : '案内',
-        text: promptText.isNotEmpty
-            ? promptText
-            : (_latestNotice?.content ?? '（まだ案内はありません）'),
-        onLog: _openLog,
-      ),
+      if (promptText.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        BattleMessageWindow(title: '今やること', text: promptText),
+      ],
       if (prompt != null && prompt.choices.isNotEmpty) ...[
         const SizedBox(height: 8),
         BattleChoicePanel(
@@ -240,7 +252,9 @@ class _BattlePageState extends State<BattlePage> {
         const SizedBox(height: 8),
         BattleActionBar(onSend: _run, skip: promptCommands),
       ],
-      const SizedBox(height: 6),
+      const SizedBox(height: 2),
+      _utilityRow(close: true),
+      const SizedBox(height: 4),
       PillInputBar(
         controller: _textCtrl,
         focusNode: _focusNode,
@@ -250,6 +264,17 @@ class _BattlePageState extends State<BattlePage> {
         onSubmit: _sendText,
       ),
     ];
+  }
+
+  /// 下のすみの小さな操作：「ログ」（補助）と「戦闘を閉じる」（緊急用・目立たない文字）。
+  Widget _utilityRow({required bool close}) {
+    return Row(
+      children: [
+        BattleLogButton(onTap: _openLog),
+        const Spacer(),
+        if (close) BattleEmergencyClose(onTap: () => _run('?battle close')),
+      ],
+    );
   }
 
   @override
@@ -265,12 +290,16 @@ class _BattlePageState extends State<BattlePage> {
       body = BattleStartCard(
         onStart: _startArea,
         lastRun: _status.finished ? _status.lastRun : null,
-        notice: _latestNotice?.content,
       );
     } else if (!_status.started) {
       body = BattleWaitingCard(status: _status);
     } else {
-      body = BattleField(status: _status, floats: _floats);
+      body = BattleField(
+        status: _status,
+        floats: _floats,
+        callouts: _callouts,
+        notes: _notes,
+      );
     }
 
     return GardenPage(
@@ -281,31 +310,15 @@ class _BattlePageState extends State<BattlePage> {
       ),
       headerGap: 8,
       body: body,
-      footer: inCombat
-          ? [_BattleFooter(children: _footerChildren(_status.prompt))]
-          : _finishedFooter(),
+      // 戦闘の外では、ログと（探索が終わっていれば）閉じるだけを出す。
+      footer: [
+        _BattleFooter(
+          children: inCombat
+              ? _footerChildren(_status.prompt)
+              : [_utilityRow(close: _status.finished)],
+        ),
+      ],
     );
-  }
-
-  /// 探索が遭遇なしで終わったあとの操作。閉じると、戦闘前の画面（エリアの入力）に戻る。
-  List<Widget> _finishedFooter() {
-    if (!_status.finished) return const [];
-    return [
-      _BattleFooter(
-        children: [
-          BattleButtonRow(
-            buttons: const [
-              BattlePromptButton(
-                label: '戦闘を閉じる',
-                command: '?battle close',
-                style: 'danger',
-              ),
-            ],
-            onSend: _run,
-          ),
-        ],
-      ),
-    ];
   }
 }
 

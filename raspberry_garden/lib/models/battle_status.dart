@@ -17,6 +17,9 @@ class BattleStatus {
     this.prompt,
     this.actionable = const [],
     this.actors = const [],
+    this.turnHolder = '',
+    this.events = const [],
+    this.lastEventSeq,
   });
 
   factory BattleStatus.fromJson(Map<String, dynamic> json) {
@@ -42,6 +45,11 @@ class BattleStatus {
       actors: (json['actors'] as List<dynamic>? ?? [])
           .map((e) => BattleActor.fromJson(e as Map<String, dynamic>))
           .toList(),
+      turnHolder: json['turnHolder']?.toString() ?? '',
+      events: (json['events'] as List<dynamic>? ?? [])
+          .map((e) => BattleEvent.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      lastEventSeq: (json['lastEventSeq'] as num?)?.toInt(),
     );
   }
 
@@ -81,10 +89,57 @@ class BattleStatus {
   /// 今行動できるキャラクターの名前。
   final List<String> actionable;
   final List<BattleActor> actors;
+
+  /// 今の番の人（行動する人）の id。決まっていなければ空。
+  final String turnHolder;
+
+  /// 戦場の出来事（新しいものが後ろ）。画面の上の知らせと、キャラクターの上の印にする。
+  final List<BattleEvent> events;
+
+  /// Bot がこの応答を作った時点の出来事の番号。無い応答（読み直し中など）は null。
+  final int? lastEventSeq;
 }
 
 List<String> _strings(Object? value) =>
     (value as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+
+String? _nonEmpty(Object? value) {
+  final text = value?.toString() ?? '';
+  return text.isEmpty ? null : text;
+}
+
+/// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）。
+class BattleEvent {
+  const BattleEvent({
+    required this.seq,
+    required this.kind,
+    required this.actorId,
+    required this.actor,
+    required this.skill,
+    required this.ok,
+    required this.text,
+  });
+
+  factory BattleEvent.fromJson(Map<String, dynamic> json) => BattleEvent(
+    seq: (json['seq'] as num?)?.toInt() ?? 0,
+    kind: json['kind']?.toString() ?? '',
+    actorId: json['actorId']?.toString() ?? '',
+    actor: json['actor']?.toString() ?? '',
+    skill: json['skill']?.toString() ?? '',
+    ok: json['ok'] is bool ? json['ok'] as bool : null,
+    text: json['text']?.toString() ?? '',
+  );
+
+  final int seq;
+  final String kind;
+  final String actorId;
+  final String actor;
+  final String skill;
+
+  /// 判定の成否（判定の無いスキル・遭遇などは null）。
+  final bool? ok;
+  final String text;
+}
 
 /// 直前の案内。Bot が次に求めている入力を、名前と日本語のボタンで持つ。
 class BattlePrompt {
@@ -204,9 +259,11 @@ class BattleActor {
     required this.act,
     required this.resources,
     required this.buffs,
+    this.iconUrl,
   });
 
   factory BattleActor.fromJson(Map<String, dynamic> json) => BattleActor(
+    iconUrl: _nonEmpty(json['iconUrl']),
     id: json['id']?.toString() ?? '',
     name: json['name']?.toString() ?? '',
     team: json['team']?.toString() ?? '',
@@ -231,6 +288,9 @@ class BattleActor {
   final double act;
   final List<BattleResource> resources;
   final List<String> buffs;
+
+  /// Discord のアイコン（持ち主が Discord の利用者のとき）。無ければ null（頭文字の丸を出す）。
+  final String? iconUrl;
 
   /// 味方か（味方以外はエネミー）。
   bool get isAlly => team == '味方';

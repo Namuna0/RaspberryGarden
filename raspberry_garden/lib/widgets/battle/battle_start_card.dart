@@ -6,21 +6,13 @@ import 'battle_controls.dart';
 
 /// 戦闘が無いときの入口。エリア名を入れると、参加者を集める画面になる（?enc エリア名）。
 class BattleStartCard extends StatefulWidget {
-  const BattleStartCard({
-    super.key,
-    required this.onStart,
-    this.lastRun,
-    this.notice,
-  });
+  const BattleStartCard({super.key, required this.onStart, this.lastRun});
 
   /// 入力したエリア名で探索を始める。
   final ValueChanged<String> onStart;
 
   /// 前回の探索の結果（遭遇なしで完了したとき）。無ければ null。
   final String? lastRun;
-
-  /// Bot の最新の案内（うまくいかなかった理由など）。無ければ null。
-  final String? notice;
 
   @override
   State<BattleStartCard> createState() => _BattleStartCardState();
@@ -45,7 +37,6 @@ class _BattleStartCardState extends State<BattleStartCard> {
   @override
   Widget build(BuildContext context) {
     final lastRun = widget.lastRun;
-    final notice = widget.notice;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
@@ -90,10 +81,6 @@ class _BattleStartCardState extends State<BattleStartCard> {
                       ),
                     ),
                   ],
-                  if (notice != null && notice.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    _NoticeBox(text: notice),
-                  ],
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -133,52 +120,6 @@ class _BattleStartCardState extends State<BattleStartCard> {
   }
 }
 
-/// Bot の最新の案内を、長いときはスクロールして見せる。
-class _NoticeBox extends StatelessWidget {
-  const _NoticeBox({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.blush, width: 1.5),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Botからの案内',
-            style: TextStyle(
-              color: AppColors.raspberry,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 96),
-            child: SingleChildScrollView(
-              child: Text(
-                text,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 12.5,
-                  height: 1.5,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 戦闘は作ったが、まだ始まっていないときの画面（エリア・エネミー・参加者）。
 class BattleWaitingCard extends StatelessWidget {
   const BattleWaitingCard({super.key, required this.status});
@@ -212,7 +153,8 @@ class BattleWaitingCard extends StatelessWidget {
               value: status.area.isEmpty ? '（未定）' : status.area,
             ),
             if (status.progress.isNotEmpty)
-              _WaitingLine(label: '進行', value: status.progress),
+              // 「進行：2/5」の「進行：」は見出しと重なるので外す
+              _WaitingLine(label: '進行', value: status.progress.replaceFirst('進行：', '')),
             _WaitingLine(
               label: 'エネミー',
               value: status.enemies.isEmpty ? '（未定）' : status.enemies.join('、'),

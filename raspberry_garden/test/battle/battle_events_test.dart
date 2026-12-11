@@ -1,0 +1,163 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/widgets/battle/battle_events.dart';
+
+BattleStatus _status({
+  int? seq,
+  List<Map<String, dynamic>> events = const [],
+}) => BattleStatus.fromJson({
+  'inCombat': true,
+  'started': true,
+  'lastEventSeq': seq,
+  'events': events,
+});
+
+Map<String, dynamic> _event(
+  int seq,
+  String kind, {
+  String actorId = '',
+  bool? ok,
+  String text = '',
+}) => {
+  'seq': seq,
+  'kind': kind,
+  'actorId': actorId,
+  'actor': actorId,
+  'skill': '',
+  'ok': ok,
+  'text': text,
+};
+
+void main() {
+  group('出来事の振り分け', () {
+    test('最初に読んだときは、今までの出来事を出さない（途中から開いても再生しない）', () {
+      final tracker = BattleEventTracker();
+      final out = tracker.update(
+        _status(
+          seq: 5,
+          events: [_event(3, 'skill', actorId: 'a', ok: true, text: '《ヒール》成功')],
+        ),
+      );
+      expect(out, isEmpty);
+    });
+
+    test('新しい出来事だけを、キャラクターの上の印と戦場の上の知らせに分けて出す', () {
+      final tracker = BattleEventTracker();
+      tracker.update(_status(seq: 5));
+
+      final out = tracker.update(
+        _status(
+          seq: 8,
+          events: [
+            _event(5, 'progress', text: '進行：1/5'),
+            _event(6, 'progress', text: '進行：2/5'),
+            _event(7, 'skill', actorId: 'a', ok: true, text: '《ヒール》成功'),
+            _event(8, 'approach', actorId: 'c', text: '接近'),
+          ],
+        ),
+      );
+
+      expect(out.map((c) => c.text), ['進行：2/5', '《ヒール》成功', '接近']);
+      expect(out[0].actorId, '');
+      expect(out[0].tone, BattleTone.neutral);
+      expect(out[1].actorId, 'a');
+      expect(out[1].tone, BattleTone.success);
+      expect(out[2].actorId, 'c');
+    });
+
+    test('同じ出来事は二度出さない', () {
+      final tracker = BattleEventTracker();
+      tracker.update(_status(seq: 5));
+      final events = [_event(6, 'progress', text: '進行：2/5')];
+
+      expect(tracker.update(_status(seq: 6, events: events)), hasLength(1));
+      expect(tracker.update(_status(seq: 6, events: events)), isEmpty);
+    });
+
+    test('判定の失敗は失敗の見え方、遭遇とドロップは金の知らせになる', () {
+      final tracker = BattleEventTracker();
+      tracker.update(_status(seq: 1));
+
+      final out = tracker.update(
+        _status(
+          seq: 4,
+          events: [
+            _event(2, 'skill', actorId: 'b', ok: false, text: '《ヒール》失敗'),
+            _event(3, 'encounter', text: '◆アルゼーペン近郊エンカウント◆ ボアが現れました'),
+            _event(4, 'drop', text: 'ドロップ：《薬草》×1'),
+          ],
+        ),
+      );
+
+      expect(out[0].tone, BattleTone.failure);
+      expect(out[1].tone, BattleTone.alert);
+      expect(out[1].actorId, '');
+      expect(out[2].tone, BattleTone.alert);
+    });
+
+    test('Bot が再起動して番号が戻ったら、そこから数え直す', () {
+      final tracker = BattleEventTracker();
+      tracker.update(_status(seq: 8));
+
+      expect(tracker.update(_status(seq: 2)), isEmpty);
+      final out = tracker.update(
+        _status(seq: 3, events: [_event(3, 'progress', text: '進行：1/5')]),
+      );
+      expect(out.map((c) => c.text), ['進行：1/5']);
+    });
+
+    test('番号の無い応答（読み直し中など）では何もしない', () {
+      final tracker = BattleEventTracker();
+      tracker.update(_status(seq: 1));
+      expect(tracker.update(_status()), isEmpty);
+    });
+  });
+
+  group('戦況の読み取り', () {
+    test('アイコンは Discord の画像のURL。無ければ null', () {
+      final status = BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'actors': [
+          {
+            'id': 'a',
+            'name': 'アイ',
+            'team': '味方',
+            'iconUrl': 'https://cdn.example/a.png',
+          },
+          {'id': 'b', 'name': 'ウミ', 'team': '味方', 'iconUrl': ''},
+          {'id': 'c', 'name': 'ボア', 'team': '敵'},
+        ],
+      });
+      expect(status.actors[0].iconUrl, 'https://cdn.example/a.png');
+      expect(status.actors[1].iconUrl, isNull);
+      expect(status.actors[2].iconUrl, isNull);
+    });
+
+    test('今の番の人・進行・出来事を読む', () {
+      final status = BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'turnHolder': 'a',
+        'progress': '進行：2/5',
+        'lastEventSeq': 9,
+        'events': [
+          {
+            'seq': 9,
+            'kind': 'skill',
+            'actorId': 'a',
+            'actor': 'アイ',
+            'skill': 'ヒール',
+            'ok': null,
+            'text': '《ヒール》発動',
+          },
+        ],
+      });
+      expect(status.turnHolder, 'a');
+      expect(status.progress, '進行：2/5');
+      expect(status.lastEventSeq, 9);
+      expect(status.events.single.ok, isNull);
+      expect(status.events.single.skill, 'ヒール');
+    });
+  });
+}

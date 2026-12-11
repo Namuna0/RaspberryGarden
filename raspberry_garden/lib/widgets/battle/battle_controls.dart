@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 
-/// 案内の窓。Bot が今求めている入力の文章を出す。長いときはスクロールし、「ログ」で記録を開く。
+/// 案内の窓。Bot が今求めている入力の文章を出す。長いときはスクロールする。
 class BattleMessageWindow extends StatelessWidget {
-  const BattleMessageWindow({super.key, required this.title, required this.text, required this.onLog});
+  const BattleMessageWindow({super.key, required this.title, required this.text});
 
   final String title;
   final String text;
-  final VoidCallback onLog;
 
   @override
   Widget build(BuildContext context) {
@@ -20,26 +19,11 @@ class BattleMessageWindow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppColors.raspberry, fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: onLog,
-                icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                label: const Text('ログ'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.raspberry,
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ],
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.raspberry, fontSize: 12, fontWeight: FontWeight.bold),
           ),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 72),
@@ -51,6 +35,49 @@ class BattleMessageWindow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 「ログ」：Bot の記録（チャット）を開く。普段は使わない補助の機能なので、小さく控えめに出す。
+class BattleLogButton extends StatelessWidget {
+  const BattleLogButton({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.receipt_long_rounded, size: 14),
+      label: const Text('ログ'),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.inkSoft,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12),
+      ),
+    );
+  }
+}
+
+/// 「戦闘を閉じる」（緊急用）。目立たない小さな文字にして、誤って押さないようにする。
+/// 押すと確認を出す（確認は画面側）。
+class BattleEmergencyClose extends StatelessWidget {
+  const BattleEmergencyClose({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.power_settings_new_rounded, size: 14),
+      label: const Text('戦闘を閉じる'),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.inkSoft,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12),
       ),
     );
   }

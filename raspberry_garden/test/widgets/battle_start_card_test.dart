@@ -31,20 +31,17 @@ void main() {
     expect(started, isEmpty);
   });
 
-  testWidgets('遭遇なしで終わったあとは、前回の結果と Bot の案内を戦闘前の画面に出す', (tester) async {
+  testWidgets('遭遇なしで終わったあとは、前回の結果を戦闘前の画面に出す（Bot の案内は出さず、ログで読む）', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _host(
-        const BattleStartCard(
-          onStart: _ignore,
-          lastRun: 'アルゼーペン近郊　進行：5/5（完了）',
-          notice: '進行：5/5（完了）　エネミーとの遭遇なし。',
-        ),
+        const BattleStartCard(onStart: _ignore, lastRun: 'アルゼーペン近郊　進行：5/5（完了）'),
       ),
     );
 
     expect(find.textContaining('前回の探索：アルゼーペン近郊'), findsOneWidget);
-    expect(find.text('Botからの案内'), findsOneWidget);
-    expect(find.textContaining('エネミーとの遭遇なし'), findsOneWidget);
+    expect(find.text('Botからの案内'), findsNothing);
     expect(find.text('探索を始める'), findsOneWidget);
   });
 }
