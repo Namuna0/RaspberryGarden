@@ -4,10 +4,10 @@ import '../api/api_client.dart';
 import '../models/character.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/battle/battle_controls.dart';
 import '../widgets/character/character_text_view.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
-import '../widgets/pill_input_bar.dart';
 
 /// 表示する見出しと、読み込む API の経路の組。
 class CharacterSection {
@@ -18,6 +18,7 @@ class CharacterSection {
 }
 
 /// キャラクターの表示画面（ステータス・装備・所有品）。チャットは使わず、API の文章を表示する。
+/// 入力欄は出さず、関連する操作はボタンで送る（例：装備のページを前後へ送る）。
 class CharacterTextPage extends StatefulWidget {
   const CharacterTextPage({
     super.key,
@@ -29,7 +30,7 @@ class CharacterTextPage extends StatefulWidget {
     this.active = false,
     this.onOpenMenu,
     this.onGoLogin,
-    this.commandHint,
+    this.pageCommand,
   });
 
   final AppSession session;
@@ -47,8 +48,8 @@ class CharacterTextPage extends StatefulWidget {
   /// 未ログインのときに出す「ログイン画面へ」の動き。
   final VoidCallback? onGoLogin;
 
-  /// 入力欄の例（例：?set eqppage 2）。あるときだけ下に入力欄を出し、装備の設定を送れるようにする。
-  final String? commandHint;
+  /// ページを切り替えるコマンドの頭（例：?set eqppage）。あるときは、前後のページと選ぶ操作を下に出す。
+  final String? pageCommand;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -64,14 +65,12 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   /// 未ログインのときは true（ログイン画面への案内を出す）。
   bool _needsLogin = false;
 
-  /// 利用者が選んだページ（所有品）。null のときは Bot が覚えている今のページ。
+  /// 利用者が選んだページ（所有品・装備）。null のときは Bot が覚えている今のページ。
+  /// 設定を送っている間は、送ったページを出す（読み直すまでの間）。
   int? _requestedPage;
 
   /// 見出しの経路ごとに読んだ結果。
   Map<String, CharacterText> _results = {};
-
-  final _textCtrl = TextEditingController();
-  final _focusNode = FocusNode();
 
   /// 設定を送っている間は、続けて送らない。
   bool _sending = false;
@@ -84,13 +83,6 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   void initState() {
     super.initState();
     if (widget.active) _load();
-  }
-
-  @override
-  void dispose() {
-    _textCtrl.dispose();
-    _focusNode.dispose();
-    super.dispose();
   }
 
   @override
@@ -136,10 +128,9 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     }
   }
 
-  /// 装備の設定（?set eqppage など）を送る。結果の案内はチャットに出るので、画面は送った後に読み直す。
-  Future<void> _sendCommand() async {
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
+  /// 設定（?set eqppage など）を送る。結果の案内はチャットに出るので、画面は送った後に読み直す。
+  Future<void> _sendCommand(String text) async {
+    if (_sending) return;
     setState(() => _sending = true);
     try {
       await widget.session.character.command(
@@ -147,24 +138,55 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
         appUserId: widget.session.userId,
       );
       if (!mounted) return;
-      _textCtrl.clear();
-      // 入力欄を覆わないよう、成功の案内は短く出す。
+      // 下の操作を覆わないよう、成功の案内は短く出す。
       _showSnack('設定を送りました（結果はチャットにも出ます）', duration: const Duration(seconds: 2));
     } on ApiException catch (e) {
+      _revertPage();
       _showSnack(e.message);
       return;
     } catch (e) {
       debugPrint('character command error: $e');
+      _revertPage();
       _showSnack('送信できませんでした');
       return;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
-    _focusNode.requestFocus();
     await Future<void>.delayed(_reloadDelay);
     if (mounted) await _load();
     await Future<void>.delayed(_settleDelay);
-    if (mounted) await _load();
+    if (mounted) {
+      await _load();
+      // 読み直したあとは、Bot が書いた今のページを出す。
+      setState(() => _requestedPage = null);
+    }
+  }
+
+  /// 送れなかったときは、選んだ番号を戻して、今のページを出す。
+  void _revertPage() {
+    if (mounted) setState(() => _requestedPage = null);
+  }
+
+  /// ページを選んだ番号に変えて、設定を送る。
+  void _changeTo(int page) {
+    if (_sending || page == _shownPage || page < 1 || page > _maxPage) return;
+    setState(() => _requestedPage = page);
+    _sendCommand('${widget.pageCommand} $page');
+  }
+
+  void _changePage(int delta) => _changeTo(_shownPage + delta);
+
+  /// 「ページ N」：1〜9 の番号から選ぶ窓を開き、選んだページに変える。
+  Future<void> _choosePage() async {
+    final page = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _PageChooser(
+        current: _shownPage,
+        onPick: (page) => Navigator.of(sheetContext).pop(page),
+      ),
+    );
+    if (page != null) _changeTo(page);
   }
 
   void _showSnack(String text, {Duration duration = const Duration(seconds: 4)}) {
@@ -236,6 +258,37 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     );
   }
 
+  /// 下の操作（ページを切り替える画面）：前のページ・今のページ（押すと選ぶ）・次のページ。
+  Widget _pageRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: BattlePillButton(
+            label: '前のページ',
+            style: 'secondary',
+            onTap: () => _changePage(-1),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: BattlePillButton(
+            label: 'ページ $_shownPage',
+            style: 'primary',
+            onTap: _choosePage,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: BattlePillButton(
+            label: '次のページ',
+            style: 'secondary',
+            onTap: () => _changePage(1),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _content() {
     if (_error != null) {
       return Center(
@@ -301,16 +354,51 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
         ],
       ),
       footer: [
-        if (widget.commandHint != null)
-          PillInputBar(
-            controller: _textCtrl,
-            focusNode: _focusNode,
-            hintText: widget.commandHint!,
-            buttonIcon: Icons.north_east_rounded,
-            textInputAction: TextInputAction.send,
-            onSubmit: _sendCommand,
-          ),
+        if (widget.pageCommand != null) _pageRow(),
       ],
+    );
+  }
+}
+
+/// ページの番号（1〜9）を並べて選ぶ窓。今のページは濃く出す。
+class _PageChooser extends StatelessWidget {
+  const _PageChooser({required this.current, required this.onPick});
+
+  final int current;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: glassCard(radius: 24, opacity: 0.97),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'ページを選ぶ',
+            style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var n = 1; n <= 9; n++)
+                SizedBox(
+                  width: 100,
+                  child: BattlePillButton(
+                    label: '$n',
+                    style: n == current ? 'primary' : 'secondary',
+                    onTap: () => onPick(n),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

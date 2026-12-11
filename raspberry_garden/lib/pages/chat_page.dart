@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/chat_controller.dart';
+import '../models/command_catalog.dart';
 import '../session/app_session.dart';
 import '../widgets/chat/chat_message_list.dart';
+import '../widgets/command_list_sheet.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
@@ -65,7 +67,12 @@ class _ChatPageState extends State<ChatPage> {
     if (text.isEmpty) return;
 
     _textCtrl.clear();
+    await _submit(text);
+    if (mounted) _focusNode.requestFocus();
+  }
 
+  /// 発言（コマンドも同じ）を送る。失敗したときは知らせる。入力欄の文字は触らない。
+  Future<void> _submit(String text) async {
     try {
       await _chat.sendMessage(text);
     } catch (e) {
@@ -76,8 +83,29 @@ class _ChatPageState extends State<ChatPage> {
         );
       }
     }
+  }
 
-    if (mounted) _focusNode.requestFocus();
+  /// 「コマンド」：一覧から選ぶ。そのまま送るものは送り、名前などが要るものは入力欄に頭を入れる。
+  void _openCommands() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => CommandListSheet(
+        categories: chatCommandCatalog,
+        onSend: (command) {
+          Navigator.of(sheetContext).pop();
+          _submit(command);
+        },
+        onFill: (head) {
+          Navigator.of(sheetContext).pop();
+          _textCtrl
+            ..text = head
+            ..selection = TextSelection.collapsed(offset: head.length);
+          _focusNode.requestFocus();
+        },
+      ),
+    );
   }
 
   /// 背景の絵をタップすると、絵を大きく見られる。
@@ -126,12 +154,20 @@ class _ChatPageState extends State<ChatPage> {
         ),
       ),
       footer: [
-        PillInputBar(
-          controller: _textCtrl,
-          focusNode: _focusNode,
-          hintText: 'メッセージを入力',
-          buttonIcon: Icons.send_rounded,
-          onSubmit: _send,
+        Row(
+          children: [
+            CommandListButton(onTap: _openCommands),
+            const SizedBox(width: 8),
+            Expanded(
+              child: PillInputBar(
+                controller: _textCtrl,
+                focusNode: _focusNode,
+                hintText: 'メッセージを入力',
+                buttonIcon: Icons.send_rounded,
+                onSubmit: _send,
+              ),
+            ),
+          ],
         ),
       ],
     );
