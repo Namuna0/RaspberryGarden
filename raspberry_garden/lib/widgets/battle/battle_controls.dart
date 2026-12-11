@@ -103,7 +103,10 @@ class _BattleChoicePanelState extends State<BattleChoicePanel> {
                 _ChoiceChip(
                   label: choice.label,
                   selected: _picked.contains(choice.value),
-                  onTap: () => _tap(choice),
+                  // 選べる数がいっぱいのときは、まだ選んでいない案は押せなくする（選んだ案は外せる）。
+                  onTap: _multi && !_picked.contains(choice.value) && _picked.length >= widget.maxSelections
+                      ? null
+                      : () => _tap(choice),
                 ),
             ],
           ),
@@ -136,30 +139,35 @@ class _ChoiceChip extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// null のときは押せない（薄く表示する）。
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: selected ? AppColors.gradient : null,
-          color: selected ? null : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: selected ? null : Border.all(color: AppColors.blush, width: 1.5),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : AppColors.raspberry,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
+    return Opacity(
+      opacity: onTap == null ? 0.4 : 1,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.gradient : null,
+            color: selected ? null : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: selected ? null : Border.all(color: AppColors.blush, width: 1.5),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : AppColors.raspberry,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

@@ -17,6 +17,28 @@ class CharacterSection {
   final String path;
 }
 
+/// 下の操作（画面の footer）に渡す、今の状態と設定の送り口。
+class CharacterActions {
+  const CharacterActions({
+    required this.busy,
+    required this.page,
+    required this.texts,
+    required this.send,
+  });
+
+  /// 設定を送っている・読んでいるあいだ。操作は押せなくする。
+  final bool busy;
+
+  /// 今表示しているページ（所有品・装備）。
+  final int page;
+
+  /// 見出しの経路ごとに読んだ文章（例：/api/character/equipment）。
+  final Map<String, CharacterText> texts;
+
+  /// 設定（?add sta など）を送る。送ったあとに読み直す。
+  final Future<void> Function(String command) send;
+}
+
 /// キャラクターの表示画面（ステータス・装備・所有品）。チャットは使わず、API の文章を表示する。
 /// 入力欄は出さず、関連する操作はボタンで送る（例：装備のページを前後へ送る）。
 class CharacterTextPage extends StatefulWidget {
@@ -31,6 +53,7 @@ class CharacterTextPage extends StatefulWidget {
     this.onOpenMenu,
     this.onGoLogin,
     this.pageCommand,
+    this.footerBuilder,
   });
 
   final AppSession session;
@@ -50,6 +73,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// ページを切り替えるコマンドの頭（例：?set eqppage）。あるときは、前後のページと選ぶ操作を下に出す。
   final String? pageCommand;
+
+  /// 画面ごとの操作（例：称号の追加・アイテムの更新・装備の着脱）。ページの前後の操作より上に出す。
+  final List<Widget> Function(BuildContext context, CharacterActions actions)? footerBuilder;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -258,7 +284,18 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     );
   }
 
+  /// 今、設定を送っているか読んでいるか。そのあいだは操作を押せなくする。
+  bool get _busy => _sending || _loading;
+
+  CharacterActions _actions() => CharacterActions(
+        busy: _busy,
+        page: _shownPage,
+        texts: _results,
+        send: _sendCommand,
+      );
+
   /// 下の操作（ページを切り替える画面）：前のページ・今のページ（押すと選ぶ）・次のページ。
+  /// 1ページ目の前のページは押せない。読み書きの最中は、すべて押せない。
   Widget _pageRow() {
     return Row(
       children: [
@@ -266,7 +303,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           child: BattlePillButton(
             label: '前のページ',
             style: 'secondary',
-            onTap: () => _changePage(-1),
+            onTap: _busy || _shownPage <= 1 ? null : () => _changePage(-1),
           ),
         ),
         const SizedBox(width: 8),
@@ -274,7 +311,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           child: BattlePillButton(
             label: 'ページ $_shownPage',
             style: 'primary',
-            onTap: _choosePage,
+            onTap: _busy ? null : _choosePage,
           ),
         ),
         const SizedBox(width: 8),
@@ -282,7 +319,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           child: BattlePillButton(
             label: '次のページ',
             style: 'secondary',
-            onTap: () => _changePage(1),
+            onTap: _busy ? null : () => _changePage(1),
           ),
         ),
       ],
@@ -354,6 +391,9 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
         ],
       ),
       footer: [
+        if (widget.footerBuilder != null || widget.pageCommand != null) const SizedBox(height: 8),
+        if (widget.footerBuilder != null) ...widget.footerBuilder!(context, _actions()),
+        if (widget.footerBuilder != null && widget.pageCommand != null) const SizedBox(height: 8),
         if (widget.pageCommand != null) _pageRow(),
       ],
     );

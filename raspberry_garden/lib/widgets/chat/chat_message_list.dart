@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/clipboard.dart';
+import '../../utils/discord_text.dart';
 import '../../utils/format.dart';
 
 /// Discord の絵文字の名前を、表示できる絵文字に置き換える。
@@ -62,7 +63,7 @@ class _MessageRow extends StatelessWidget {
     );
 
     return GestureDetector(
-      onLongPress: () => copyToClipboard(context, content),
+      onLongPress: () => copyToClipboard(context, plainDiscordText(content)),
       child: Padding(
         padding: EdgeInsets.only(top: 6, bottom: 6, left: mine ? 48 : 0, right: mine ? 0 : 32),
         child: Row(
@@ -149,13 +150,59 @@ class _Bubble extends StatelessWidget {
           ),
         ],
       ),
+      child: _DiscordContent(content: content, mine: mine),
+    );
+  }
+}
+
+/// Discord の発言の中身。コードブロックは囲みを見せずに等幅の欄にし、太字と `コード` を見た目に直す。
+class _DiscordContent extends StatelessWidget {
+  const _DiscordContent({required this.content, required this.mine});
+
+  final String content;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = mine ? Colors.white : AppColors.ink;
+    final codeBackground = mine
+        ? Colors.white.withValues(alpha: 0.22)
+        : AppColors.blush.withValues(alpha: 0.45);
+    final style = TextStyle(color: textColor, fontSize: 14.5, height: 1.5);
+    final parts = splitDiscordCodeBlocks(content);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          if (parts[i] is DiscordCodePart)
+            _CodeBlock(text: parts[i].text, color: textColor, background: codeBackground)
+          else
+            Text.rich(discordInlineSpan(parts[i].text, style, codeColor: codeBackground)),
+        ],
+      ],
+    );
+  }
+}
+
+/// コードブロック。スマホで読めるよう、長い行は折り返す。
+class _CodeBlock extends StatelessWidget {
+  const _CodeBlock({required this.text, required this.color, required this.background});
+
+  final String text;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(10)),
       child: Text(
-        content,
-        style: TextStyle(
-          color: mine ? Colors.white : AppColors.ink,
-          fontSize: 14.5,
-          height: 1.5,
-        ),
+        text,
+        style: TextStyle(color: color, fontFamily: 'monospace', fontSize: 12.5, height: 1.45),
       ),
     );
   }

@@ -6,6 +6,7 @@ import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
 import '../session/app_session.dart';
+import '../widgets/character/character_action_sheets.dart';
 import 'app_section.dart';
 import 'side_menu.dart';
 
@@ -99,6 +100,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             CharacterSection('ステータス', '/api/character/status'),
             CharacterSection('リソース', '/api/character/resources'),
           ],
+          footerBuilder: statusFooter,
           onOpenMenu: _open,
           onGoLogin: () => _show(AppSection.login),
         ),
@@ -107,8 +109,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           title: section.label,
           icon: section.icon,
           active: active,
-          sections: const [CharacterSection('装備', '/api/character/equipment')],
+          sections: const [CharacterSection('装備', equipmentPath)],
           pageCommand: '?set eqppage',
+          footerBuilder: (context, actions) => equipmentFooter(context, session, actions),
           onOpenMenu: _open,
           onGoLogin: () => _show(AppSection.login),
         ),
@@ -118,7 +121,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           icon: section.icon,
           active: active,
           pageable: true,
-          sections: const [CharacterSection('所有品', '/api/character/inventory')],
+          sections: const [CharacterSection('所有品', inventoryPath)],
+          footerBuilder: inventoryFooter,
           onOpenMenu: _open,
           onGoLogin: () => _show(AppSection.login),
         ),

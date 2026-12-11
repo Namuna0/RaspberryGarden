@@ -1,0 +1,46 @@
+// 装備の欄と所有品の一覧を、ボットの文章から読む。画面のボタンが送るコマンドの文章もここで作る。
+
+/// 装備の欄の名前。ボットの表示と「?set eqp」の並びは同じ。
+const equipmentSlotLabels = ['右手', '左手', '頭', '胴体', '脚/足', 'アクセサリー1', 'アクセサリー2'];
+
+/// 所有品のリストの名前（「?stg リスト名」で使う）。
+const storageListNames = ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'];
+
+/// 装備の文章（【右手】鉄剣, 【左手】 …）から、各欄の名前を読む。空の欄は空の文字。
+List<String> readEquipmentSlots(String text) {
+  final normalized = text.replaceAll('\r\n', '\n');
+  return [for (final label in equipmentSlotLabels) _slotValue(normalized, label)];
+}
+
+String _slotValue(String text, String label) {
+  final m = RegExp('【${RegExp.escape(label)}】([^,\n]*)').firstMatch(text);
+  return m == null ? '' : m.group(1)!.trim();
+}
+
+/// 所有品の文章から、●装備 の一覧の品の名前を読む（「鉄剣×1 10/10, 革鎧×2 5/5」の名前）。
+List<String> readEquipmentItems(String text) {
+  final lines = text.replaceAll('\r\n', '\n').split('\n');
+  final index = lines.indexWhere((line) => line.trim() == '●装備');
+  if (index < 0 || index + 1 >= lines.length) return const [];
+  final names = <String>{};
+  for (final part in lines[index + 1].split(',')) {
+    final m = RegExp(r'^(.+?)×\d+').firstMatch(part.trim());
+    if (m != null) names.add(m.group(1)!.trim());
+  }
+  return names.toList();
+}
+
+/// 欄の名前に空白が無いか（コマンドは空白で区切るため、空白を含む名前は送れない）。
+bool isPlainName(String name) => name.isNotEmpty && !RegExp(r'\s').hasMatch(name);
+
+/// 装備の欄を一つ変えたときの「?set eqp」の文章。空の欄は「-」と書く（ボットは「-」を空にする）。
+String equipmentCommand(List<String> slots, int index, String value) {
+  final values = [
+    for (var i = 0; i < equipmentSlotLabels.length; i++)
+      i == index ? value : (i < slots.length ? slots[i] : ''),
+  ];
+  return '?set eqp ${values.map((v) => v.isEmpty ? '-' : v).join(' ')}';
+}
+
+/// 所有品のアイテムを増減する「?stgp」の文章（ページ・リスト名・アイテム名・増減個数）。
+String storageCommand(int page, String list, String item, int count) => '?stgp $page $list $item $count';
