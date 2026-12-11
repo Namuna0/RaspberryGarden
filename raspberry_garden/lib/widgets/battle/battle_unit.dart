@@ -109,6 +109,13 @@ class BattleUnit extends StatelessWidget {
                                   child: portrait,
                                 ),
                         ),
+                        // ACT（行動に使う大事な値）は、アイコンのすぐ下に付ける。アイコンと一緒に前へ出る。
+                        Positioned(
+                          left: -24,
+                          right: -24,
+                          bottom: -_ActBadge.overhang,
+                          child: Center(child: _ActBadge(act: actor.act)),
+                        ),
                         // 衝撃はアイコンより大きいので、場所を取らずに上に重ねる
                         //（大きさで並びが変わると、アイコンの位置がずれる）。
                         if (impacts.isNotEmpty)
@@ -156,7 +163,8 @@ class BattleUnit extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 3),
+            // アイコンの下に付けた ACT の分だけ空ける。
+            const SizedBox(height: 1 + _ActBadge.overhang),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
@@ -179,7 +187,7 @@ class BattleUnit extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             _Gauges(resources: gauges, enemy: enemy),
             const SizedBox(height: 2),
             Text(
@@ -444,7 +452,7 @@ class _Gauges extends StatelessWidget {
       children: [
         for (var i = 0; i < items.length; i += 2)
           Padding(
-            padding: const EdgeInsets.only(bottom: 3),
+            padding: const EdgeInsets.only(bottom: 2),
             child: Row(
               children: [
                 Expanded(child: _gauge(items[i])),
@@ -488,55 +496,100 @@ class _Gauges extends StatelessWidget {
   }
 }
 
-/// 資源1つのゲージ。「名前 現在/最大」を上に、細い棒を下に置く。
-/// 幅が狭いときは文字を縮め、見切れないようにする。
+/// 資源1つのゲージ。「名前 現在/最大」を、バーの中に入れる（画面を取らないように）。
+/// 文字は白い縁取りの濃い色にして、バーの色の上でも空の部分でも読めるようにする。
 class _Gauge extends StatelessWidget {
   const _Gauge({required this.resource, required this.color});
 
   final BattleResource resource;
   final Color color;
 
+  static const double height = 12;
+
+  // 白い影を四方に重ねて縁取りにする（文字を二重に置かない）。
+  static const _style = TextStyle(
+    fontSize: 9,
+    height: 1.0,
+    fontWeight: FontWeight.bold,
+    color: AppColors.ink,
+    shadows: [
+      Shadow(color: Colors.white, offset: Offset(1, 0), blurRadius: 1),
+      Shadow(color: Colors.white, offset: Offset(-1, 0), blurRadius: 1),
+      Shadow(color: Colors.white, offset: Offset(0, 1), blurRadius: 1),
+      Shadow(color: Colors.white, offset: Offset(0, -1), blurRadius: 1),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final ratio = resource.max <= 0
         ? 0.0
         : (resource.value / resource.max).clamp(0.0, 1.0).toDouble();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text.rich(
-            TextSpan(
-              style: const TextStyle(fontSize: 9, color: AppColors.ink),
-              children: [
-                TextSpan(
-                  text: '${resource.name} ',
-                  style: const TextStyle(color: AppColors.inkSoft),
-                ),
-                TextSpan(
-                  text:
-                      '${formatNumber(resource.value)}/${formatNumber(resource.max)}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ],
+    final label =
+        '${resource.name} ${formatNumber(resource.value)}/${formatNumber(resource.max)}';
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(height / 2),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: AppColors.blush.withValues(alpha: 0.9)),
+            FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: ratio,
+              child: ColoredBox(color: color.withValues(alpha: 0.85)),
             ),
-            maxLines: 1,
-          ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, maxLines: 1, style: _style),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 1),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(
-            value: ratio,
-            minHeight: 4,
-            backgroundColor: AppColors.blush,
-            valueColor: AlwaysStoppedAnimation(color),
+      ),
+    );
+  }
+}
+
+/// ACT の札。アイコンの下端に重ねて出す。0 のときは薄くする（もう行動できない）。
+class _ActBadge extends StatelessWidget {
+  const _ActBadge({required this.act});
+
+  final double act;
+
+  /// アイコンの下へはみ出す高さ。
+  static const double overhang = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = act <= 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+      decoration: BoxDecoration(
+        color: empty ? Colors.white : _gold,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: empty ? AppColors.blush : _amber, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.15),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
           ),
+        ],
+      ),
+      child: Text(
+        'ACT ${formatNumber(act)}',
+        maxLines: 1,
+        style: TextStyle(
+          color: empty ? AppColors.inkSoft : AppColors.ink,
+          fontSize: 10,
+          height: 1.2,
+          fontWeight: FontWeight.w900,
         ),
-      ],
+      ),
     );
   }
 }

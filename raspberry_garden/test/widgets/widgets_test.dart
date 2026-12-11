@@ -29,7 +29,7 @@ void main() {
     expect(find.text('100'), findsOneWidget);
   });
 
-  testWidgets('戦場の1体：HP・SP・SAN・MP の現在値と最大値をすべてゲージの横に出す', (tester) async {
+  testWidgets('戦場の1体：HP・SP・SAN・MP の現在値と最大値をすべてゲージに出す', (tester) async {
     const actor = BattleActor(
       id: 'p1',
       name: 'ミルフィ',
@@ -54,6 +54,39 @@ void main() {
     expect(find.text('SP 8/10'), findsOneWidget);
     expect(find.text('SAN 12/20'), findsOneWidget);
     expect(find.text('MP 12/20'), findsOneWidget);
+  });
+
+  testWidgets('戦場の1体：ACT はアイコンのすぐ下（名前より上）に出し、資源の文字はバーの中に入れる', (tester) async {
+    const actor = BattleActor(
+      id: 'p1',
+      name: 'ミルフィ',
+      team: '味方',
+      isNpc: false,
+      mine: true,
+      state: '行動前',
+      act: 4,
+      resources: [
+        BattleResource(name: 'HP', value: 22, max: 30),
+        BattleResource(name: 'SAN', value: 12, max: 20),
+      ],
+      buffs: [],
+    );
+    await tester.pumpWidget(_host(const BattleUnit(actor: actor)));
+
+    final icon = tester.getRect(find.text('ミ'));
+    final act = tester.getRect(find.text('ACT 4'));
+    final name = tester.getRect(find.text('ミルフィ'));
+    expect(act.top, greaterThan(icon.bottom));
+    expect(act.bottom, lessThanOrEqualTo(name.top));
+    expect((act.center.dx - icon.center.dx).abs(), lessThan(1));
+
+    // 文字はバー（角の丸い枠）の中に収まる。
+    final text = tester.getRect(find.text('HP 22/30'));
+    final bar = tester.getRect(
+      find.ancestor(of: find.text('HP 22/30'), matching: find.byType(ClipRRect)).first,
+    );
+    expect(bar.contains(text.topLeft), isTrue);
+    expect(bar.contains(text.bottomRight - const Offset(0.01, 0.01)), isTrue);
   });
 
   testWidgets('1体は指定の幅に収まり、狭い画面でも資源の文字で例外が出ない', (tester) async {
