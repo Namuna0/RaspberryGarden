@@ -15,6 +15,10 @@ class BattleCallout {
     required this.tone,
     this.actorId = '',
     this.impact,
+    this.step = 0,
+    this.roll,
+    this.rollTarget,
+    this.amount,
   });
 
   final int id;
@@ -22,6 +26,16 @@ class BattleCallout {
   final BattleTone tone;
   final String actorId;
   final BattleImpact? impact;
+
+  /// 何番目の行動の出来事か（0 から）。同時に届いた行動は、この順に間を空けて再生する。
+  final int step;
+
+  /// 発動ロールの達成値と目標値（サイコロの演出）。
+  final double? roll;
+  final double? rollTarget;
+
+  /// 攻撃で受けたダメージ（数字が決まる演出）。
+  final double? amount;
 }
 
 /// 戦況の出来事のうち、まだ見ていないものだけを取り出す。
@@ -42,8 +56,15 @@ class BattleEventTracker {
     }
 
     final out = <BattleCallout>[];
+    // スキルの出来事ごとに、行動の番号を進める（1回の読み直しで届いた複数の行動を、順に再生するため）。
+    var step = 0;
+    var sawSkill = false;
     for (final e in status.events) {
       if (e.seq <= seen) continue;
+      if (e.kind == 'skill') {
+        if (sawSkill) step++;
+        sawSkill = true;
+      }
       // フェーズの移行と行動順の知らせは、上の帯に出す（戦場の知らせには重ねない）。
       if (e.isPhaseNotice) continue;
       // 攻撃を受けた出来事は、受けた人のアイコンの上に衝撃を出す（文字の知らせにはしない）。
@@ -56,6 +77,8 @@ class BattleEventTracker {
             tone: BattleTone.neutral,
             actorId: e.actorId,
             impact: e.text == '魔法' ? BattleImpact.magic : BattleImpact.physical,
+            step: step,
+            amount: e.amount,
           ),
         );
         continue;
@@ -69,6 +92,9 @@ class BattleEventTracker {
           text: e.text,
           tone: toneOf(e),
           actorId: onActor ? e.actorId : '',
+          step: step,
+          roll: e.kind == 'skill' ? e.roll : null,
+          rollTarget: e.kind == 'skill' ? e.target : null,
         ),
       );
     }

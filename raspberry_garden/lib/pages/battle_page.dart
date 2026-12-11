@@ -65,6 +65,9 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 演出の前に操作の窓を閉じるときの、閉じ終わるまでの待ち（窓の下に演出が隠れないように）。
   static const _sheetCloseDelay = Duration(milliseconds: 300);
+
+  /// 同時に届いた行動を順に出すときの、行動と行動の間。
+  static const _stepGap = Duration(milliseconds: 1600);
   static const _settleDelay = Duration(milliseconds: 1500);
 
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。過ぎたら、同じ案内でももう一度押せる。
@@ -75,6 +78,15 @@ class _BattlePageState extends State<BattlePage> {
 
   Timer? _timer;
   Timer? _playTimer;
+
+  /// 演出を出す・消すまでの待ち（画面を閉じたら止める）。
+  final List<Timer> _stepTimers = [];
+
+  /// 少し後に行う。画面を閉じたときに止められるよう、待ちを覚えておく。
+  void _later(Duration delay, VoidCallback action) {
+    _stepTimers.removeWhere((t) => !t.isActive);
+    _stepTimers.add(Timer(delay, action));
+  }
   bool _refreshing = false;
   BattleStatus _status = BattleStatus.none;
   String? _error;
@@ -115,6 +127,9 @@ class _BattlePageState extends State<BattlePage> {
   void dispose() {
     _timer?.cancel();
     _playTimer?.cancel();
+    for (final t in _stepTimers) {
+      t.cancel();
+    }
     _sheet.dispose();
     super.dispose();
   }
@@ -134,8 +149,16 @@ class _BattlePageState extends State<BattlePage> {
         return;
       }
 
-      final floats = _floatTracker.update(status);
       final fresh = _eventTracker.update(status);
+      // 攻撃で受けたダメージは、行動ごとの演出（数字が転がって決まる）で出す。HP の差の数字は重ねない。
+      final damaged = {
+        for (final c in fresh)
+          if (c.amount != null) c.actorId,
+      };
+      final floats = _floatTracker
+          .update(status)
+          .where((f) => f.heal || !damaged.contains(f.actorId))
+          .toList();
       // 演出があるときに窓が開いていたら、先に窓を閉じてから再生する（敵の行動などが窓に隠れないように）。
       // 閉じ終わるまでは画面を前のままにして、演出と数字の変化を一緒に見せる。
       if ((floats.isNotEmpty || fresh.isNotEmpty) && _sheetOpen) {
@@ -149,27 +172,35 @@ class _BattlePageState extends State<BattlePage> {
         _status = status;
         _error = null;
         _floats.addAll(floats);
-        for (final c in fresh) {
-          (c.actorId.isEmpty ? _notes : _callouts).add(c);
-        }
       });
       // 案内が変わったら、送った案内の鍵を外す（次の案内は、もう一度押せる）。
       if (_answeredKey != null && _shownContent().prompt.key != _answeredKey) _answeredKey = null;
       _syncPrompt();
       for (final f in floats) {
-        Timer(_floatDuration, () {
+        _later(_floatDuration, () {
           if (mounted) setState(() => _floats.removeWhere((x) => x.id == f.id));
         });
       }
+      // 同時に届いた複数の行動（敵が続けて宣言したときなど）は、行動ごとに間を空けて順に出す。
       for (final c in fresh) {
         final onActor = c.actorId.isNotEmpty;
-        Timer(onActor ? _calloutDuration : _noteDuration, () {
+        void show() {
           if (!mounted) return;
-          setState(
-            () =>
-                (onActor ? _callouts : _notes).removeWhere((x) => x.id == c.id),
-          );
-        });
+          setState(() => (onActor ? _callouts : _notes).add(c));
+          _later(onActor ? _calloutDuration : _noteDuration, () {
+            if (!mounted) return;
+            setState(
+              () => (onActor ? _callouts : _notes)
+                  .removeWhere((x) => x.id == c.id),
+            );
+          });
+        }
+
+        if (c.step == 0) {
+          show();
+        } else {
+          _later(_stepGap * c.step, show);
+        }
       }
     } catch (e) {
       debugPrint('battle refresh error: $e');
@@ -186,7 +217,10 @@ class _BattlePageState extends State<BattlePage> {
   }) {
     var longest = hasFloats ? _floatDuration : Duration.zero;
     for (final c in fresh) {
-      final d = c.actorId.isEmpty ? _noteDuration : _calloutDuration;
+      // 後の行動ほど遅れて出るので、その分も待つ
+      final d =
+          (c.actorId.isEmpty ? _noteDuration : _calloutDuration) +
+          _stepGap * c.step;
       if (d > longest) longest = d;
     }
     if (longest == Duration.zero) return;

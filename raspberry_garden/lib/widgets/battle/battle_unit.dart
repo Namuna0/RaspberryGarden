@@ -6,6 +6,7 @@ import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import 'battle_events.dart';
+import 'battle_dice.dart';
 import 'battle_floats.dart';
 
 // 戦場の色。エネミーは紫、味方は苺色、行動できる人は金色、ダメージは赤、回復は緑。
@@ -67,7 +68,10 @@ class BattleUnit extends StatelessWidget {
     final defeated = hp != null && hp.value <= 0;
     final gauges = actor.resources.where((r) => r.name != 'ACT').toList();
     // ダメージ（回復ではない数字）があったとき、肖像を揺らす。最新の数字で揺れ直す。
-    final hits = floats.where((f) => !f.heal).toList();
+    final hits = [
+      ...floats.where((f) => !f.heal).map((f) => f.id),
+      ...callouts.where((c) => c.amount != null).map((c) => -c.id),
+    ];
     final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
     // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
     final pills = callouts.where((c) => c.impact == null).toList();
@@ -105,7 +109,7 @@ class BattleUnit extends StatelessWidget {
                           child: hits.isEmpty
                               ? portrait
                               : _Shake(
-                                  key: ValueKey(hits.last.id),
+                                  key: ValueKey(hits.last),
                                   child: portrait,
                                 ),
                         ),
@@ -136,6 +140,7 @@ class BattleUnit extends StatelessWidget {
                   ),
                   for (final f in floats)
                     Positioned(
+                      key: ValueKey('floatAt${f.id}'),
                       top: 18,
                       left: 0,
                       right: 0,
@@ -144,6 +149,23 @@ class BattleUnit extends StatelessWidget {
                           key: ValueKey(f.id),
                           text: f.text,
                           color: f.heal ? _heal : _damage,
+                        ),
+                      ),
+                    ),
+                  // 攻撃で受けたダメージは、数字が転がってから決まる
+                  for (final c in impacts.where((c) => c.amount != null))
+                    Positioned(
+                      // 前の数字が消えても、作り直して転がり直さないよう、外側に鍵を付ける
+                      key: ValueKey('damageAt${c.id}'),
+                      top: 18,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: BattleRollingDamage(
+                          key: ValueKey('damage${c.id}'),
+                          amount: c.amount!,
+                          color: _damage,
+                          seed: c.id,
                         ),
                       ),
                     ),
@@ -157,6 +179,26 @@ class BattleUnit extends StatelessWidget {
                           key: ValueKey(pills.last.id),
                           text: pills.last.text,
                           tone: pills.last.tone,
+                        ),
+                      ),
+                    ),
+                  // 発動ロールは、スキル名の下でサイコロを転がして達成値を出す
+                  if (pills.isNotEmpty && pills.last.roll != null)
+                    Positioned(
+                      top: 20,
+                      left: -12,
+                      right: -12,
+                      child: Center(
+                        child: BattleRollDice(
+                          key: ValueKey('roll${pills.last.id}'),
+                          value: pills.last.roll!,
+                          target: pills.last.rollTarget,
+                          ok: switch (pills.last.tone) {
+                            BattleTone.success => true,
+                            BattleTone.failure => false,
+                            _ => null,
+                          },
+                          seed: pills.last.id,
                         ),
                       ),
                     ),

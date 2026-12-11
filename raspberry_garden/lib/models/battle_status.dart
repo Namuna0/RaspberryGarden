@@ -147,6 +147,9 @@ class BattleEvent {
     required this.skill,
     required this.ok,
     required this.text,
+    this.roll,
+    this.target,
+    this.amount,
   });
 
   factory BattleEvent.fromJson(Map<String, dynamic> json) => BattleEvent(
@@ -157,7 +160,17 @@ class BattleEvent {
     skill: json['skill']?.toString() ?? '',
     ok: json['ok'] is bool ? json['ok'] as bool : null,
     text: json['text']?.toString() ?? '',
+    roll: (json['roll'] as num?)?.toDouble(),
+    target: (json['target'] as num?)?.toDouble(),
+    amount: (json['amount'] as num?)?.toDouble(),
   );
+
+  /// 発動ロールの達成値と目標値（スキル。ロールが無ければ null）。
+  final double? roll;
+  final double? target;
+
+  /// 攻撃で受けたダメージ（攻撃を受けた出来事）。
+  final double? amount;
 
   final int seq;
   final String kind;
