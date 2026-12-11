@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../info_card.dart';
+import 'battle_actor_dialog.dart';
 import 'battle_events.dart';
 import 'battle_floats.dart';
 import 'battle_unit.dart';
@@ -55,6 +56,8 @@ class BattleField extends StatelessWidget {
             image: DecorationImage(
               image: const AssetImage(battleFieldImage),
               fit: BoxFit.cover,
+              // 絵は半分だけ透かす（後ろの庭の背景が透けて見える）。
+              opacity: 0.5,
               colorFilter: ColorFilter.mode(
                 AppColors.cream.withValues(alpha: 0.18),
                 BlendMode.srcOver,
@@ -74,7 +77,7 @@ class BattleField extends StatelessWidget {
                       children: [
                         const SizedBox(height: 8),
                         if (notes.isNotEmpty) _NoteBanner(note: notes.last),
-                        _row(enemies, unit),
+                        _row(context, enemies, unit),
                         Container(
                           height: 1,
                           margin: const EdgeInsets.symmetric(
@@ -83,7 +86,7 @@ class BattleField extends StatelessWidget {
                           ),
                           color: Colors.white.withValues(alpha: 0.9),
                         ),
-                        _row(allies, unit),
+                        _row(context, allies, unit),
                       ],
                     ),
                   ),
@@ -96,7 +99,7 @@ class BattleField extends StatelessWidget {
     );
   }
 
-  Widget _row(List<BattleActor> actors, double unit) {
+  Widget _row(BuildContext context, List<BattleActor> actors, double unit) {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
@@ -111,6 +114,8 @@ class BattleField extends StatelessWidget {
                 status.turnHolder.isNotEmpty && status.turnHolder == actor.id,
             floats: floats.where((f) => f.actorId == actor.id).toList(),
             callouts: callouts.where((c) => c.actorId == actor.id).toList(),
+            // 長押しで、そのキャラクターのステータスの窓を開く。
+            onLongPress: () => showBattleActorDialog(context, actor),
           ),
       ],
     );

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../pages/battle_page.dart';
-import '../pages/character_login_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
@@ -86,11 +85,6 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
       AppSection.chat => ChatPage(session: session, onOpenMenu: _open),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
       AppSection.battle => BattlePage(session: session, onOpenMenu: _open),
-      AppSection.login => CharacterLoginPage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-        ),
       AppSection.status => CharacterTextPage(
           session: session,
           title: section.label,
@@ -102,7 +96,16 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           ],
           footerBuilder: statusFooter,
           onOpenMenu: _open,
-          onGoLogin: () => _show(AppSection.login),
+        ),
+      AppSection.inventory => CharacterTextPage(
+          session: session,
+          title: section.label,
+          icon: section.icon,
+          active: active,
+          sections: const [CharacterSection('所有品', inventoryPath)],
+          pageCommand: '?set stgpage',
+          footerBuilder: inventoryFooter,
+          onOpenMenu: _open,
         ),
       AppSection.equipment => CharacterTextPage(
           session: session,
@@ -113,18 +116,6 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           pageCommand: '?set eqppage',
           footerBuilder: (context, actions) => equipmentFooter(context, session, actions),
           onOpenMenu: _open,
-          onGoLogin: () => _show(AppSection.login),
-        ),
-      AppSection.inventory => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          pageable: true,
-          sections: const [CharacterSection('所有品', inventoryPath)],
-          footerBuilder: inventoryFooter,
-          onOpenMenu: _open,
-          onGoLogin: () => _show(AppSection.login),
         ),
     };
   }

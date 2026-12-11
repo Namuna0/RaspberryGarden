@@ -18,6 +18,9 @@ const _sky = Color(0xFF5E9BD1);
 const _gold = Color(0xFFFFD27A);
 const _damage = Color(0xFFC8254F);
 const _heal = Color(0xFF2E9C73);
+// 攻撃を受けたときの衝撃。〈物理〉は赤、〈魔法〉は青。
+const _impactPhysical = Color(0xFFE5303A);
+const _impactMagic = Color(0xFF2F7BEA);
 
 /// 戦場の1体（丸い肖像・名前・資源のゲージ）。エネミーは紫、味方は苺色。
 /// 味方は Discord のアイコンを出し、アイコンが無いときは頭文字の丸にする。
@@ -31,7 +34,14 @@ class BattleUnit extends StatelessWidget {
     this.acting = false,
     this.floats = const [],
     this.callouts = const [],
+    this.onLongPress,
   });
+
+  /// 《接近》状態のとき、アイコンが前へ出る幅。ふだんは、この分だけ後ろに下がっている。
+  static const double stepForward = 16;
+
+  /// 長押ししたとき（ステータスの窓を開く）。
+  final VoidCallback? onLongPress;
 
   final BattleActor actor;
 
@@ -59,90 +69,213 @@ class BattleUnit extends StatelessWidget {
     // ダメージ（回復ではない数字）があったとき、肖像を揺らす。最新の数字で揺れ直す。
     final hits = floats.where((f) => !f.heal).toList();
     final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
+    // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
+    final pills = callouts.where((c) => c.impact == null).toList();
+    final impacts = callouts.where((c) => c.impact != null).toList();
+    // 前は戦場の中央の側。エネミー（上の列）は下へ、味方（下の列）は上へ出る。
+    final forward = actor.approached;
+    final lift = enemy
+        ? (forward ? 0.0 : stepForward)
+        : (forward ? stepForward : 0.0);
 
-    return SizedBox(
-      width: width,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 88,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.bottomCenter,
-              children: [
-                Positioned(
-                  bottom: 0,
-                  child: Opacity(
-                    opacity: defeated ? 0.4 : 1,
-                    child: hits.isEmpty
-                        ? portrait
-                        : _Shake(key: ValueKey(hits.last.id), child: portrait),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: onLongPress,
+      child: SizedBox(
+        width: width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 88,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.bottomCenter,
+                children: [
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutBack,
+                    bottom: lift,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(
+                          opacity: defeated ? 0.4 : 1,
+                          child: hits.isEmpty
+                              ? portrait
+                              : _Shake(
+                                  key: ValueKey(hits.last.id),
+                                  child: portrait,
+                                ),
+                        ),
+                        if (impacts.isNotEmpty)
+                          _ImpactBurst(
+                            key: ValueKey(impacts.last.id),
+                            color: impacts.last.impact == BattleImpact.magic
+                                ? _impactMagic
+                                : _impactPhysical,
+                          ),
+                      ],
+                    ),
                   ),
+                  for (final f in floats)
+                    Positioned(
+                      top: 18,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: _FloatText(
+                          key: ValueKey(f.id),
+                          text: f.text,
+                          color: f.heal ? _heal : _damage,
+                        ),
+                      ),
+                    ),
+                  if (pills.isNotEmpty)
+                    Positioned(
+                      top: 0,
+                      left: -12,
+                      right: -12,
+                      child: Center(
+                        child: _CalloutPill(
+                          key: ValueKey(pills.last.id),
+                          text: pills.last.text,
+                          tone: pills.last.tone,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 3),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: acting ? _gold : Colors.white.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: enemy ? _plum : AppColors.raspberry,
+                  width: 1,
                 ),
-                for (final f in floats)
-                  Positioned(
-                    top: 18,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: _FloatText(
-                        key: ValueKey(f.id),
-                        text: f.text,
-                        color: f.heal ? _heal : _damage,
-                      ),
-                    ),
-                  ),
-                if (callouts.isNotEmpty)
-                  Positioned(
-                    top: 0,
-                    left: -12,
-                    right: -12,
-                    child: Center(
-                      child: _CalloutPill(
-                        key: ValueKey(callouts.last.id),
-                        text: callouts.last.text,
-                        tone: callouts.last.tone,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: acting ? _gold : Colors.white.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: enemy ? _plum : AppColors.raspberry,
-                width: 1,
+              ),
+              child: Text(
+                acting ? '▶ ${actor.name}' : actor.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.ink,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-            child: Text(
-              acting ? '▶ ${actor.name}' : actor.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppColors.ink,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
+            const SizedBox(height: 4),
+            _Gauges(resources: gauges, enemy: enemy),
+            const SizedBox(height: 2),
+            Text(
+              actor.state,
+              style: const TextStyle(color: AppColors.inkSoft, fontSize: 9.5),
             ),
-          ),
-          const SizedBox(height: 4),
-          _Gauges(resources: gauges, enemy: enemy),
-          const SizedBox(height: 2),
-          Text(
-            actor.state,
-            style: const TextStyle(color: AppColors.inkSoft, fontSize: 9.5),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+/// 攻撃を受けたときの衝撃。アイコンの上で、光がはじけて、輪と火花が広がって消える。
+class _ImpactBurst extends StatelessWidget {
+  const _ImpactBurst({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 520),
+        builder: (context, t, _) => CustomPaint(
+          size: const Size.square(_Portrait._size + 36),
+          painter: _ImpactPainter(t: t, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImpactPainter extends CustomPainter {
+  const _ImpactPainter({required this.t, required this.color});
+
+  /// 演出の進み具合（0〜1）。1 で何も描かない。
+  final double t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t >= 1) return;
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    final grow = Curves.easeOutCubic.transform(t);
+    final fade = (1 - t).clamp(0.0, 1.0).toDouble();
+
+    // はじける光（はじめに強く、すぐ消える）。
+    final flash = (1 - t / 0.45).clamp(0.0, 1.0).toDouble();
+    if (flash > 0) {
+      canvas.drawCircle(
+        center,
+        radius * (0.35 + 0.45 * grow),
+        Paint()
+          ..shader =
+              RadialGradient(
+                colors: [
+                  Colors.white.withValues(alpha: 0.95 * flash),
+                  color.withValues(alpha: 0.75 * flash),
+                  color.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.55, 1],
+              ).createShader(
+                Rect.fromCircle(
+                  center: center,
+                  radius: radius * (0.35 + 0.45 * grow),
+                ),
+              ),
+      );
+    }
+
+    // 広がる輪。
+    canvas.drawCircle(
+      center,
+      radius * (0.3 + 0.7 * grow),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4 * fade + 0.5
+        ..color = color.withValues(alpha: 0.9 * fade),
+    );
+
+    // 外へ飛ぶ火花（8本。長さを交互に変える）。
+    final spark = Paint()
+      ..strokeCap = StrokeCap.round
+      ..color = color.withValues(alpha: fade);
+    for (var i = 0; i < 8; i++) {
+      final angle = math.pi / 8 + i * math.pi / 4;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final reach = i.isEven ? 1.0 : 0.78;
+      final from = radius * (0.25 + 0.5 * grow) * reach;
+      final to = radius * (0.45 + 0.55 * grow) * reach;
+      spark.strokeWidth = (i.isEven ? 3.5 : 2.5) * fade + 0.5;
+      canvas.drawLine(
+        center + direction * from,
+        center + direction * to,
+        spark,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ImpactPainter old) => old.t != t || old.color != color;
 }
 
 /// 丸い肖像。行動できる人は金色に光り、味方には小さなハートを付ける。
@@ -422,9 +555,7 @@ class _FloatText extends StatelessWidget {
         // 最初の4分の1で跳ねるように大きくし、そのあと上へ浮かぶ。後の4割で消える。
         final pop = t < 0.25 ? Curves.easeOutBack.transform(t / 0.25) : 1.0;
         final scale = 0.5 + 0.5 * pop;
-        final fade = t < 0.6
-            ? 1.0
-            : ((1 - t) / 0.4).clamp(0.0, 1.0).toDouble();
+        final fade = t < 0.6 ? 1.0 : ((1 - t) / 0.4).clamp(0.0, 1.0).toDouble();
         final rise = Curves.easeOut.transform(t);
         return Opacity(
           opacity: fade,

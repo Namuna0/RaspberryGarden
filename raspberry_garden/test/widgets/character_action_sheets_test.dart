@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/models/character.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_action_sheets.dart';
@@ -116,6 +117,30 @@ void main() {
         (context, actions) => equipmentFooter(context, session, actions),
         _actions(sent: sent),
       ),
+    );
+
+    await tester.tap(find.text('着脱'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('装備を着脱（ページ 2）'), findsNothing);
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('今のページではないページを見ているあいだは、着脱の窓を開けない', (tester) async {
+    final sent = <String>[];
+    final session = AppSession(
+      api: ApiClient(baseUrl: 'http://127.0.0.1:1', apiKey: 'test'),
+      userId: 'test-user',
+    );
+    final actions = CharacterActions(
+      busy: false,
+      page: 2,
+      onCurrentPage: false,
+      texts: const {equipmentPath: CharacterText(name: 'ゾルファ', text: '【右手】鉄剣')},
+      send: (command) async => sent.add(command),
+    );
+    await tester.pumpWidget(
+      _footerHost((context, a) => equipmentFooter(context, session, a), actions),
     );
 
     await tester.tap(find.text('着脱'));

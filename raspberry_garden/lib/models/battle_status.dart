@@ -136,6 +136,7 @@ String? _nonEmpty(Object? value) {
 }
 
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
+/// hit（攻撃を受けた。actorId は受けた人、text は「物理」か「魔法」）・
 /// phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
 class BattleEvent {
   const BattleEvent({
@@ -363,6 +364,8 @@ class BattleActor {
     required this.resources,
     required this.buffs,
     this.iconUrl,
+    this.defense,
+    this.approached = false,
   });
 
   factory BattleActor.fromJson(Map<String, dynamic> json) => BattleActor(
@@ -380,6 +383,8 @@ class BattleActor {
     buffs: (json['buffs'] as List<dynamic>? ?? [])
         .map((e) => e.toString())
         .toList(),
+    defense: (json['defense'] as num?)?.toDouble(),
+    approached: json['approached'] == true,
   );
 
   final String id;
@@ -391,6 +396,12 @@ class BattleActor {
   final double act;
   final List<BattleResource> resources;
   final List<String> buffs;
+
+  /// 防御点（Bot が答えないときは null）。
+  final double? defense;
+
+  /// 《接近》状態か。戦場では、アイコンを一歩前へ出す。
+  final bool approached;
 
   /// Discord のアイコン（持ち主が Discord の利用者のとき）。無ければ null（頭文字の丸を出す）。
   final String? iconUrl;
