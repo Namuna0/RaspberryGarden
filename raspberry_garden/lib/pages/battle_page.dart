@@ -35,10 +35,13 @@ class BattlePage extends StatefulWidget {
 
 /// 操作の窓に出す中身（案内と見出し）。
 class _Shown {
-  const _Shown(this.prompt, this.title);
+  const _Shown(this.prompt, this.title, {this.busy = false});
 
   final BattlePrompt prompt;
   final String title;
+
+  /// 操作を送って処理中（窓の中の操作は押せず、「処理中」を出す）。
+  final bool busy;
 }
 
 class _BattlePageState extends State<BattlePage> {
@@ -54,6 +57,9 @@ class _BattlePageState extends State<BattlePage> {
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
   static const _afterSendDelay = Duration(milliseconds: 600);
   static const _settleDelay = Duration(milliseconds: 1500);
+
+  /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。過ぎたら、同じ案内でももう一度押せる。
+  static const _answerWait = Duration(seconds: 8);
 
   final _floatTracker = BattleFloatTracker();
   final _eventTracker = BattleEventTracker();
@@ -79,6 +85,16 @@ class _BattlePageState extends State<BattlePage> {
   BuildContext? _sheetContext;
   final ValueNotifier<_Shown?> _sheet = ValueNotifier<_Shown?>(null);
 
+  /// 操作を送っているあいだ（送信と、その後の読み直しの間）。
+  bool _sending = false;
+
+  /// 操作を送ったときの案内の鍵と時刻。同じ案内が残っているあいだは処理中として、二重に送らせない。
+  String? _answeredKey;
+  DateTime _answeredAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Bot が処理中（戦闘の状態が busy）のあいだ。
+  bool _serverBusy = false;
+
   @override
   void initState() {
     super.initState();
@@ -102,13 +118,18 @@ class _BattlePageState extends State<BattlePage> {
       final status = await widget.session.battle.status(
         me: widget.session.userId,
       );
-      // 戦闘の処理中は、前の画面のまま次の読み直しを待つ（空の画面に戻さない）。
-      if (status.busy || !mounted) return;
+      if (!mounted) return;
+      // 戦闘の処理中は、前の画面のまま次の読み直しを待つ（空の画面に戻さない）。操作は押せないよう「処理中」を出す。
+      if (status.busy) {
+        if (!_serverBusy) setState(() => _serverBusy = true);
+        return;
+      }
 
       final floats = _floatTracker.update(status);
       final fresh = _eventTracker.update(status);
       _holdForPlayback(hasFloats: floats.isNotEmpty, fresh: fresh);
       setState(() {
+        _serverBusy = false;
         _status = status;
         _error = null;
         _floats.addAll(floats);
@@ -116,6 +137,8 @@ class _BattlePageState extends State<BattlePage> {
           (c.actorId.isEmpty ? _notes : _callouts).add(c);
         }
       });
+      // 案内が変わったら、送った案内の鍵を外す（次の案内は、もう一度押せる）。
+      if (_answeredKey != null && _shownContent().prompt.key != _answeredKey) _answeredKey = null;
       _syncPrompt();
       for (final f in floats) {
         Timer(_floatDuration, () {
@@ -163,6 +186,16 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 再生が終わっているか。
   bool get _settled => !DateTime.now().isBefore(_playingUntil);
+
+  /// 操作を送って返事を待っているあいだ（送信中・Bot が処理中・送った案内がまだ同じまま）。
+  /// 同じ案内のままでも、送ってから上限の時間が過ぎたら、もう一度押せるようにする。
+  bool get _processing {
+    if (_sending || _serverBusy) return true;
+    final key = _answeredKey;
+    return key != null &&
+        _shownContent().prompt.key == key &&
+        DateTime.now().difference(_answeredAt) < _answerWait;
+  }
 
   /// Bot が今求めている案内（戦闘の中だけ）。
   BattlePrompt? get _botPrompt => _status.inCombat ? _status.prompt : null;
@@ -216,27 +249,33 @@ class _BattlePageState extends State<BattlePage> {
   }
 
   /// 操作の窓に出す中身。Bot の案内があればそれ、無ければ今の状況でできる操作。
-  _Shown _shownContent() {
+  _Shown _shownContent({bool busy = false}) {
     final bot = _botPrompt;
-    if (bot == null) return _Shown(_idleOperation(), '操作');
-    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading);
+    if (bot == null) return _Shown(_idleOperation(), '操作', busy: busy);
+    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading, busy: busy);
   }
 
   /// 案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたら、自動で開いた窓は閉じる。
   /// 再生の途中は何もしない（再生が終わってから、もう一度ここで決める）。
   void _syncPrompt() {
-    if (!mounted || !_settled) return;
-    final bot = _botPrompt;
+    if (!mounted) return;
+    final processing = _processing;
     if (_sheetOpen) {
-      if (_sheetAuto && bot == null) {
+      // 再生の途中でも、処理中の印は出す（押せないことを先に示す）。
+      if (!_settled && !processing) return;
+      final bot = _botPrompt;
+      if (_sheetAuto && bot == null && !processing) {
         _closeSheet();
       } else {
         if (bot != null) _shownKey = bot.key;
-        _sheet.value = _shownContent();
+        _sheet.value = _shownContent(busy: processing);
       }
-    } else if (bot != null && bot.key != _shownKey) {
-      _shownKey = bot.key;
-      _openSheet(auto: true);
+    } else if (_settled && !processing) {
+      final bot = _botPrompt;
+      if (bot != null && bot.key != _shownKey) {
+        _shownKey = bot.key;
+        _openSheet(auto: true);
+      }
     }
   }
 
@@ -245,7 +284,7 @@ class _BattlePageState extends State<BattlePage> {
     if (_sheetOpen) return;
     _sheetOpen = true;
     _sheetAuto = auto;
-    _sheet.value = _shownContent();
+    _sheet.value = _shownContent(busy: _processing);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -260,6 +299,7 @@ class _BattlePageState extends State<BattlePage> {
               key: ValueKey(shown.prompt.key),
               prompt: shown.prompt,
               title: shown.title,
+              busy: shown.busy,
               onAnswer: _answer,
               onSendText: _answerText,
             );
@@ -281,24 +321,29 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 「操作」を押したとき：窓を開く（閉じていれば）。
   void _openOperations() {
-    if (_sheetOpen) return;
+    if (_sheetOpen || _processing) return;
     _openSheet(auto: false);
   }
 
-  /// 窓で選んだ操作。窓を閉じてから送る（戦闘の結果は、読み直したあとに次の窓を出す）。
+  /// 窓で選んだ操作。窓は開いたままにして「処理中」を出し、Bot の返事が来たら中身を差し替える
+  /// （送ったあとに二重に押せないようにするため）。
   void _answer(String command) {
-    _closeSheet();
     _run(command);
   }
 
-  /// 窓の入力欄の文字（?s 番号・数量など）を送る。
+  /// 窓の入力欄の文字（?s 番号・数量など）を送る。窓は処理中の印を出して開いたままにする。
   void _answerText(String text) {
-    _closeSheet();
     _run('?s $text');
   }
 
   /// バトルの操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
+  /// 送っているあいだは「処理中」にして、操作を押せないようにする（戦闘を終了は除く）。
   Future<void> _send(String command) async {
+    _sending = true;
+    _answeredKey = _shownContent().prompt.key;
+    _answeredAt = DateTime.now();
+    _syncPrompt();
+    if (mounted) setState(() {});
     try {
       await widget.session.battle.command(
         command: command,
@@ -306,7 +351,11 @@ class _BattlePageState extends State<BattlePage> {
       );
     } catch (e) {
       debugPrint('battle send error: $e');
+      _sending = false;
+      _answeredKey = null;
       if (!mounted) return;
+      setState(() {});
+      _syncPrompt();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('送信に失敗しました: $e')));
@@ -316,6 +365,10 @@ class _BattlePageState extends State<BattlePage> {
     await _refresh();
     await Future<void>.delayed(_settleDelay);
     await _refresh();
+    _sending = false;
+    if (!mounted) return;
+    setState(() {});
+    _syncPrompt();
   }
 
   /// ボタンや選択肢から操作を送る。戦闘を終了するときは、押し間違いを防ぐために確かめる。
@@ -386,26 +439,29 @@ class _BattlePageState extends State<BattlePage> {
   /// 高さは案内の有無で変わらない（戦場の並びを動かさない）。
   List<Widget> _footerChildren() {
     final pending = _settled && _botPrompt != null;
+    final processing = _processing;
     return [
       if (_status.inCombat) ...[
         BattlePillButton(
-          label: pending ? '操作する（選択待ち）' : '操作',
-          style: pending ? 'primary' : 'secondary',
-          onTap: _openOperations,
+          label: processing ? '処理中…' : (pending ? '操作する（選択待ち）' : '操作'),
+          style: pending && !processing ? 'primary' : 'secondary',
+          onTap: processing ? null : _openOperations,
         ),
         const SizedBox(height: 4),
       ],
       _utilityRow(
         close: _status.inCombat ? !_status.resultPhase : _status.finished,
+        // 処理中はログも開けない（戦闘を終了だけは押せる）。
+        logEnabled: !processing,
       ),
     ];
   }
 
   /// 下のすみの小さな操作：「ログ」（補助）と「戦闘を終了」（緊急用・目立たない文字）。
-  Widget _utilityRow({required bool close}) {
+  Widget _utilityRow({required bool close, bool logEnabled = true}) {
     return Row(
       children: [
-        BattleLogButton(onTap: _openLog),
+        BattleLogButton(onTap: logEnabled ? _openLog : null),
         const Spacer(),
         if (close) BattleEmergencyClose(onTap: () => _run('?battle close')),
       ],

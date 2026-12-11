@@ -170,6 +170,8 @@ class BattlePrompt {
       maxSelections: max < 1 ? 1 : max,
       buttons: (json['buttons'] as List<dynamic>? ?? [])
           .map((e) => BattlePromptButton.fromJson(e as Map<String, dynamic>))
+          // 「ドロップを再表示」（?drop）は出さない。戦利品は結果の画面に出すので、アプリでは要らない。
+          .where((b) => b.command != '?drop')
           .toList(),
       kind: json['kind']?.toString() ?? 'choice',
       typed: json['typed'] == true,

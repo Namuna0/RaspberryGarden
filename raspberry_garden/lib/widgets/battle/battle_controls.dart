@@ -4,10 +4,11 @@ import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 
 /// 「ログ」：Bot の記録（チャット）を開く。普段は使わない補助の機能なので、小さく控えめに出す。
+/// onTap が null のときは押せない（処理中など）。
 class BattleLogButton extends StatelessWidget {
   const BattleLogButton({super.key, required this.onTap});
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

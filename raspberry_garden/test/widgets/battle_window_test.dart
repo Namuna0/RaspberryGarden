@@ -149,4 +149,54 @@ void main() {
     expect(status.prompt!.heading, '今やること');
     expect(status.prompt!.typed, isFalse);
   });
+
+  testWidgets('処理中は、選択肢とボタンを押せず、処理中と戦闘を終了だけ押せる', (tester) async {
+    final sent = <String>[];
+    const prompt = BattlePrompt(
+      text: '対象を選択してください。',
+      kind: 'target',
+      choices: [
+        BattleChoice(value: '1', label: 'チルピッピA'),
+        BattleChoice(value: '2', label: 'チルピッピB'),
+      ],
+      buttons: [
+        BattlePromptButton(label: '取消', command: '?n', style: 'danger'),
+      ],
+    );
+    await tester.pumpWidget(
+      _host(
+        BattlePromptSheet(
+          prompt: prompt,
+          title: prompt.heading,
+          busy: true,
+          onAnswer: sent.add,
+          onSendText: (_) {},
+        ),
+      ),
+    );
+
+    expect(find.textContaining('処理中です'), findsOneWidget);
+    // 押せない項目は、押しても何も送らない。
+    await tester.tap(find.text('チルピッピB'), warnIfMissed: false);
+    await tester.tap(find.text('取消'), warnIfMissed: false);
+    expect(sent, isEmpty);
+
+    await tester.tap(find.text('戦闘を終了'));
+    expect(sent, ['?battle close']);
+  });
+
+  test('「ドロップを再表示」は出さず、ほかの操作は残す', () {
+    final prompt = BattlePrompt.fromJson({
+      'text': '>> 次へ進んでください。',
+      'choices': [],
+      'buttons': [
+        {'label': '次へ進む', 'command': '?y', 'style': 'primary'},
+        {'label': 'ドロップを再表示', 'command': '?drop', 'style': 'secondary'},
+        {'label': '終了', 'command': '?battle close', 'style': 'danger'},
+      ],
+      'kind': 'choice',
+    });
+
+    expect(prompt.buttons.map((b) => b.label), ['次へ進む', '終了']);
+  });
 }
