@@ -257,7 +257,7 @@ class _BattlePageState extends State<BattlePage> {
     return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading, busy: busy);
   }
 
-  /// 案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたら、自動で開いた窓は閉じる。
+  /// 自分宛ての案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたり他の人宛てに変わったら、自動で開いた窓は閉じる。
   /// 再生の途中は何もしない（再生が終わってから、もう一度ここで決める）。
   void _syncPrompt() {
     if (!mounted) return;
@@ -266,7 +266,7 @@ class _BattlePageState extends State<BattlePage> {
       // 再生の途中でも、処理中の印は出す（押せないことを先に示す）。
       if (!_settled && !processing) return;
       final bot = _botPrompt;
-      if (_sheetAuto && bot == null && !processing) {
+      if (_sheetAuto && (bot == null || !bot.forMe) && !processing) {
         _closeSheet();
       } else {
         if (bot != null) _shownKey = bot.key;
@@ -274,7 +274,8 @@ class _BattlePageState extends State<BattlePage> {
       }
     } else if (_settled && !processing) {
       final bot = _botPrompt;
-      if (bot != null && bot.key != _shownKey) {
+      // 他の人宛ての案内では開かない（操作の窓からは見られる）。
+      if (bot != null && bot.forMe && bot.key != _shownKey) {
         _shownKey = bot.key;
         _openSheet(auto: true);
       }
