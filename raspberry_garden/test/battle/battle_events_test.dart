@@ -29,6 +29,45 @@ Map<String, dynamic> _event(
 };
 
 void main() {
+  test('同時に届いた複数の行動は、スキルごとに行動の番号を分け、ロールとダメージを持つ', () {
+    final tracker = BattleEventTracker()..update(_status(seq: 1));
+    final out = tracker.update(
+      _status(
+        seq: 5,
+        events: [
+          {..._event(2, 'skill', actorId: 'e', ok: true, text: '《噛みつき》'), 'roll': 57, 'target': 30},
+          {..._event(3, 'hit', actorId: 'a', text: '物理'), 'amount': 30},
+          {..._event(4, 'skill', actorId: 'e', ok: false, text: '《体当たり》'), 'roll': 12, 'target': 30},
+          {..._event(5, 'hit', actorId: 'a', text: '物理'), 'amount': 5},
+        ],
+      ),
+    );
+    expect(out.map((c) => c.step), [0, 0, 1, 1]);
+    expect((out[0].roll, out[0].rollTarget), (57, 30));
+    expect(out[1].amount, 30);
+    expect(out[3].amount, 5);
+  });
+
+  test('発動ロールの後に届いた同じ人のスキルの解決は、同じ行動として扱う', () {
+    final tracker = BattleEventTracker()..update(_status(seq: 1));
+    final out = tracker.update(
+      _status(
+        seq: 6,
+        events: [
+          {..._event(2, 'roll', actorId: 'e', ok: true, text: '《噛みつき》'), 'roll': 49, 'target': 30},
+          {..._event(3, 'skill', actorId: 'e', ok: true, text: '《噛みつき》成功')},
+          {..._event(4, 'hit', actorId: 'a', text: '物理'), 'amount': 20},
+          {..._event(5, 'roll', actorId: 'e', ok: false, text: '《体当たり》'), 'roll': 10, 'target': 30},
+          {..._event(6, 'skill', actorId: 'e', ok: false, text: '《体当たり》失敗')},
+        ],
+      ),
+    );
+    expect(out.map((c) => c.step), [0, 0, 0, 1, 1]);
+    expect(out.first.actorId, 'e');
+    expect((out.first.roll, out.first.rollTarget), (49, 30));
+    expect(out.first.tone, BattleTone.success);
+  });
+
   group('出来事の振り分け', () {
     test('最初に読んだときは、今までの出来事を出さない（途中から開いても再生しない）', () {
       final tracker = BattleEventTracker();

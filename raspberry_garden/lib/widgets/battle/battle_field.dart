@@ -21,7 +21,15 @@ class BattleField extends StatelessWidget {
     required this.floats,
     this.callouts = const [],
     this.notes = const [],
+    this.describeState,
+    this.lastRolls = const {},
   });
+
+  /// キャラクターごとの最後の発動ロール（達成値を残しておく）。
+  final Map<String, BattleCallout> lastRolls;
+
+  /// 状態の名前から効果を読む（長押しの窓で、状態の名前を押したとき）。
+  final StateDescriber? describeState;
 
   final BattleStatus status;
   final List<BattleFloat> floats;
@@ -124,8 +132,13 @@ class BattleField extends StatelessWidget {
                 status.turnHolder.isNotEmpty && status.turnHolder == actor.id,
             floats: floats.where((f) => f.actorId == actor.id).toList(),
             callouts: callouts.where((c) => c.actorId == actor.id).toList(),
+            lastRoll: lastRolls[actor.id],
             // 長押しで、そのキャラクターのステータスの窓を開く。
-            onLongPress: () => showBattleActorDialog(context, actor),
+            onLongPress: () => showBattleActorDialog(
+              context,
+              actor,
+              describeState: describeState,
+            ),
           ),
       ],
     );

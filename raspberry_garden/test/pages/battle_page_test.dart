@@ -97,4 +97,92 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('敵が続けて行動したときは、行動ごとに順に演出を出す', (tester) async {
+    var status = _status();
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async => _json(status)),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    status = _status(
+      seq: 5,
+      events: [
+        {
+          'seq': 2,
+          'kind': 'skill',
+          'actorId': 'E',
+          'actor': 'スライム',
+          'ok': true,
+          'text': '《噛みつき》',
+          'roll': 57.8,
+          'target': 30,
+        },
+        {
+          'seq': 3,
+          'kind': 'hit',
+          'actorId': 'A',
+          'actor': 'ゾルファ',
+          'text': '物理',
+          'amount': 30.6,
+        },
+        {
+          'seq': 4,
+          'kind': 'skill',
+          'actorId': 'E',
+          'actor': 'スライム',
+          'ok': true,
+          'text': '《体当たり》',
+          'roll': 80,
+          'target': 30,
+        },
+        {
+          'seq': 5,
+          'kind': 'hit',
+          'actorId': 'A',
+          'actor': 'ゾルファ',
+          'text': '物理',
+          'amount': 12,
+        },
+      ],
+    );
+    // 次の読み直しまで進め、1つ目の行動が出たところで止める
+    var first = false;
+    for (var i = 0; i < 50 && !first; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      first = find.text('《噛みつき》').evaluate().isNotEmpty;
+    }
+    expect(first, isTrue);
+    expect(find.text('《体当たり》'), findsNothing);
+
+    // サイコロが止まると、達成値と目標値、受けたダメージが決まる
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.text('57 目標値30'), findsOneWidget); // 小数点以下は切り捨て
+    expect(find.text('-30'), findsWidgets);
+
+    // 間を空けて、2つ目の行動を出す（1つ目の行動から、行動の間だけ遅れる）
+    expect(find.text('《体当たり》'), findsNothing);
+    var second = false;
+    for (var i = 0; i < 40 && !second; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      second = find.text('《体当たり》').evaluate().isNotEmpty;
+    }
+    expect(second, isTrue);
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.text('80 目標値30'), findsOneWidget);
+    expect(find.text('-12'), findsWidgets);
+
+    // 演出が終わっても、最後の発動ロールの達成値は残す（カウンターを決めるときに見る）
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('《体当たり》'), findsNothing);
+    expect(find.text('80 目標値30'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

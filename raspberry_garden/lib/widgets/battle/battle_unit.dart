@@ -6,6 +6,7 @@ import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import 'battle_events.dart';
+import 'battle_dice.dart';
 import 'battle_floats.dart';
 
 // 戦場の色。エネミーは紫、味方は苺色、行動できる人は金色、ダメージは赤、回復は緑。
@@ -34,6 +35,7 @@ class BattleUnit extends StatelessWidget {
     this.acting = false,
     this.floats = const [],
     this.callouts = const [],
+    this.lastRoll,
     this.onLongPress,
   });
 
@@ -60,6 +62,9 @@ class BattleUnit extends StatelessWidget {
   /// この人の上に出ている出来事（スキルの発動と成否・接近）。新しいものを1つ出す。
   final List<BattleCallout> callouts;
 
+  /// この人の、最後の発動ロール（演出が終わっても、達成値を残しておく。カウンターを決めるときに見る）。
+  final BattleCallout? lastRoll;
+
   @override
   Widget build(BuildContext context) {
     final enemy = !actor.isAlly;
@@ -67,7 +72,10 @@ class BattleUnit extends StatelessWidget {
     final defeated = hp != null && hp.value <= 0;
     final gauges = actor.resources.where((r) => r.name != 'ACT').toList();
     // ダメージ（回復ではない数字）があったとき、肖像を揺らす。最新の数字で揺れ直す。
-    final hits = floats.where((f) => !f.heal).toList();
+    final hits = [
+      ...floats.where((f) => !f.heal).map((f) => f.id),
+      ...callouts.where((c) => c.amount != null).map((c) => -c.id),
+    ];
     final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
     // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
     final pills = callouts.where((c) => c.impact == null).toList();
@@ -105,7 +113,7 @@ class BattleUnit extends StatelessWidget {
                           child: hits.isEmpty
                               ? portrait
                               : _Shake(
-                                  key: ValueKey(hits.last.id),
+                                  key: ValueKey(hits.last),
                                   child: portrait,
                                 ),
                         ),
@@ -136,6 +144,7 @@ class BattleUnit extends StatelessWidget {
                   ),
                   for (final f in floats)
                     Positioned(
+                      key: ValueKey('floatAt${f.id}'),
                       top: 18,
                       left: 0,
                       right: 0,
@@ -144,6 +153,23 @@ class BattleUnit extends StatelessWidget {
                           key: ValueKey(f.id),
                           text: f.text,
                           color: f.heal ? _heal : _damage,
+                        ),
+                      ),
+                    ),
+                  // 攻撃で受けたダメージは、数字が転がってから決まる
+                  for (final c in impacts.where((c) => c.amount != null))
+                    Positioned(
+                      // 前の数字が消えても、作り直して転がり直さないよう、外側に鍵を付ける
+                      key: ValueKey('damageAt${c.id}'),
+                      top: 18,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: BattleRollingDamage(
+                          key: ValueKey('damage${c.id}'),
+                          amount: c.amount!,
+                          color: _damage,
+                          seed: c.id,
                         ),
                       ),
                     ),
@@ -157,6 +183,28 @@ class BattleUnit extends StatelessWidget {
                           key: ValueKey(pills.last.id),
                           text: pills.last.text,
                           tone: pills.last.tone,
+                        ),
+                      ),
+                    ),
+                  // 発動ロールは、スキル名の下でサイコロを転がして達成値を出す。
+                  // 転がし終わった後も、次の発動ロールまで達成値を残す。
+                  if (_rolling(pills) ?? lastRoll case final roll?)
+                    Positioned(
+                      top: 20,
+                      left: -16,
+                      right: -16,
+                      child: Center(
+                        child: BattleRollDice(
+                          key: ValueKey('roll${roll.id}'),
+                          value: roll.roll!,
+                          target: roll.rollTarget,
+                          ok: switch (roll.tone) {
+                            BattleTone.success => true,
+                            BattleTone.failure => false,
+                            _ => null,
+                          },
+                          seed: roll.id,
+                          animate: _rolling(pills) != null,
                         ),
                       ),
                     ),
@@ -380,6 +428,14 @@ class _Portrait extends StatelessWidget {
 }
 
 /// キャラクターの上に出す出来事（「《ヒール》成功」「接近」など）。出来事の見え方で色を変える。
+/// 今出ている出来事のうち、発動ロールを持つ最新のもの（サイコロを転がす）。無ければ null。
+BattleCallout? _rolling(List<BattleCallout> pills) {
+  for (final c in pills.reversed) {
+    if (c.roll != null) return c;
+  }
+  return null;
+}
+
 class _CalloutPill extends StatelessWidget {
   const _CalloutPill({super.key, required this.text, required this.tone});
 
