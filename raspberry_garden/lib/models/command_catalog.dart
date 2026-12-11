@@ -97,7 +97,6 @@ final chatCommandCatalog = <CommandCategory>[
     _typed('装備の最大耐久を設定', '?set maxdur', 'アイテム名・最大耐久'),
     _typed('装備の最大耐久を設定（ページ）', '?set maxdurp', 'ページ・アイテム名・最大耐久'),
     _typed('所持金を更新', '?coin', '増減値'),
-    _paged('所有品のページ', '?set page', '所有品を表示するページを選ぶ'),
     _paged('所有品ページ', '?set stgpage', '所有品を表示するページを選ぶ'),
   ]),
   CommandCategory('装備', [

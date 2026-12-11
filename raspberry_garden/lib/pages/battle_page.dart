@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../models/battle_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
@@ -37,13 +38,16 @@ class BattlePage extends StatefulWidget {
 
 /// 操作の窓に出す中身（案内と見出し）。
 class _Shown {
-  const _Shown(this.prompt, this.title, {this.busy = false});
+  const _Shown(this.prompt, this.title, {this.busy = false, this.readOnly = false});
 
   final BattlePrompt prompt;
   final String title;
 
   /// 操作を送って処理中（窓の中の操作は押せず、「処理中」を出す）。
   final bool busy;
+
+  /// ほかの人宛ての案内（見るだけ。押せない）。
+  final bool readOnly;
 }
 
 class _BattlePageState extends State<BattlePage> {
@@ -254,7 +258,8 @@ class _BattlePageState extends State<BattlePage> {
   _Shown _shownContent({bool busy = false}) {
     final bot = _botPrompt;
     if (bot == null) return _Shown(_idleOperation(), '操作', busy: busy);
-    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading, busy: busy);
+    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading,
+        busy: busy, readOnly: !bot.forMe);
   }
 
   /// 自分宛ての案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたり他の人宛てに変わったら、自動で開いた窓は閉じる。
@@ -303,6 +308,7 @@ class _BattlePageState extends State<BattlePage> {
               prompt: shown.prompt,
               title: shown.title,
               busy: shown.busy,
+              readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
               // 戦闘を終了は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
@@ -336,12 +342,16 @@ class _BattlePageState extends State<BattlePage> {
   /// 次の案内があれば、処理が終わったあと、もう一度窓を開く。それ以外の操作は窓を開いたままにして、
   /// 処理中の印は戦場の上の帯に出す（窓の並びを変えないため）。
   void _answer(String command) {
+    // ほかの人宛ての案内の操作は押せない（見るだけ）
+    if (_botPrompt?.forMe == false) return;
     if (command == '?y') _closeSheet();
     _run(command);
   }
 
   /// 窓の入力欄の文字（?s 番号・数量など）を送る。窓は処理中の印を出して開いたままにする。
   void _answerText(String text) {
+    // ほかの人宛ての案内には答えない（見るだけ）
+    if (_botPrompt?.forMe == false) return;
     _run('?s $text');
   }
 
@@ -367,7 +377,7 @@ class _BattlePageState extends State<BattlePage> {
       _syncPrompt();
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('送信に失敗しました: $e')));
+      ).showSnackBar(SnackBar(content: Text(failureText('送信に失敗しました', e))));
       return;
     }
     await Future<void>.delayed(_afterSendDelay);
@@ -417,7 +427,9 @@ class _BattlePageState extends State<BattlePage> {
   /// 「ログ」：Bot の記録（チャット）を開く。補助の機能なので、押したときだけ読む。
   Future<void> _openLog() async {
     try {
-      final messages = await widget.session.chat.fetchMessages();
+      final messages = await widget.session.chat.fetchMessages(
+        me: widget.session.userId,
+      );
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,

@@ -99,10 +99,45 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
-    expect(find.text('送信できませんでした'), findsOneWidget);
+    expect(find.text('送信できませんでした: 通信に失敗しました（500）'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller?.text,
       '?s 1',
+    );
+  });
+
+  testWidgets('送れたあとの読み直しだけ失敗したときは、送れていることを出して、入力は空にする', (tester) async {
+    final posts = <http.Request>[];
+    final chat = ChatApi(
+      ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.method == 'POST') {
+            posts.add(req);
+            return _json({'ok': true});
+          }
+          return http.Response('error', 500);
+        }),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _host(BattleLogSheet(messages: const [], chat: chat, appUserId: 'U1')),
+    );
+
+    await tester.enterText(find.byType(TextField), '?s 1');
+    await tester.tap(find.byIcon(Icons.north_east_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(posts, hasLength(1));
+    expect(find.text('送りましたが、記録を読み直せませんでした'), findsOneWidget);
+    expect(find.textContaining('送信できませんでした'), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      '',
     );
   });
 }

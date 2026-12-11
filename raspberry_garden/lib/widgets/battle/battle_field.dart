@@ -7,6 +7,9 @@ import 'battle_events.dart';
 import 'battle_floats.dart';
 import 'battle_unit.dart';
 
+/// 戦場の背景の絵（仮の絵。差し替えるときは、この画像ファイルを置き換える）。
+const battleFieldImage = 'assets/images/battle_field.webp';
+
 /// 戦場。上がエネミー、下が味方。行動できるキャラクターは金色に光り、今の番の人は「▶」で示す。
 /// スキルの発動と成否・接近はキャラクターの上に出し、遭遇・進行・ドロップは戦場の上の知らせにする。
 /// フェーズ・ターン・行動順の知らせは、戦場の上の帯（BattlePhaseBar）に出す。
@@ -47,7 +50,17 @@ class BattleField extends StatelessWidget {
         final unit = ((inner - 16) / 3).clamp(88.0, 116.0).toDouble();
         return Container(
           padding: const EdgeInsets.all(padding),
-          decoration: glassCard(radius: 24, opacity: 0.45),
+          // 戦場の背景の絵（仮）。上に薄いクリーム色を重ねて、キャラクターの枠や文字を読みやすくする。
+          decoration: glassCard(radius: 24, opacity: 0).copyWith(
+            image: DecorationImage(
+              image: const AssetImage(battleFieldImage),
+              fit: BoxFit.cover,
+              colorFilter: ColorFilter.mode(
+                AppColors.cream.withValues(alpha: 0.18),
+                BlendMode.srcOver,
+              ),
+            ),
+          ),
           child: Stack(
             children: [
               // 高さが足りないときは縮めて、全員と知らせを見せる（上や下を切らない）。

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../api/api_client.dart';
 import '../../api/chat_api.dart';
 import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
@@ -47,6 +48,8 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
   }
 
   /// 入力欄の文章を、チャットと同じ経路で送る。送れたら入力欄を空にして、記録を読み直す。
+  /// 送れなかったときは入力を残して理由を出す。送れたあとの読み直しだけ失敗したときは、
+  /// 送れていることが分かる文章にする（同じ発言やコマンドを、もう一度送らせないため）。
   Future<void> _send() async {
     final text = _textCtrl.text.trim();
     if (text.isEmpty || _sending) return;
@@ -54,19 +57,35 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
       _sending = true;
       _notice = null;
     });
+    final notice = await _sendAndReload(text);
+    // 待っている間に窓が閉じられていたら、何もしない。
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      _notice = notice;
+    });
+    _focusNode.requestFocus();
+  }
+
+  /// 送って、記録を読み直す。うまくいったら null、だめなら出す文章を返す。
+  Future<String?> _sendAndReload(String text) async {
     try {
       await widget.chat.send(message: text, appUserId: widget.appUserId);
-      _textCtrl.clear();
-      await Future<void>.delayed(_settleDelay);
-      final messages = await widget.chat.fetchMessages();
-      if (mounted) setState(() => _messages = messages);
     } catch (e) {
       debugPrint('battle log send error: $e');
-      if (mounted) setState(() => _notice = '送信できませんでした');
-    } finally {
-      if (mounted) setState(() => _sending = false);
+      return failureText('送信できませんでした', e);
     }
-    if (mounted) _focusNode.requestFocus();
+    if (!mounted) return null;
+    _textCtrl.clear();
+    try {
+      await Future<void>.delayed(_settleDelay);
+      final messages = await widget.chat.fetchMessages(me: widget.appUserId);
+      if (mounted) setState(() => _messages = messages);
+      return null;
+    } catch (e) {
+      debugPrint('battle log reload error: $e');
+      return '送りましたが、記録を読み直せませんでした';
+    }
   }
 
   @override

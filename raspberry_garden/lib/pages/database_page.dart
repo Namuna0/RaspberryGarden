@@ -6,7 +6,7 @@ import '../api/api_client.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/clipboard.dart';
-import '../widgets/data/data_text_view.dart';
+import '../widgets/data/data_card.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
@@ -35,6 +35,9 @@ class _DatabasePageState extends State<DatabasePage> {
   bool _loadingResult = false;
   Timer? _debounce;
 
+  /// 文章を読みに行った回数。続けて選んだとき、あとから届いた前の返事は出さない。
+  int _entryRequest = 0;
+
   @override
   void initState() {
     super.initState();
@@ -52,11 +55,12 @@ class _DatabasePageState extends State<DatabasePage> {
   /// 入力が止まってから候補を取りに行く。
   void _onTextChanged() {
     final query = _searchCtrl.text;
+    // 入力が変わったら、前の入力で待っていた分は取りに行かない。
+    _debounce?.cancel();
     if (query.isEmpty) {
       setState(() => _suggestions = []);
       return;
     }
-    _debounce?.cancel();
     _debounce = Timer(_suggestDelay, () => _fetchSuggestions(query));
   }
 
@@ -81,21 +85,25 @@ class _DatabasePageState extends State<DatabasePage> {
   }
 
   Future<void> _showEntry(String name) async {
+    final request = ++_entryRequest;
     setState(() {
       _loadingResult = true;
       _resultText = null;
     });
 
+    // 待っている間に別の名前を選んでいたら、この返事は古いので出さない（読み込み中の印も、新しい方に任せる）。
+    bool current() => mounted && request == _entryRequest;
+
     try {
       final text = await widget.session.database.text(name);
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _resultText = text ?? '「$name」は見つかりませんでした');
     } catch (e) {
       debugPrint('fetchSkillText error: $e');
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _resultText = _errorText(e));
     } finally {
-      if (mounted) setState(() => _loadingResult = false);
+      if (current()) setState(() => _loadingResult = false);
     }
   }
 
@@ -127,7 +135,7 @@ class _DatabasePageState extends State<DatabasePage> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (_resultText != null)
-                  Flexible(child: _ResultCard(text: _resultText!)),
+                  Flexible(child: DataCard(text: _resultText!)),
                 if (_suggestions.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   _SuggestionChips(
@@ -179,42 +187,6 @@ class _EmptyHint extends StatelessWidget {
   }
 }
 
-/// 検索結果の文章。長いときはスクロールし、長押しやボタンでコピーできる。
-class _ResultCard extends StatelessWidget {
-  const _ResultCard({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: glassCard(opacity: 0.92),
-      child: Stack(
-        children: [
-          // 文章が短いときはその高さに、長いときは画面に収まる高さでスクロールする。
-          SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-            child: GestureDetector(
-              onLongPress: () => copyToClipboard(context, text),
-              child: DataTextView(text: text),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            right: 4,
-            child: IconButton(
-              tooltip: 'コピー',
-              icon: const Icon(Icons.content_copy_rounded, size: 18, color: AppColors.inkSoft),
-              onPressed: () => copyToClipboard(context, text),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 候補の一覧（タップで検索、長押しで名前をコピー）。
 class _SuggestionChips extends StatelessWidget {
   const _SuggestionChips({required this.names, required this.onTap});
 

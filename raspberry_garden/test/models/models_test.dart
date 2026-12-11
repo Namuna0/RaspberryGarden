@@ -24,6 +24,70 @@ void main() {
       expect(mine.appUserId, 'me');
     });
 
+    test('自分の発言かどうかは、Bot の印（mine）で決める。ほかの人の利用者 ID は受け取らない', () {
+      final mine = DiscordMessage.fromJson({
+        'user': '【Raspberry Garden】ゾルファ',
+        'content': 'やった！',
+        'time': '2026-12-10T09:04:00Z',
+        'fromApp': true,
+        'mine': true,
+      });
+      final others = DiscordMessage.fromJson({
+        'user': '【Raspberry Garden】ピッピ',
+        'content': 'おめでとう',
+        'time': '2026-12-10T09:05:00Z',
+        'fromApp': true,
+        'mine': false,
+      });
+      final discord = DiscordMessage.fromJson({
+        'user': 'GM',
+        'content': '132 ダメージ！',
+        'time': '2026-12-10T09:03:00Z',
+        'fromApp': false,
+        'mine': false,
+      });
+
+      expect(mine.isMine('me'), isTrue);
+      expect(others.isMine('me'), isFalse);
+      expect(discord.isMine('me'), isFalse);
+      expect(mine.isFromApp, isTrue);
+      expect(others.isFromApp, isTrue);
+      expect(discord.isFromApp, isFalse);
+      expect(others.appUserId, isNull);
+    });
+
+    test('印を返さない古い Bot のときは、利用者 ID を比べて自分の発言を決める', () {
+      final mine = DiscordMessage.fromJson({
+        'user': '【Raspberry Garden】',
+        'content': 'やった！',
+        'time': '2026-12-10T09:04:00Z',
+        'appUserId': 'me',
+      });
+      final bot = DiscordMessage.fromJson({
+        'user': 'GM',
+        'content': 'x',
+        'time': '2026-12-10T09:03:00Z',
+        'appUserId': null,
+      });
+
+      expect(mine.isMine('me'), isTrue);
+      expect(mine.isMine('someone-else'), isFalse);
+      expect(bot.isMine('me'), isFalse);
+    });
+
+    test('自分の発言の印が変わったら、別の中身として扱う（一覧を描き直す）', () {
+      Map<String, dynamic> json(bool mine) => {
+            'user': '【Raspberry Garden】',
+            'content': 'x',
+            'time': '2026-12-10T09:03:00Z',
+            'fromApp': true,
+            'mine': mine,
+          };
+
+      expect(DiscordMessage.fromJson(json(true)), equals(DiscordMessage.fromJson(json(true))));
+      expect(DiscordMessage.fromJson(json(true)), isNot(equals(DiscordMessage.fromJson(json(false)))));
+    });
+
     test('中身が同じなら等しい（一覧が変わったかの判定に使う）', () {
       final a = DiscordMessage.fromJson({
         'user': 'GM',

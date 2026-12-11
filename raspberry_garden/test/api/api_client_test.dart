@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,45 @@ void main() {
     await expectLater(
       api.get('/api/battle/status'),
       throwsA(isA<ApiException>().having((e) => e.message, 'message', '通信に失敗しました（500）')),
+    );
+  });
+
+  test('返事が来ないときは、待ち続けずに失敗として知らせる', () async {
+    final api = ApiClient(
+      baseUrl: 'https://example.test',
+      apiKey: 'KEY',
+      httpClient: MockClient((_) => Completer<http.Response>().future),
+      timeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      api.get('/api/battle/status'),
+      throwsA(isA<ApiException>()
+          .having((e) => e.message, 'message', contains('返事がありません'))
+          .having((e) => e.statusCode, 'statusCode', isNull)),
+    );
+  });
+
+  test('つながらないときは、接続先を見せない文章で知らせる', () async {
+    final api = clientWith(MockClient((req) async {
+      throw http.ClientException('Failed host lookup: secret.example', req.url);
+    }));
+
+    await expectLater(
+      api.post('/api/discord/send', {'message': 'やあ', 'appUserId': 'me'}),
+      throwsA(isA<ApiException>()
+          .having((e) => e.message, 'message', contains('接続できませんでした'))
+          .having((e) => e.toString(), 'toString', isNot(contains('example')))
+          .having((e) => e.statusCode, 'statusCode', isNull)),
+    );
+  });
+
+  test('成功の返事が JSON として読めないときは、読めなかったことを知らせる', () async {
+    final api = clientWith(MockClient((_) async => http.Response('<html>', 200)));
+
+    await expectLater(
+      api.get('/api/battle/status'),
+      throwsA(isA<ApiException>().having((e) => e.message, 'message', 'サーバーの返事を読めませんでした。')),
     );
   });
 

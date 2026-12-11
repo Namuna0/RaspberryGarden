@@ -12,8 +12,9 @@ class ChatApi {
     return data['name']?.toString() ?? '';
   }
 
-  Future<List<DiscordMessage>> fetchMessages() async {
-    final data = await _api.get('/api/discord/messages') as List<dynamic>;
+  /// 発言の一覧。me（この端末の利用者 ID）を伝えると、Bot が自分の発言に印を付けて返す。
+  Future<List<DiscordMessage>> fetchMessages({required String me}) async {
+    final data = await _api.get('/api/discord/messages', query: {'me': me}) as List<dynamic>;
     return data.map((e) => DiscordMessage.fromJson(e as Map<String, dynamic>)).toList();
   }
 

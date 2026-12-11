@@ -18,18 +18,28 @@ class ChatController extends ChangeNotifier {
 
   final List<DiscordMessage> _messages = [];
   Timer? _timer;
+  bool _disposed = false;
+
+  /// 読み直しの途中か。途中でもう一度頼まれたら、終わったあとに一度だけ読み直す。
+  bool _refreshing = false;
+  bool _refreshAgain = false;
+
   String channelName = '';
 
   List<DiscordMessage> get messages => List.unmodifiable(_messages);
 
   Future<void> initialize() async {
     await Future.wait([refreshMessages(), _fetchChannelName()]);
+    // 読んでいる間に画面が閉じられていたら、読み直しの時計は動かさない。
+    if (_disposed) return;
     _timer = Timer.periodic(_pollInterval, (_) => refreshMessages());
   }
 
   Future<void> _fetchChannelName() async {
     try {
-      channelName = await _chat.fetchChannelName();
+      final name = await _chat.fetchChannelName();
+      if (_disposed) return;
+      channelName = name;
       notifyListeners();
     } catch (e) {
       debugPrint('fetchChannelName error: $e');
@@ -37,16 +47,29 @@ class ChatController extends ChangeNotifier {
   }
 
   /// 発言を読み直す。変わったときだけ画面に知らせる。
+  /// 前の読み直しが終わっていないときは重ねて読まない（遅れて届いた古い返事で、新しい一覧を上書きしないため）。
   Future<void> refreshMessages() async {
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
     try {
-      final fresh = await _chat.fetchMessages();
-      if (listEquals(_messages, fresh)) return;
-      _messages
-        ..clear()
-        ..addAll(fresh);
-      notifyListeners();
+      do {
+        _refreshAgain = false;
+        final fresh = await _chat.fetchMessages(me: userId);
+        if (_disposed) return;
+        if (!listEquals(_messages, fresh)) {
+          _messages
+            ..clear()
+            ..addAll(fresh);
+          notifyListeners();
+        }
+      } while (_refreshAgain);
     } catch (e) {
       debugPrint('refreshMessages error: $e');
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -58,6 +81,7 @@ class ChatController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }

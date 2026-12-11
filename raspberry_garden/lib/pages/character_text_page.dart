@@ -101,6 +101,9 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   /// 設定を送っている間は、続けて送らない。
   bool _sending = false;
 
+  /// 設定を送った回数。続けて送ったとき、前の分の読み直しが、あとで選んだページの表示を戻さないようにする。
+  int _commandCount = 0;
+
   /// 設定を送ってから、Bot が書き終わるころに読み直す（すぐと、少し後の2回）。
   static const _reloadDelay = Duration(milliseconds: 600);
   static const _settleDelay = Duration(milliseconds: 1500);
@@ -157,6 +160,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   /// 設定（?set eqppage など）を送る。結果の案内はチャットに出るので、画面は送った後に読み直す。
   Future<void> _sendCommand(String text) async {
     if (_sending) return;
+    final count = ++_commandCount;
     setState(() => _sending = true);
     try {
       await widget.session.character.command(
@@ -167,30 +171,33 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
       // 下の操作を覆わないよう、成功の案内は短く出す。
       _showSnack('設定を送りました（結果はチャットにも出ます）', duration: const Duration(seconds: 2));
     } on ApiException catch (e) {
-      _revertPage();
+      _showBotPage(count);
       _showSnack(e.message);
       return;
     } catch (e) {
       debugPrint('character command error: $e');
-      _revertPage();
+      _showBotPage(count);
       _showSnack('送信できませんでした');
       return;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
     await Future<void>.delayed(_reloadDelay);
-    if (mounted) await _load();
+    if (!mounted) return;
+    await _load();
     await Future<void>.delayed(_settleDelay);
-    if (mounted) {
-      await _load();
-      // 読み直したあとは、Bot が書いた今のページを出す。
-      setState(() => _requestedPage = null);
-    }
+    if (!mounted) return;
+    await _load();
+    // 読み直したあとは、Bot が書いた今のページを出す。
+    _showBotPage(count);
   }
 
-  /// 送れなかったときは、選んだ番号を戻して、今のページを出す。
-  void _revertPage() {
-    if (mounted) setState(() => _requestedPage = null);
+  /// 選んだ番号を外して、Bot が覚えている今のページを出す（送れなかったときと、読み直したあと）。
+  /// 画面が閉じられていたら何もしない。あとから別の設定を送っていたら、そちらが選んだ番号を残す。
+  /// 所有品のように、見るページを自分でめくる画面では、めくったページのままにする（更新しても同じページを読む）。
+  void _showBotPage(int count) {
+    if (!mounted || widget.pageable || count != _commandCount) return;
+    setState(() => _requestedPage = null);
   }
 
   /// ページを選んだ番号に変えて、設定を送る。

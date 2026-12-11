@@ -26,7 +26,7 @@ class ChatMessageList extends StatelessWidget {
   final List<DiscordMessage> messages;
   final ScrollController scrollController;
 
-  /// この端末の利用者 ID。これと一致する発言が自分の発言になる。
+  /// この端末の利用者 ID。自分の発言かどうかの判定に使う。
   final String myUserId;
 
   @override
@@ -37,7 +37,7 @@ class ChatMessageList extends StatelessWidget {
       itemCount: messages.length,
       itemBuilder: (context, index) {
         final msg = messages[index];
-        return _MessageRow(message: msg, mine: msg.appUserId == myUserId);
+        return _MessageRow(message: msg, mine: msg.isMine(myUserId));
       },
     );
   }
@@ -82,7 +82,7 @@ class _MessageRow extends StatelessWidget {
   }
 }
 
-/// 名前と時刻（吹き出しの上）。自分の発言は時刻だけを右に寄せる。
+/// 名前と時刻（吹き出しの上）。自分の発言は右に、ほかの人の発言は左に寄せる。
 class _Meta extends StatelessWidget {
   const _Meta({required this.message, required this.mine});
 
@@ -91,15 +91,8 @@ class _Meta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final time = Text(
-      formatClock(message.time),
-      style: const TextStyle(color: AppColors.inkSoft, fontSize: 11),
-    );
-    if (mine) {
-      return Padding(padding: const EdgeInsets.only(right: 6, bottom: 3), child: time);
-    }
     return Padding(
-      padding: const EdgeInsets.only(left: 6, bottom: 3),
+      padding: EdgeInsets.only(left: mine ? 0 : 6, right: mine ? 6 : 0, bottom: 3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -112,7 +105,10 @@ class _Meta extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          time,
+          Text(
+            formatClock(message.time),
+            style: const TextStyle(color: AppColors.inkSoft, fontSize: 11),
+          ),
         ],
       ),
     );
@@ -226,25 +222,31 @@ class _Avatar extends StatelessWidget {
       ),
     );
 
+    // 白い枠は画像の上に重ねて描く（画像を枠の内側に縮めると、枠との間に白い隙間が見えるため）
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: AppColors.gradient,
-        border: Border.all(color: Colors.white, width: 2),
         boxShadow: [
           BoxShadow(color: AppColors.raspberry.withValues(alpha: 0.18), blurRadius: 6),
         ],
       ),
+      foregroundDecoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+      ),
       clipBehavior: Clip.antiAlias,
-      child: iconUrl != null && iconUrl.isNotEmpty
-          ? Image.network(
-              iconUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => fallback,
-            )
-          : fallback,
+      child: SizedBox.expand(
+        child: iconUrl != null && iconUrl.isNotEmpty
+            ? Image.network(
+                iconUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      ),
     );
   }
 }
