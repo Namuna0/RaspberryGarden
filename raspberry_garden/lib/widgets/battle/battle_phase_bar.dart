@@ -6,12 +6,15 @@ import '../../theme/app_theme.dart';
 /// 戦闘の上の帯。戦場の上に、ずっと見えるように出す。
 /// 1段目：今のフェーズ・ターン・どちらの番か・進行。
 /// 2段目：直近の知らせ（フェーズの移行・行動順が回ってきた）。次の知らせが来るまで出し続ける。
-/// 3段目：今の番の人、または今行動できる人。
-/// 帯は内容で高さが変わるが、戦場は残りの高さを使う（戦場の中の並びは動かさない）。
+/// 3段目：処理中の印、または今の番の人・今行動できる人。3段目は常に同じ高さの行を取る（出し入れで帯の高さは変わらない）。
+/// 処理中の印はここに出すので、操作の窓（ポップアップ）の中の高さは処理のたびに変わらない。
 class BattlePhaseBar extends StatelessWidget {
-  const BattlePhaseBar({super.key, required this.status});
+  const BattlePhaseBar({super.key, required this.status, this.busy = false});
 
   final BattleStatus status;
+
+  /// 操作を送って、Bot の返事を待っているあいだ。3段目に「処理中です」と出す。
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -61,28 +64,39 @@ class BattlePhaseBar extends StatelessWidget {
             const SizedBox(height: 6),
             _Notice(notice: notice),
           ],
-          if (who.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              who,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.ink,
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
-              ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 18,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: busy ? const _Busy() : _whoText(who),
             ),
-          ],
+          ),
         ],
+      ),
+    );
+  }
+
+  /// 3段目の文字（今の番・行動できる人）。無いときは何も出さない（行は残す）。
+  Widget _whoText(String who) {
+    if (who.isEmpty) return const SizedBox.shrink();
+    return Text(
+      who,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: AppColors.ink,
+        fontSize: 12.5,
+        fontWeight: FontWeight.bold,
       ),
     );
   }
 
   /// 今どちらの番か。結果の段階と、エンカウントフェーズ（まだターンが始まっていない）では出さない。
   String _sideLabel() {
-    if (status.resultPhase || status.inEncounter || status.activeTeam.isEmpty)
+    if (status.resultPhase || status.inEncounter || status.activeTeam.isEmpty) {
       return '';
+    }
     return '${status.activeTeam}の番';
   }
 
@@ -174,6 +188,41 @@ class _Notice extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 処理中の印（操作を送って、Bot の返事を待っているあいだ）。
+class _Busy extends StatelessWidget {
+  const _Busy();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 12,
+          height: 12,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppColors.raspberry,
+          ),
+        ),
+        SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            '処理中です…（終わるまで操作はできません）',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.raspberry,
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

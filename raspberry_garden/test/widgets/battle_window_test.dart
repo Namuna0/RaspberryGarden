@@ -150,7 +150,7 @@ void main() {
     expect(status.prompt!.typed, isFalse);
   });
 
-  testWidgets('処理中は、選択肢とボタンを押せず、処理中と戦闘を終了だけ押せる', (tester) async {
+  testWidgets('処理中は、選択肢とボタンを押せないが、戦闘を終了は見出しの横から押せる', (tester) async {
     final sent = <String>[];
     const prompt = BattlePrompt(
       text: '対象を選択してください。',
@@ -171,11 +171,13 @@ void main() {
           busy: true,
           onAnswer: sent.add,
           onSendText: (_) {},
+          onEmergencyClose: () => sent.add('?battle close'),
         ),
       ),
     );
 
-    expect(find.textContaining('処理中です'), findsOneWidget);
+    // 処理中の印は戦場の上の帯に出すので、窓の中には出さない。
+    expect(find.textContaining('処理中です'), findsNothing);
     // 押せない項目は、押しても何も送らない。
     await tester.tap(find.text('チルピッピB'), warnIfMissed: false);
     await tester.tap(find.text('取消'), warnIfMissed: false);
@@ -183,6 +185,36 @@ void main() {
 
     await tester.tap(find.text('戦闘を終了'));
     expect(sent, ['?battle close']);
+  });
+
+  testWidgets('処理中になっても、窓の高さは変わらない', (tester) async {
+    const prompt = BattlePrompt(
+      text: 'スキルの詳細。\n対象を選択してください。',
+      kind: 'declare',
+      choices: [
+        BattleChoice(value: '1', label: 'チルピッピA'),
+        BattleChoice(value: '2', label: 'チルピッピB'),
+      ],
+      buttons: [
+        BattlePromptButton(label: '取消', command: '?n', style: 'danger'),
+      ],
+    );
+    Widget sheet({required bool busy}) => _host(
+      BattlePromptSheet(
+        prompt: prompt,
+        title: prompt.heading,
+        busy: busy,
+        onAnswer: (_) {},
+        onSendText: (_) {},
+        onEmergencyClose: () {},
+      ),
+    );
+
+    await tester.pumpWidget(sheet(busy: false));
+    final idle = tester.getSize(find.byType(BattlePromptSheet)).height;
+    await tester.pumpWidget(sheet(busy: true));
+    final busy = tester.getSize(find.byType(BattlePromptSheet)).height;
+    expect(busy, idle);
   });
 
   test('「ドロップを再表示」は出さず、ほかの操作は残す', () {

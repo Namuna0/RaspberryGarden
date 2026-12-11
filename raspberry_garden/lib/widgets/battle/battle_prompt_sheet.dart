@@ -5,8 +5,9 @@ import '../../theme/app_theme.dart';
 import '../pill_input_bar.dart';
 import 'battle_controls.dart';
 
-/// 操作の窓（ポップアップ）。Bot が今求めている案内（宣言・対象選択・その他の処理・実行処理など）を、
+/// 操作の窓（ポップアップ）。Bot が今求めている案内（スキルの宣言・実行処理など）を、
 /// 文章と選択肢・ボタンで出す。押したコマンドを返す。戦場の上に重ねるので、戦場の並びは動かない。
+/// 処理中の印は窓の中に出さず、戦場の上の帯に出す（窓の高さが処理のたびに変わらないように）。
 class BattlePromptSheet extends StatefulWidget {
   const BattlePromptSheet({
     super.key,
@@ -15,6 +16,7 @@ class BattlePromptSheet extends StatefulWidget {
     required this.onAnswer,
     required this.onSendText,
     this.busy = false,
+    this.onEmergencyClose,
   });
 
   /// 出す案内（文章・選択肢・ボタン・番号入力の要否）。
@@ -23,7 +25,7 @@ class BattlePromptSheet extends StatefulWidget {
   /// 窓の見出し（案内の種類の見出し、戦闘の結果、操作など）。
   final String title;
 
-  /// 操作を送った後の処理中。選択肢・ボタン・入力欄を押せなくし、「処理中」と出す（戦闘を終了だけは押せる）。
+  /// 操作を送った後の処理中。選択肢・ボタン・入力欄を押せなくして薄く見せる（印は戦場の上の帯に出す）。
   final bool busy;
 
   /// 選択肢やボタンを押したとき、そのコマンド（?y・?n・?s 番号 など）を渡す。
@@ -32,48 +34,11 @@ class BattlePromptSheet extends StatefulWidget {
   /// 番号の入力欄から送る文字（?s 番号 など）。
   final ValueChanged<String> onSendText;
 
+  /// 戦闘を終了（緊急用）。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
+  final VoidCallback? onEmergencyClose;
+
   @override
   State<BattlePromptSheet> createState() => _BattlePromptSheetState();
-}
-
-/// 「処理中」の印。送った操作の結果を Bot が返すまで出す。
-class _ProcessingBanner extends StatelessWidget {
-  const _ProcessingBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.blush.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: const Row(
-        children: [
-          SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppColors.raspberry,
-            ),
-          ),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              '処理中です…（終わるまで操作はできません）',
-              style: TextStyle(
-                color: AppColors.ink,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _BattlePromptSheetState extends State<BattlePromptSheet> {
@@ -132,13 +97,22 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    widget.title,
-                    style: const TextStyle(
-                      color: AppColors.raspberry,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  // 見出しと戦闘を終了は同じ行に置く（戦闘を終了は常に出すので、窓の高さは変わらない）。
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          style: const TextStyle(
+                            color: AppColors.raspberry,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      if (widget.onEmergencyClose != null)
+                        BattleEmergencyClose(onTap: widget.onEmergencyClose!),
+                    ],
                   ),
                   if (prompt.text.isNotEmpty) ...[
                     const SizedBox(height: 8),
@@ -163,10 +137,6 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                         ),
                       ),
                     ),
-                  ],
-                  if (widget.busy) ...[
-                    const SizedBox(height: 10),
-                    const _ProcessingBanner(),
                   ],
                   // 処理中は選択肢・ボタン・入力欄を押せないようにする（見た目も薄くする）。
                   IgnorePointer(
@@ -210,15 +180,6 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       ),
                     ),
                   ),
-                  // 処理中でも、戦闘を終了だけは押せる（確認は画面側で出す）。
-                  if (widget.busy) ...[
-                    const SizedBox(height: 12),
-                    BattlePillButton(
-                      label: '戦闘を終了',
-                      style: 'danger',
-                      onTap: () => widget.onAnswer('?battle close'),
-                    ),
-                  ],
                 ],
               ),
             ),

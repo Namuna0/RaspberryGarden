@@ -228,7 +228,7 @@ class BattlePrompt {
   /// 押すとそのコマンドを送るボタン。
   final List<BattlePromptButton> buttons;
 
-  /// 案内の種類。declare はスキルを選んだ直後の宣言、target は対象選択、other はその他の処理（消費・武器・属性・使用方法）、
+  /// 案内の種類。declare はスキルを選んだあとの窓（スキルの詳細を上に出し、対象・消費・武器・属性・使用方法を同じ窓で選ぶ）、
   /// execute は宣言後の実行処理、declaration は非戦闘の宣言の確認、choice はそれ以外の選択。
   final String kind;
 

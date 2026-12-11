@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 import 'package:raspberry_garden/widgets/battle/battle_phase_bar.dart';
 
-Widget _host(BattleStatus status) => MaterialApp(
-  home: Scaffold(body: BattlePhaseBar(status: status)),
+Widget _host(BattleStatus status, {bool busy = false}) => MaterialApp(
+  home: Scaffold(body: BattlePhaseBar(status: status, busy: busy)),
 );
 
 Map<String, dynamic> _actor(String id, String name) => {
@@ -20,6 +20,29 @@ Map<String, dynamic> _actor(String id, String name) => {
 };
 
 void main() {
+  testWidgets('処理中は3段目に処理中の印を出し、今の番は隠す。帯の高さは変わらない', (tester) async {
+    final status = BattleStatus.fromJson({
+      'inCombat': true,
+      'started': true,
+      'phaseName': 'メインフェーズ',
+      'phase': 'Action',
+      'turn': 1,
+      'activeTeam': '味方',
+      'turnHolder': 'a1',
+      'actors': [_actor('a1', 'ミルフィ')],
+    });
+    await tester.pumpWidget(_host(status));
+    final idle = tester.getSize(find.byType(BattlePhaseBar)).height;
+    expect(find.text('今の番：ミルフィ'), findsOneWidget);
+    expect(find.textContaining('処理中です'), findsNothing);
+
+    await tester.pumpWidget(_host(status, busy: true));
+    final busy = tester.getSize(find.byType(BattlePhaseBar)).height;
+    expect(find.textContaining('処理中です'), findsOneWidget);
+    expect(find.text('今の番：ミルフィ'), findsNothing);
+    expect(busy, idle);
+  });
+
   testWidgets('フェーズ・ターン・どちらの番か・進行・直近の知らせ・今の番を出す', (tester) async {
     final status = BattleStatus.fromJson({
       'inCombat': true,

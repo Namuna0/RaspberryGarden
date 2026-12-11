@@ -19,7 +19,8 @@ import '../widgets/page_header.dart';
 
 /// バトル画面。戦闘の開始から進行まで、ボタンと名前の選択で操作する（チャットに書かない）。
 /// 戦場に味方とエネミーを並べ、スキルの発動と成否・接近はキャラクターの上に、遭遇・進行・ドロップは戦場の上に出す。
-/// 操作（宣言・対象選択・実行処理・結果の確認など）は、すべて窓（ポップアップ）で出す。
+/// 操作（スキルの宣言・対象選択・装備選択・実行処理・結果の確認など）は、すべて窓（ポップアップ）で出す。
+/// 実行処理を押すと窓を閉じて演出を見せ、次の案内があれば処理のあと開き直す。処理中の印は戦場の上の帯に出す。
 /// 下の欄は「操作」と「ログ」だけなので、案内が出ても戦場の並びは動かない。
 /// チャットの記録は補助の機能で、「ログ」を押したときだけ開く。
 class BattlePage extends StatefulWidget {
@@ -303,6 +304,10 @@ class _BattlePageState extends State<BattlePage> {
               busy: shown.busy,
               onAnswer: _answer,
               onSendText: _answerText,
+              // 戦闘を終了は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
+              onEmergencyClose: _status.inCombat && !_status.resultPhase
+                  ? () => _run('?battle close')
+                  : null,
             );
           },
         );
@@ -326,9 +331,11 @@ class _BattlePageState extends State<BattlePage> {
     _openSheet(auto: false);
   }
 
-  /// 窓で選んだ操作。窓は開いたままにして「処理中」を出し、Bot の返事が来たら中身を差し替える
-  /// （送ったあとに二重に押せないようにするため）。
+  /// 窓で選んだ操作。宣言（?y）は、窓を閉じて演出を見せる（キャラクターが窓に隠れないように）。
+  /// 次の案内があれば、処理が終わったあと、もう一度窓を開く。それ以外の操作は窓を開いたままにして、
+  /// 処理中の印は戦場の上の帯に出す（窓の並びを変えないため）。
   void _answer(String command) {
+    if (command == '?y') _closeSheet();
     _run(command);
   }
 
@@ -505,7 +512,8 @@ class _BattlePageState extends State<BattlePage> {
     if (inCombat && _status.started && _error == null) {
       body = Column(
         children: [
-          BattlePhaseBar(status: _status),
+          // 処理中の印は、この帯の3段目に出す（窓の中には出さない）。
+          BattlePhaseBar(status: _status, busy: _processing),
           const SizedBox(height: 8),
           Expanded(child: body),
         ],
