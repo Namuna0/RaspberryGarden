@@ -182,6 +182,7 @@ class BattlePrompt {
     this.kind = 'choice',
     this.typed = false,
     this.forMe = true,
+    this.detail = '',
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -200,6 +201,7 @@ class BattlePrompt {
       kind: json['kind']?.toString() ?? 'choice',
       typed: json['typed'] == true,
       forMe: json['forMe'] == true,
+      detail: json['detail']?.toString() ?? '',
     );
   }
 
@@ -241,6 +243,9 @@ class BattlePrompt {
   /// 自分の操作の窓（Bot の案内が無いときの操作）は、自分の操作なので true。
   final bool forMe;
 
+  /// スキルの詳細（データと同じ書き方の文章）。窓では、案内の文章より上にデータと同じ囲みで出す。
+  final String detail;
+
   bool get multi => maxSelections > 1;
 
   /// 窓の見出し（案内の種類ごと）。
@@ -258,6 +263,7 @@ class BattlePrompt {
     kind,
     typed,
     text,
+    detail,
     for (final b in buttons) b.command,
     for (final c in choices) c.value,
   ].join('|');

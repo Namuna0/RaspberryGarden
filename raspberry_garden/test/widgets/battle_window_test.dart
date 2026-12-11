@@ -171,6 +171,80 @@ void main() {
     expect(const BattlePrompt(text: '行動を選んでください。').forMe, isTrue);
   });
 
+  test('スキルの詳細（detail）は読み取る。無い案内は空の詳細になる', () {
+    final withDetail = BattlePrompt.fromJson({
+      'text': 'ミルフィ\n>> 対象を選択してください。',
+      'detail': '《マナアロー》\n効果：ダメージ',
+    });
+    final without = BattlePrompt.fromJson({'text': '選んでください'});
+
+    expect(withDetail.detail, '《マナアロー》\n効果：ダメージ');
+    expect(without.detail, '');
+  });
+
+  testWidgets('ほかの人宛ての案内は見るだけで、選択肢・ボタンを押しても何も送らない', (tester) async {
+    final sent = <String>[];
+    const prompt = BattlePrompt(
+      text: 'チルピッピ\n>> 対象を選択してください。',
+      kind: 'target',
+      forMe: false,
+      choices: [
+        BattleChoice(value: '1', label: 'チルピッピA'),
+      ],
+      buttons: [
+        BattlePromptButton(label: '取消', command: '?n', style: 'danger'),
+      ],
+    );
+    await tester.pumpWidget(
+      _host(
+        BattlePromptSheet(
+          prompt: prompt,
+          title: prompt.heading,
+          readOnly: true,
+          onAnswer: sent.add,
+          onSendText: (_) {},
+          onEmergencyClose: () => sent.add('?battle close'),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('見るだけできます'), findsOneWidget);
+    await tester.tap(find.text('チルピッピA'), warnIfMissed: false);
+    await tester.tap(find.text('取消'), warnIfMissed: false);
+    expect(sent, isEmpty);
+
+    // 戦闘を終了は、見るだけの案内でも押せる（緊急用）。
+    await tester.tap(find.text('戦闘を終了'));
+    expect(sent, ['?battle close']);
+  });
+
+  testWidgets('スキルの詳細は、データと同じ囲みで出し、その下に案内と実行の操作を出す', (tester) async {
+    const prompt = BattlePrompt(
+      text: '>> 実行しますか？',
+      kind: 'execute',
+      detail: '《マナアロー》\n効果：ダメージ',
+      buttons: [
+        BattlePromptButton(label: '実行処理', command: '?y', style: 'success'),
+      ],
+    );
+    await tester.pumpWidget(
+      _host(
+        BattlePromptSheet(
+          prompt: prompt,
+          title: prompt.heading,
+          onAnswer: (_) {},
+          onSendText: (_) {},
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.content_copy_rounded), findsOneWidget);
+    expect(find.textContaining('マナアロー'), findsWidgets);
+    // 見出しとボタンの両方に「実行処理」が出る
+    expect(find.text('実行処理'), findsWidgets);
+    expect(find.text('>> 実行しますか？'), findsOneWidget);
+  });
+
   testWidgets('処理中は、選択肢とボタンを押せないが、戦闘を終了は見出しの横から押せる', (tester) async {
     final sent = <String>[];
     const prompt = BattlePrompt(

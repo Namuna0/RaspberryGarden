@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
+import '../data/data_card.dart';
 import '../pill_input_bar.dart';
 import 'battle_controls.dart';
 
@@ -17,6 +18,7 @@ class BattlePromptSheet extends StatefulWidget {
     required this.onSendText,
     this.busy = false,
     this.onEmergencyClose,
+    this.readOnly = false,
   });
 
   /// 出す案内（文章・選択肢・ボタン・番号入力の要否）。
@@ -36,6 +38,9 @@ class BattlePromptSheet extends StatefulWidget {
 
   /// 戦闘を終了（緊急用）。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
   final VoidCallback? onEmergencyClose;
+
+  /// ほかの人宛ての案内か。見るだけで、選択肢・ボタン・入力欄は押せない。
+  final bool readOnly;
 
   @override
   State<BattlePromptSheet> createState() => _BattlePromptSheetState();
@@ -114,6 +119,11 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                         BattleEmergencyClose(onTap: widget.onEmergencyClose!),
                     ],
                   ),
+                  // スキルの詳細は、データ検索と同じ囲みで出す（案内の文章より上）。
+                  if (prompt.detail.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    DataCard(text: prompt.detail, maxHeight: textMax),
+                  ],
                   if (prompt.text.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -138,11 +148,19 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       ),
                     ),
                   ],
-                  // 処理中は選択肢・ボタン・入力欄を押せないようにする（見た目も薄くする）。
+                  // ほかの人宛ての案内は見るだけにする（押せない）。
+                  if (widget.readOnly) ...[
+                    const SizedBox(height: 10),
+                    const Text(
+                      'ほかの人宛ての案内です。見るだけできます。',
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                    ),
+                  ],
+                  // 処理中・見るだけの案内は、選択肢・ボタン・入力欄を押せないようにする（見た目も薄くする）。
                   IgnorePointer(
-                    ignoring: widget.busy,
+                    ignoring: widget.busy || widget.readOnly,
                     child: Opacity(
-                      opacity: widget.busy ? 0.4 : 1,
+                      opacity: widget.busy || widget.readOnly ? 0.4 : 1,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,

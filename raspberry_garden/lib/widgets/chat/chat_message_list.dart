@@ -96,7 +96,24 @@ class _Meta extends StatelessWidget {
       style: const TextStyle(color: AppColors.inkSoft, fontSize: 11),
     );
     if (mine) {
-      return Padding(padding: const EdgeInsets.only(right: 6, bottom: 3), child: time);
+      return Padding(
+        padding: const EdgeInsets.only(right: 6, bottom: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                message.user,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.raspberry, fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(width: 6),
+            time,
+          ],
+        ),
+      );
     }
     return Padding(
       padding: const EdgeInsets.only(left: 6, bottom: 3),
@@ -226,25 +243,31 @@ class _Avatar extends StatelessWidget {
       ),
     );
 
+    // 白い枠は画像の上に重ねて描く（画像を枠の内側に縮めると、枠との間に白い隙間が見えるため）
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: AppColors.gradient,
-        border: Border.all(color: Colors.white, width: 2),
         boxShadow: [
           BoxShadow(color: AppColors.raspberry.withValues(alpha: 0.18), blurRadius: 6),
         ],
       ),
+      foregroundDecoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+      ),
       clipBehavior: Clip.antiAlias,
-      child: iconUrl != null && iconUrl.isNotEmpty
-          ? Image.network(
-              iconUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => fallback,
-            )
-          : fallback,
+      child: SizedBox.expand(
+        child: iconUrl != null && iconUrl.isNotEmpty
+            ? Image.network(
+                iconUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      ),
     );
   }
 }

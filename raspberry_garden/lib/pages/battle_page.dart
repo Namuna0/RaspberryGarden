@@ -37,13 +37,16 @@ class BattlePage extends StatefulWidget {
 
 /// 操作の窓に出す中身（案内と見出し）。
 class _Shown {
-  const _Shown(this.prompt, this.title, {this.busy = false});
+  const _Shown(this.prompt, this.title, {this.busy = false, this.readOnly = false});
 
   final BattlePrompt prompt;
   final String title;
 
   /// 操作を送って処理中（窓の中の操作は押せず、「処理中」を出す）。
   final bool busy;
+
+  /// ほかの人宛ての案内（見るだけ。押せない）。
+  final bool readOnly;
 }
 
 class _BattlePageState extends State<BattlePage> {
@@ -254,7 +257,8 @@ class _BattlePageState extends State<BattlePage> {
   _Shown _shownContent({bool busy = false}) {
     final bot = _botPrompt;
     if (bot == null) return _Shown(_idleOperation(), '操作', busy: busy);
-    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading, busy: busy);
+    return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading,
+        busy: busy, readOnly: !bot.forMe);
   }
 
   /// 自分宛ての案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたり他の人宛てに変わったら、自動で開いた窓は閉じる。
@@ -303,6 +307,7 @@ class _BattlePageState extends State<BattlePage> {
               prompt: shown.prompt,
               title: shown.title,
               busy: shown.busy,
+              readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
               // 戦闘を終了は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
@@ -336,6 +341,8 @@ class _BattlePageState extends State<BattlePage> {
   /// 次の案内があれば、処理が終わったあと、もう一度窓を開く。それ以外の操作は窓を開いたままにして、
   /// 処理中の印は戦場の上の帯に出す（窓の並びを変えないため）。
   void _answer(String command) {
+    // ほかの人宛ての案内の操作は押せない（見るだけ）
+    if (_botPrompt?.forMe == false) return;
     if (command == '?y') _closeSheet();
     _run(command);
   }
