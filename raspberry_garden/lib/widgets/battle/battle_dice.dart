@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import '../../utils/format.dart';
+
+/// 達成値・ダメージの数字。小数点以下は無いので切り捨てる。
+String wholeNumber(double v) => v.floor().toString();
 
 /// 数字が決まるまでの、転がっている途中の数字。止まる前は、目まぐるしく変わる。
 /// t は 0〜1 の進み、settle はそこで止まる進み、seed は数字の並びを変える値、top は出す数字の上限。
@@ -26,12 +28,16 @@ class BattleRollDice extends StatelessWidget {
     this.target,
     this.ok,
     this.seed = 0,
+    this.animate = true,
   });
 
   final double value;
   final double? target;
   final bool? ok;
   final int seed;
+
+  /// false なら転がさずに、決まった数字だけを出す（前の行動の達成値を残しておくとき）。
+  final bool animate;
 
   /// 転がっている長さ。この後に数字が決まる。
   static const rolling = Duration(milliseconds: 700);
@@ -47,7 +53,7 @@ class BattleRollDice extends StatelessWidget {
       null => AppColors.ink,
     };
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
+      tween: Tween(begin: animate ? 0 : 1, end: 1),
       duration: duration,
       builder: (context, t, _) {
         final done = t >= settle;
@@ -84,9 +90,10 @@ class BattleRollDice extends StatelessWidget {
               ),
               const SizedBox(width: 3),
               Text(
+                // 決まったら「49 目標値30」のように出す
                 target == null || !done
-                    ? formatNumber(shown)
-                    : '${formatNumber(shown)}/${formatNumber(target!)}',
+                    ? wholeNumber(shown)
+                    : '${wholeNumber(shown)} 目標値${wholeNumber(target!)}',
                 style: TextStyle(
                   color: done ? decided : AppColors.ink,
                   fontSize: done ? 12 : 11,
@@ -136,7 +143,7 @@ class BattleRollingDamage extends StatelessWidget {
       builder: (context, t, _) {
         final done = t >= settle;
         final text =
-            '-${formatNumber(rollingValue(t, settle, amount, seed, top))}';
+            '-${wholeNumber(rollingValue(t, settle, amount, seed, top))}';
         // 決まった瞬間に跳ね、そのあと上へ浮かぶ。後の4割で消える。
         final after = done ? (t - settle) / (1 - settle) : 0.0;
         final pop = done && after < 0.2

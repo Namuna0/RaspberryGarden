@@ -121,7 +121,7 @@ void main() {
           'actor': 'スライム',
           'ok': true,
           'text': '《噛みつき》',
-          'roll': 57,
+          'roll': 57.8,
           'target': 30,
         },
         {
@@ -130,7 +130,7 @@ void main() {
           'actorId': 'A',
           'actor': 'ゾルファ',
           'text': '物理',
-          'amount': 30,
+          'amount': 30.6,
         },
         {
           'seq': 4,
@@ -163,7 +163,7 @@ void main() {
 
     // サイコロが止まると、達成値と目標値、受けたダメージが決まる
     await tester.pump(const Duration(milliseconds: 1000));
-    expect(find.text('57/30'), findsOneWidget);
+    expect(find.text('57 目標値30'), findsOneWidget); // 小数点以下は切り捨て
     expect(find.text('-30'), findsWidgets);
 
     // 間を空けて、2つ目の行動を出す（1つ目の行動から、行動の間だけ遅れる）
@@ -175,8 +175,13 @@ void main() {
     }
     expect(second, isTrue);
     await tester.pump(const Duration(milliseconds: 1000));
-    expect(find.text('80/30'), findsOneWidget);
+    expect(find.text('80 目標値30'), findsOneWidget);
     expect(find.text('-12'), findsWidgets);
+
+    // 演出が終わっても、最後の発動ロールの達成値は残す（カウンターを決めるときに見る）
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('《体当たり》'), findsNothing);
+    expect(find.text('80 目標値30'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });

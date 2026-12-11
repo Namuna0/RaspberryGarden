@@ -35,6 +35,7 @@ class BattleUnit extends StatelessWidget {
     this.acting = false,
     this.floats = const [],
     this.callouts = const [],
+    this.lastRoll,
     this.onLongPress,
   });
 
@@ -60,6 +61,9 @@ class BattleUnit extends StatelessWidget {
 
   /// この人の上に出ている出来事（スキルの発動と成否・接近）。新しいものを1つ出す。
   final List<BattleCallout> callouts;
+
+  /// この人の、最後の発動ロール（演出が終わっても、達成値を残しておく。カウンターを決めるときに見る）。
+  final BattleCallout? lastRoll;
 
   @override
   Widget build(BuildContext context) {
@@ -182,23 +186,25 @@ class BattleUnit extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 発動ロールは、スキル名の下でサイコロを転がして達成値を出す
-                  if (pills.isNotEmpty && pills.last.roll != null)
+                  // 発動ロールは、スキル名の下でサイコロを転がして達成値を出す。
+                  // 転がし終わった後も、次の発動ロールまで達成値を残す。
+                  if (_rolling(pills) ?? lastRoll case final roll?)
                     Positioned(
                       top: 20,
-                      left: -12,
-                      right: -12,
+                      left: -16,
+                      right: -16,
                       child: Center(
                         child: BattleRollDice(
-                          key: ValueKey('roll${pills.last.id}'),
-                          value: pills.last.roll!,
-                          target: pills.last.rollTarget,
-                          ok: switch (pills.last.tone) {
+                          key: ValueKey('roll${roll.id}'),
+                          value: roll.roll!,
+                          target: roll.rollTarget,
+                          ok: switch (roll.tone) {
                             BattleTone.success => true,
                             BattleTone.failure => false,
                             _ => null,
                           },
-                          seed: pills.last.id,
+                          seed: roll.id,
+                          animate: _rolling(pills) != null,
                         ),
                       ),
                     ),
@@ -422,6 +428,14 @@ class _Portrait extends StatelessWidget {
 }
 
 /// キャラクターの上に出す出来事（「《ヒール》成功」「接近」など）。出来事の見え方で色を変える。
+/// 今出ている出来事のうち、発動ロールを持つ最新のもの（サイコロを転がす）。無ければ null。
+BattleCallout? _rolling(List<BattleCallout> pills) {
+  for (final c in pills.reversed) {
+    if (c.roll != null) return c;
+  }
+  return null;
+}
+
 class _CalloutPill extends StatelessWidget {
   const _CalloutPill({super.key, required this.text, required this.tone});
 

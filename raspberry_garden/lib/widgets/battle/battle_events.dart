@@ -57,13 +57,15 @@ class BattleEventTracker {
 
     final out = <BattleCallout>[];
     // スキルの出来事ごとに、行動の番号を進める（1回の読み直しで届いた複数の行動を、順に再生するため）。
+    // 発動ロール（roll）の後に届いた同じ人のスキルの解決は、同じ行動として扱う。
     var step = 0;
-    var sawSkill = false;
+    String? starter;
     for (final e in status.events) {
       if (e.seq <= seen) continue;
-      if (e.kind == 'skill') {
-        if (sawSkill) step++;
-        sawSkill = true;
+      if (e.kind == 'roll' || e.kind == 'skill') {
+        final sameAction = e.kind == 'skill' && starter == 'roll:${e.actorId}';
+        if (starter != null && !sameAction) step++;
+        starter = '${e.kind}:${e.actorId}';
       }
       // フェーズの移行と行動順の知らせは、上の帯に出す（戦場の知らせには重ねない）。
       if (e.isPhaseNotice) continue;
@@ -85,7 +87,8 @@ class BattleEventTracker {
       }
       // スキルと接近は、その人の上に出す。遭遇・進行・ドロップは戦場の上の知らせ。
       final onActor =
-          (e.kind == 'skill' || e.kind == 'approach') && e.actorId.isNotEmpty;
+          (e.kind == 'skill' || e.kind == 'roll' || e.kind == 'approach') &&
+          e.actorId.isNotEmpty;
       out.add(
         BattleCallout(
           id: ++_id,
@@ -93,8 +96,8 @@ class BattleEventTracker {
           tone: toneOf(e),
           actorId: onActor ? e.actorId : '',
           step: step,
-          roll: e.kind == 'skill' ? e.roll : null,
-          rollTarget: e.kind == 'skill' ? e.target : null,
+          roll: e.kind == 'skill' || e.kind == 'roll' ? e.roll : null,
+          rollTarget: e.kind == 'skill' || e.kind == 'roll' ? e.target : null,
         ),
       );
     }
@@ -104,8 +107,8 @@ class BattleEventTracker {
 
   /// 出来事の見え方。
   static BattleTone toneOf(BattleEvent e) => switch (e.kind) {
-    'skill' when e.ok == true => BattleTone.success,
-    'skill' when e.ok == false => BattleTone.failure,
+    'skill' || 'roll' when e.ok == true => BattleTone.success,
+    'skill' || 'roll' when e.ok == false => BattleTone.failure,
     'encounter' || 'drop' => BattleTone.alert,
     _ => BattleTone.neutral,
   };
