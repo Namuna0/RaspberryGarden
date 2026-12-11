@@ -108,6 +108,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           icon: section.icon,
           active: active,
           sections: const [CharacterSection('装備', '/api/character/equipment')],
+          commandHint: '例：?set eqppage 2',
           onOpenMenu: _open,
           onGoLogin: () => _show(AppSection.login),
         ),

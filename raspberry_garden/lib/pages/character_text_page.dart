@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/character/character_text_view.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
+import '../widgets/pill_input_bar.dart';
 
 /// 表示する見出しと、読み込む API の経路の組。
 class CharacterSection {
@@ -28,6 +29,7 @@ class CharacterTextPage extends StatefulWidget {
     this.active = false,
     this.onOpenMenu,
     this.onGoLogin,
+    this.commandHint,
   });
 
   final AppSession session;
@@ -44,6 +46,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// 未ログインのときに出す「ログイン画面へ」の動き。
   final VoidCallback? onGoLogin;
+
+  /// 入力欄の例（例：?set eqppage 2）。あるときだけ下に入力欄を出し、装備の設定を送れるようにする。
+  final String? commandHint;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -65,10 +70,27 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   /// 見出しの経路ごとに読んだ結果。
   Map<String, CharacterText> _results = {};
 
+  final _textCtrl = TextEditingController();
+  final _focusNode = FocusNode();
+
+  /// 設定を送っている間は、続けて送らない。
+  bool _sending = false;
+
+  /// 設定を送ってから、Bot が書き終わるころに読み直す（すぐと、少し後の2回）。
+  static const _reloadDelay = Duration(milliseconds: 600);
+  static const _settleDelay = Duration(milliseconds: 1500);
+
   @override
   void initState() {
     super.initState();
     if (widget.active) _load();
+  }
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    _focusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -112,6 +134,44 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// 装備の設定（?set eqppage など）を送る。結果の案内はチャットに出るので、画面は送った後に読み直す。
+  Future<void> _sendCommand() async {
+    final text = _textCtrl.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await widget.session.character.command(
+        message: text,
+        appUserId: widget.session.userId,
+      );
+      if (!mounted) return;
+      _textCtrl.clear();
+      // 入力欄を覆わないよう、成功の案内は短く出す。
+      _showSnack('設定を送りました（結果はチャットにも出ます）', duration: const Duration(seconds: 2));
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+      return;
+    } catch (e) {
+      debugPrint('character command error: $e');
+      _showSnack('送信できませんでした');
+      return;
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    _focusNode.requestFocus();
+    await Future<void>.delayed(_reloadDelay);
+    if (mounted) await _load();
+    await Future<void>.delayed(_settleDelay);
+    if (mounted) await _load();
+  }
+
+  void _showSnack(String text, {Duration duration = const Duration(seconds: 4)}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), duration: duration),
+    );
   }
 
   String get _name => _results.isEmpty ? '' : _results.values.first.name;
@@ -240,6 +300,17 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           Expanded(child: _content()),
         ],
       ),
+      footer: [
+        if (widget.commandHint != null)
+          PillInputBar(
+            controller: _textCtrl,
+            focusNode: _focusNode,
+            hintText: widget.commandHint!,
+            buttonIcon: Icons.north_east_rounded,
+            textInputAction: TextInputAction.send,
+            onSubmit: _sendCommand,
+          ),
+      ],
     );
   }
 }

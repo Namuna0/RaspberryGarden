@@ -19,6 +19,11 @@ class CharacterApi {
     return data['name']?.toString() ?? name;
   }
 
+  /// 装備の設定（?set eqppage・?set eqp など）を送る。結果の案内はいつものチャットに出る。
+  Future<void> command({required String message, required String appUserId}) async {
+    await _api.post('/api/character/command', {'message': message, 'appUserId': appUserId});
+  }
+
   /// path（/api/character/status など）の文章。page は所有品のページ（省略時は今のページ）。
   Future<CharacterText> text({required String path, required String me, int? page}) async {
     final data = await _api.get(path, query: {
