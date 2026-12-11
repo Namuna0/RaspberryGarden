@@ -7,7 +7,10 @@ class BattleStatus {
     this.isHost = false,
     this.resultPhase = false,
     this.turn = 0,
+    this.finished = false,
+    this.lastRun = '',
     this.area = '',
+    this.progress = '',
     this.activeTeam = '',
     this.enemies = const [],
     this.party = const [],
@@ -25,11 +28,16 @@ class BattleStatus {
       isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
       turn: (json['turn'] as num?)?.toInt() ?? 0,
+      finished: json['finished'] == true,
+      lastRun: json['lastRun']?.toString() ?? '',
       area: json['area']?.toString() ?? '',
+      progress: json['progress']?.toString() ?? '',
       activeTeam: json['activeTeam']?.toString() ?? '',
       enemies: _strings(json['enemies']),
       party: _strings(json['party']),
-      prompt: promptJson is Map<String, dynamic> ? BattlePrompt.fromJson(promptJson) : null,
+      prompt: promptJson is Map<String, dynamic>
+          ? BattlePrompt.fromJson(promptJson)
+          : null,
       actionable: _strings(json['actionable']),
       actors: (json['actors'] as List<dynamic>? ?? [])
           .map((e) => BattleActor.fromJson(e as Map<String, dynamic>))
@@ -50,8 +58,17 @@ class BattleStatus {
   final bool resultPhase;
   final int turn;
 
-  /// 探索のエリア名。
+  /// 探索が遭遇なしで完了し、まだ閉じていないか（戦闘の画面は出さず、結果だけを伝える）。
+  final bool finished;
+
+  /// 前回の探索の結果（例：アルゼーペン近郊　進行：5/5（完了））。finished のときだけ入る。
+  final String lastRun;
+
+  /// 探索のエリア名（遭遇が決まった後）。
   final String area;
+
+  /// 探索の進み具合（例：進行：2/5）。
+  final String progress;
   final String activeTeam;
 
   /// 受付中のエネミー名と、参加しているキャラクター名。
@@ -127,9 +144,9 @@ class BattleChoice {
   const BattleChoice({required this.value, required this.label});
 
   factory BattleChoice.fromJson(Map<String, dynamic> json) => BattleChoice(
-        value: json['value']?.toString() ?? '',
-        label: json['label']?.toString() ?? '',
-      );
+    value: json['value']?.toString() ?? '',
+    label: json['label']?.toString() ?? '',
+  );
 
   /// ?s に渡す番号。
   final String value;
@@ -140,9 +157,14 @@ class BattleChoice {
 
 /// 押すと command を送るボタン。style は primary / success / secondary / danger。
 class BattlePromptButton {
-  const BattlePromptButton({required this.label, required this.command, this.style = 'secondary'});
+  const BattlePromptButton({
+    required this.label,
+    required this.command,
+    this.style = 'secondary',
+  });
 
-  factory BattlePromptButton.fromJson(Map<String, dynamic> json) => BattlePromptButton(
+  factory BattlePromptButton.fromJson(Map<String, dynamic> json) =>
+      BattlePromptButton(
         label: json['label']?.toString() ?? '',
         command: json['command']?.toString() ?? '',
         style: json['style']?.toString().toLowerCase() ?? 'secondary',
@@ -154,13 +176,17 @@ class BattlePromptButton {
 }
 
 class BattleResource {
-  const BattleResource({required this.name, required this.value, required this.max});
+  const BattleResource({
+    required this.name,
+    required this.value,
+    required this.max,
+  });
 
   factory BattleResource.fromJson(Map<String, dynamic> json) => BattleResource(
-        name: json['name']?.toString() ?? '',
-        value: (json['value'] as num?)?.toDouble() ?? 0,
-        max: (json['max'] as num?)?.toDouble() ?? 0,
-      );
+    name: json['name']?.toString() ?? '',
+    value: (json['value'] as num?)?.toDouble() ?? 0,
+    max: (json['max'] as num?)?.toDouble() ?? 0,
+  );
 
   final String name;
   final double value;
@@ -181,18 +207,20 @@ class BattleActor {
   });
 
   factory BattleActor.fromJson(Map<String, dynamic> json) => BattleActor(
-        id: json['id']?.toString() ?? '',
-        name: json['name']?.toString() ?? '',
-        team: json['team']?.toString() ?? '',
-        isNpc: json['isNpc'] == true,
-        mine: json['mine'] == true,
-        state: json['state']?.toString() ?? '',
-        act: (json['act'] as num?)?.toDouble() ?? 0,
-        resources: (json['resources'] as List<dynamic>? ?? [])
-            .map((e) => BattleResource.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        buffs: (json['buffs'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-      );
+    id: json['id']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    team: json['team']?.toString() ?? '',
+    isNpc: json['isNpc'] == true,
+    mine: json['mine'] == true,
+    state: json['state']?.toString() ?? '',
+    act: (json['act'] as num?)?.toDouble() ?? 0,
+    resources: (json['resources'] as List<dynamic>? ?? [])
+        .map((e) => BattleResource.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    buffs: (json['buffs'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toList(),
+  );
 
   final String id;
   final String name;

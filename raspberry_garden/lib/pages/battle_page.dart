@@ -68,12 +68,13 @@ class _BattlePageState extends State<BattlePage> {
     if (_refreshing) return;
     _refreshing = true;
     try {
-      final status = await widget.session.battle.status(me: widget.session.userId);
+      final status = await widget.session.battle.status(
+        me: widget.session.userId,
+      );
       // 戦闘の処理中は、前の画面のまま次の読み直しを待つ（空の画面に戻さない）。
       if (status.busy) return;
-      final messages = status.inCombat
-          ? await widget.session.chat.fetchMessages()
-          : <DiscordMessage>[];
+      // 戦闘の外でも、Bot の最新の案内（失敗の理由など）を戦闘前の画面に出すため読む。
+      final messages = await widget.session.chat.fetchMessages();
       if (!mounted) return;
 
       final floats = _floatTracker.update(status);
@@ -114,9 +115,9 @@ class _BattlePageState extends State<BattlePage> {
     } catch (e) {
       debugPrint('battle send error: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('送信に失敗しました: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('送信に失敗しました: $e')));
       return;
     }
     await Future<void>.delayed(_afterSendDelay);
@@ -138,8 +139,14 @@ class _BattlePageState extends State<BattlePage> {
         title: const Text('戦闘を閉じますか？'),
         content: const Text('今の戦闘（探索）を終わりにします。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('やめる')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('閉じる')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('やめる'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('閉じる'),
+          ),
         ],
       ),
     );
@@ -171,15 +178,32 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 操作の窓。案内が出しているボタンと同じものは、重ねて出さない。
   List<Widget> _footerChildren(BattlePrompt? prompt) {
-    final promptCommands = {for (final b in prompt?.buttons ?? const <BattlePromptButton>[]) b.command};
+    final promptCommands = {
+      for (final b in prompt?.buttons ?? const <BattlePromptButton>[])
+        b.command,
+    };
 
-    // 戦闘の受付・終了の操作。案内が無いときだけ、受付の操作を出す。
+    // 戦闘の受付・終了の操作。エリアが決まって案内が無いときだけ、受付の操作を出す
+    // （探索の途中で参加・戦闘開始を押すと、Bot は「エネミーがいない」と返すだけになるため）。
     final session = [
-      if (!_status.started && prompt == null) ...[
-        const BattlePromptButton(label: '参加', command: '?add party', style: 'primary'),
-        if (_status.isHost) const BattlePromptButton(label: '戦闘開始', command: '?battle start', style: 'success'),
+      if (!_status.started && prompt == null && _status.area.isNotEmpty) ...[
+        const BattlePromptButton(
+          label: '参加',
+          command: '?add party',
+          style: 'primary',
+        ),
+        if (_status.isHost)
+          const BattlePromptButton(
+            label: '戦闘開始',
+            command: '?battle start',
+            style: 'success',
+          ),
       ],
-      const BattlePromptButton(label: '戦闘を閉じる', command: '?battle close', style: 'danger'),
+      const BattlePromptButton(
+        label: '戦闘を閉じる',
+        command: '?battle close',
+        style: 'danger',
+      ),
     ].where((b) => !promptCommands.contains(b.command)).toList();
 
     final promptText = prompt?.text ?? '';
@@ -187,14 +211,18 @@ class _BattlePageState extends State<BattlePage> {
       const SizedBox(height: 8),
       BattleMessageWindow(
         title: prompt != null ? '今やること' : '案内',
-        text: promptText.isNotEmpty ? promptText : (_latestNotice?.content ?? '（まだ案内はありません）'),
+        text: promptText.isNotEmpty
+            ? promptText
+            : (_latestNotice?.content ?? '（まだ案内はありません）'),
         onLog: _openLog,
       ),
       if (prompt != null && prompt.choices.isNotEmpty) ...[
         const SizedBox(height: 8),
         BattleChoicePanel(
           // 選択肢が変わったら、選びかけの状態を捨てる。
-          key: ValueKey('${prompt.text}|${prompt.choices.map((c) => c.value).join(',')}'),
+          key: ValueKey(
+            '${prompt.text}|${prompt.choices.map((c) => c.value).join(',')}',
+          ),
           choices: prompt.choices,
           maxSelections: prompt.maxSelections,
           onSend: _run,
@@ -230,9 +258,15 @@ class _BattlePageState extends State<BattlePage> {
 
     final Widget body;
     if (_error != null) {
-      body = Center(child: Text(_error!, style: const TextStyle(color: AppColors.ink)));
+      body = Center(
+        child: Text(_error!, style: const TextStyle(color: AppColors.ink)),
+      );
     } else if (!inCombat) {
-      body = BattleStartCard(onStart: _startArea);
+      body = BattleStartCard(
+        onStart: _startArea,
+        lastRun: _status.finished ? _status.lastRun : null,
+        notice: _latestNotice?.content,
+      );
     } else if (!_status.started) {
       body = BattleWaitingCard(status: _status);
     } else {
@@ -247,8 +281,31 @@ class _BattlePageState extends State<BattlePage> {
       ),
       headerGap: 8,
       body: body,
-      footer: inCombat ? [_BattleFooter(children: _footerChildren(_status.prompt))] : const [],
+      footer: inCombat
+          ? [_BattleFooter(children: _footerChildren(_status.prompt))]
+          : _finishedFooter(),
     );
+  }
+
+  /// 探索が遭遇なしで終わったあとの操作。閉じると、戦闘前の画面（エリアの入力）に戻る。
+  List<Widget> _finishedFooter() {
+    if (!_status.finished) return const [];
+    return [
+      _BattleFooter(
+        children: [
+          BattleButtonRow(
+            buttons: const [
+              BattlePromptButton(
+                label: '戦闘を閉じる',
+                command: '?battle close',
+                style: 'danger',
+              ),
+            ],
+            onSend: _run,
+          ),
+        ],
+      ),
+    ];
   }
 }
 

@@ -25,9 +25,21 @@ void main() {
     });
 
     test('中身が同じなら等しい（一覧が変わったかの判定に使う）', () {
-      final a = DiscordMessage.fromJson({'user': 'GM', 'content': 'x', 'time': '2026-12-10T09:03:00Z'});
-      final b = DiscordMessage.fromJson({'user': 'GM', 'content': 'x', 'time': '2026-12-10T09:03:00Z'});
-      final c = DiscordMessage.fromJson({'user': 'GM', 'content': 'y', 'time': '2026-12-10T09:03:00Z'});
+      final a = DiscordMessage.fromJson({
+        'user': 'GM',
+        'content': 'x',
+        'time': '2026-12-10T09:03:00Z',
+      });
+      final b = DiscordMessage.fromJson({
+        'user': 'GM',
+        'content': 'x',
+        'time': '2026-12-10T09:03:00Z',
+      });
+      final c = DiscordMessage.fromJson({
+        'user': 'GM',
+        'content': 'y',
+        'time': '2026-12-10T09:03:00Z',
+      });
 
       expect(a, equals(b));
       expect(a.hashCode, b.hashCode);
@@ -90,6 +102,34 @@ void main() {
     });
   });
 
+  group('BattleStatus（探索の終わり・途中）', () {
+    test('遭遇なしで終わった戦況：戦闘の画面は出さず、前回の結果を読む', () {
+      final done = BattleStatus.fromJson({
+        'inCombat': false,
+        'finished': true,
+        'lastRun': 'アルゼーペン近郊　進行：5/5（完了）',
+      });
+
+      expect(done.inCombat, isFalse);
+      expect(done.finished, isTrue);
+      expect(done.lastRun, 'アルゼーペン近郊　進行：5/5（完了）');
+      expect(BattleStatus.fromJson({'inCombat': false}).finished, isFalse);
+    });
+
+    test('探索の途中（エリア未定）は進行だけを読む', () {
+      final walking = BattleStatus.fromJson({
+        'inCombat': true,
+        'started': false,
+        'area': '',
+        'progress': '進行：2/5',
+      });
+
+      expect(walking.area, isEmpty);
+      expect(walking.progress, '進行：2/5');
+      expect(walking.finished, isFalse);
+    });
+  });
+
   group('BattlePrompt', () {
     test('名前の選択肢・ボタン・複数選択の数を読み、宛先（<@番号>）は画面に出さない', () {
       final status = BattleStatus.fromJson({
@@ -127,7 +167,8 @@ void main() {
 
     test('操作の書き方（?battle start など）は画面の文章から外し、入力の案内の丸かっこだけ消す', () {
       final prompt = BattlePrompt.fromJson({
-        'text': '<@1> 参加者を集めています\n>> 今の戦闘を始めるには ?battle start\n>> 番号を入力してください。（?s 番号）',
+        'text':
+            '<@1> 参加者を集めています\n>> 今の戦闘を始めるには ?battle start\n>> 番号を入力してください。（?s 番号）',
       });
 
       expect(prompt.text, '参加者を集めています\n>> 番号を入力してください。');
