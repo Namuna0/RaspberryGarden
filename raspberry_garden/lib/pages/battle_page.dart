@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../models/battle_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
@@ -349,6 +350,8 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 窓の入力欄の文字（?s 番号・数量など）を送る。窓は処理中の印を出して開いたままにする。
   void _answerText(String text) {
+    // ほかの人宛ての案内には答えない（見るだけ）
+    if (_botPrompt?.forMe == false) return;
     _run('?s $text');
   }
 
@@ -374,7 +377,7 @@ class _BattlePageState extends State<BattlePage> {
       _syncPrompt();
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('送信に失敗しました: $e')));
+      ).showSnackBar(SnackBar(content: Text(failureText('送信に失敗しました', e))));
       return;
     }
     await Future<void>.delayed(_afterSendDelay);
@@ -424,7 +427,9 @@ class _BattlePageState extends State<BattlePage> {
   /// 「ログ」：Bot の記録（チャット）を開く。補助の機能なので、押したときだけ読む。
   Future<void> _openLog() async {
     try {
-      final messages = await widget.session.chat.fetchMessages();
+      final messages = await widget.session.chat.fetchMessages(
+        me: widget.session.userId,
+      );
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,

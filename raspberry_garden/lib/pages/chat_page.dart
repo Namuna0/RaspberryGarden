@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../controllers/chat_controller.dart';
 import '../models/command_catalog.dart';
 import '../session/app_session.dart';
@@ -67,21 +68,30 @@ class _ChatPageState extends State<ChatPage> {
     if (text.isEmpty) return;
 
     _textCtrl.clear();
-    await _submit(text);
-    if (mounted) _focusNode.requestFocus();
+    final sent = await _submit(text);
+    if (!mounted) return;
+    // 送れなかったときは、打った文章を入力欄に戻す（待っている間に次の文章を打っていたら、そちらを残す）。
+    if (!sent && _textCtrl.text.isEmpty) {
+      _textCtrl
+        ..text = text
+        ..selection = TextSelection.collapsed(offset: text.length);
+    }
+    _focusNode.requestFocus();
   }
 
-  /// 発言（コマンドも同じ）を送る。失敗したときは知らせる。入力欄の文字は触らない。
-  Future<void> _submit(String text) async {
+  /// 発言（コマンドも同じ）を送る。送れたら true。失敗したときは知らせて false を返す。入力欄の文字は触らない。
+  Future<bool> _submit(String text) async {
     try {
       await _chat.sendMessage(text);
+      return true;
     } catch (e) {
       debugPrint('sendMessage error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('送信に失敗しました: $e')),
+          SnackBar(content: Text(failureText('送信に失敗しました', e))),
         );
       }
+      return false;
     }
   }
 

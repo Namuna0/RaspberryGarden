@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Bot の API が失敗したときの例外。message はそのまま利用者に見せてよい文章。
@@ -7,11 +9,18 @@ class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode});
 
   final String message;
+
+  /// サーバーが返した状態の番号。つながらなかった・返事が無かったときは null。
   final int? statusCode;
 
   @override
   String toString() => message;
 }
+
+/// 失敗を利用者に知らせる文章。Bot の API の失敗は理由（message）を添える。
+/// それ以外（想定していない失敗）は、中身を画面に出さず、見出しだけにする。
+String failureText(String head, Object error) =>
+    error is ApiException ? '$head: ${error.message}' : head;
 
 /// Bot の HTTP API を呼ぶ窓口。接続先と合言葉（X-API-KEY）はここにだけ置く。
 class ApiClient {
@@ -19,10 +28,15 @@ class ApiClient {
     required this.baseUrl,
     required this.apiKey,
     http.Client? httpClient,
+    this.timeout = const Duration(seconds: 30),
   }) : _http = httpClient ?? http.Client();
 
   final String baseUrl;
   final String apiKey;
+
+  /// 返事を待つ上限。過ぎたら失敗として知らせる（つながったまま返事が来ないときに、待ち続けない）。
+  final Duration timeout;
+
   final http.Client _http;
 
   Uri _uri(String path, [Map<String, String>? query]) {
@@ -34,26 +48,45 @@ class ApiClient {
 
   /// GET して、JSON を読んで返す。
   Future<Object?> get(String path, {Map<String, String>? query}) async {
-    final res = await _http.get(_uri(path, query), headers: _headers);
+    final res = await _send(() => _http.get(_uri(path, query), headers: _headers));
     return _decode(res);
   }
 
   /// JSON を POST して、JSON を読んで返す。
   Future<Object?> post(String path, Map<String, Object?> body) async {
-    final res = await _http.post(
-      _uri(path),
-      headers: {..._headers, 'Content-Type': 'application/json'},
-      body: jsonEncode(body),
+    final res = await _send(
+      () => _http.post(
+        _uri(path),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      ),
     );
     return _decode(res);
+  }
+
+  /// 要求を送る。つながらない・返事が来ないときは、利用者に見せてよい文章の ApiException にする
+  /// （元の例外には接続先の URL などが入っているので、そのまま画面に出さない）。
+  Future<http.Response> _send(Future<http.Response> Function() request) async {
+    try {
+      return await request().timeout(timeout);
+    } on TimeoutException {
+      throw const ApiException('サーバーからの返事がありません。時間をおいて、もう一度お試しください。');
+    } catch (e) {
+      debugPrint('api transport error: $e');
+      throw const ApiException('サーバーに接続できませんでした。通信の状態を確かめてください。');
+    }
   }
 
   Object? _decode(http.Response res) {
     if (res.statusCode != 200) {
       throw ApiException(_messageOf(res), statusCode: res.statusCode);
     }
-    final text = _textOf(res);
-    return text.isEmpty ? null : jsonDecode(text);
+    try {
+      final text = _textOf(res);
+      return text.isEmpty ? null : jsonDecode(text);
+    } on FormatException {
+      throw ApiException('サーバーの返事を読めませんでした。', statusCode: res.statusCode);
+    }
   }
 }
 

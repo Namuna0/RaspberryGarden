@@ -1,0 +1,87 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/pages/chat_page.dart';
+import 'package:raspberry_garden/session/app_session.dart';
+
+/// 日本語を含む JSON を、UTF-8 の本文として返す（実際の Bot と同じ形）。
+http.Response _json(Object data, [int status = 200]) => http.Response.bytes(
+  utf8.encode(jsonEncode(data)),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+/// 発言の送信（POST）にだけ send の返事を返し、読み取りには空の一覧と部屋の名前を返す。
+AppSession _session(
+  http.Response Function(http.Request) send,
+  List<http.Request> posts,
+) => AppSession(
+  api: ApiClient(
+    baseUrl: 'https://example.test',
+    apiKey: 'KEY',
+    httpClient: MockClient((req) async {
+      if (req.method == 'POST') {
+        posts.add(req);
+        return send(req);
+      }
+      if (req.url.path == '/api/discord/channel') return _json({'name': 'ホール'});
+      return _json([]);
+    }),
+  ),
+  userId: 'U1',
+);
+
+String _inputText(WidgetTester tester) =>
+    tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+void main() {
+  testWidgets('送れたときは、入力欄を空にする', (tester) async {
+    final posts = <http.Request>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatPage(session: _session((_) => _json({'ok': true}), posts)),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), ' こんにちは ');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(jsonDecode(posts.single.body), {
+      'message': 'こんにちは',
+      'appUserId': 'U1',
+    });
+    expect(_inputText(tester), '');
+    expect(find.textContaining('送信に失敗しました'), findsNothing);
+  });
+
+  testWidgets('送れなかったときは、理由を出して、打った文章を入力欄に戻す', (tester) async {
+    final posts = <http.Request>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatPage(
+          session: _session(
+            (_) => _json({'message': 'メッセージが長すぎます（1980文字まで）。'}, 400),
+            posts,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'こんにちは');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(posts, hasLength(1));
+    expect(find.text('送信に失敗しました: メッセージが長すぎます（1980文字まで）。'), findsOneWidget);
+    expect(_inputText(tester), 'こんにちは');
+  });
+}

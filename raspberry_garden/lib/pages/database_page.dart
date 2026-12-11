@@ -35,6 +35,9 @@ class _DatabasePageState extends State<DatabasePage> {
   bool _loadingResult = false;
   Timer? _debounce;
 
+  /// 文章を読みに行った回数。続けて選んだとき、あとから届いた前の返事は出さない。
+  int _entryRequest = 0;
+
   @override
   void initState() {
     super.initState();
@@ -52,11 +55,12 @@ class _DatabasePageState extends State<DatabasePage> {
   /// 入力が止まってから候補を取りに行く。
   void _onTextChanged() {
     final query = _searchCtrl.text;
+    // 入力が変わったら、前の入力で待っていた分は取りに行かない。
+    _debounce?.cancel();
     if (query.isEmpty) {
       setState(() => _suggestions = []);
       return;
     }
-    _debounce?.cancel();
     _debounce = Timer(_suggestDelay, () => _fetchSuggestions(query));
   }
 
@@ -81,21 +85,25 @@ class _DatabasePageState extends State<DatabasePage> {
   }
 
   Future<void> _showEntry(String name) async {
+    final request = ++_entryRequest;
     setState(() {
       _loadingResult = true;
       _resultText = null;
     });
 
+    // 待っている間に別の名前を選んでいたら、この返事は古いので出さない（読み込み中の印も、新しい方に任せる）。
+    bool current() => mounted && request == _entryRequest;
+
     try {
       final text = await widget.session.database.text(name);
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _resultText = text ?? '「$name」は見つかりませんでした');
     } catch (e) {
       debugPrint('fetchSkillText error: $e');
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _resultText = _errorText(e));
     } finally {
-      if (mounted) setState(() => _loadingResult = false);
+      if (current()) setState(() => _loadingResult = false);
     }
   }
 

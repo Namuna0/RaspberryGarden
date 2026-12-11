@@ -13,6 +13,9 @@ Widget _host(Widget child) => MaterialApp(
 Future<void> _tapText(WidgetTester tester, String text) async {
   final target = find.text(text);
   await tester.scrollUntilVisible(target, 120, scrollable: find.byType(Scrollable).first);
+  // 画面の端にかかったままでは押せないので、項目の全体が見える所まで寄せてから押す。
+  await tester.ensureVisible(target);
+  await tester.pump();
   await tester.tap(target);
   await tester.pump();
 }
