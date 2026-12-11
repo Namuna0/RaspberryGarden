@@ -18,6 +18,8 @@ workflows:
     scripts:
       - flutter pub get
       - xcode-project use-profiles
+      # APP_API_KEY が空のままビルドすると、アプリは空のキーで通信して 401 になるため、ここで止める。
+      - 'test -n "$APP_API_KEY" || { echo "APP_API_KEY が空です。Codemagic の環境変数に、Railway の APP_API_KEY と同じ値を入れてください。"; exit 1; }'
       - flutter build ipa --release --dart-define=APP_API_KEY=$APP_API_KEY --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
@@ -48,6 +50,8 @@ workflows:
     scripts:
       - flutter pub get
       - xcode-project use-profiles
+      # APP_API_KEY が空のままビルドすると、アプリは空のキーで通信して 401 になるため、ここで止める。
+      - 'test -n "$APP_API_KEY" || { echo "APP_API_KEY が空です。Codemagic の環境変数に、Railway の APP_API_KEY と同じ値を入れてください。"; exit 1; }'
       - flutter build ipa --release --dart-define=APP_API_KEY=$APP_API_KEY --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
