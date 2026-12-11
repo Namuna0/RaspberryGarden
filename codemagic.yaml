@@ -9,6 +9,7 @@ workflows:
       xcode: latest
       groups:
         - app_store_credentials
+        - iOS
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.namuna.raspberrygarden
@@ -41,6 +42,7 @@ workflows:
       xcode: latest
       groups:
         - app_store_credentials
+        - iOS
       ios_signing:
         distribution_type: ad_hoc
         bundle_identifier: com.namuna.raspberrygarden
