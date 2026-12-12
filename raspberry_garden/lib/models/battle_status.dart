@@ -21,6 +21,7 @@ class BattleStatus {
     this.actionable = const [],
     this.actors = const [],
     this.turnHolder = '',
+    this.counterRoot = '',
     this.events = const [],
     this.lastEventSeq,
   });
@@ -55,6 +56,7 @@ class BattleStatus {
           .map((e) => BattleActor.fromJson(e as Map<String, dynamic>))
           .toList(),
       turnHolder: json['turnHolder']?.toString() ?? '',
+      counterRoot: json['counterRoot']?.toString() ?? '',
       events: (json['events'] as List<dynamic>? ?? [])
           .map((e) => BattleEvent.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -119,6 +121,9 @@ class BattleStatus {
 
   /// 今の番の人（行動する人）の id。決まっていなければ空。
   final String turnHolder;
+
+  /// カウンターを選んでいる間の、起点の行動をした人の ID（その人の達成値を残して見せる）。無ければ空。
+  final String counterRoot;
 
   /// 戦場の出来事（新しいものが後ろ）。画面の上の知らせと、キャラクターの上の印にする。
   final List<BattleEvent> events;

@@ -94,7 +94,7 @@ class _BattlePageState extends State<BattlePage> {
   final List<BattleCallout> _callouts = [];
   final List<BattleCallout> _notes = [];
 
-  /// キャラクターごとの最後の発動ロール。演出が終わっても達成値を残す（カウンターを決めるときに見る）。
+  /// キャラクターごとの最後の発動ロール。カウンターを選んでいる間は、起点の行動をした人の達成値を残す。
   final Map<String, BattleCallout> _lastRolls = {};
 
   /// 出来事の演出（数字・知らせ）が再生し終わる時刻。これより前は、新しい案内の窓を出さない。
@@ -576,7 +576,11 @@ class _BattlePageState extends State<BattlePage> {
         floats: _floats,
         callouts: _callouts,
         notes: _notes,
-        lastRolls: _lastRolls,
+        // 達成値を残すのは、その後にカウンターを選ぶときだけ（起点の行動をした人の分）
+        lastRolls: {
+          if (_lastRolls[_status.counterRoot] case final roll?)
+            _status.counterRoot: roll,
+        },
         describeState: (name) =>
             widget.session.database.text(name, kind: 'state'),
       );
