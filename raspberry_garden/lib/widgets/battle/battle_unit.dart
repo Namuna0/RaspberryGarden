@@ -142,37 +142,6 @@ class BattleUnit extends StatelessWidget {
                       ],
                     ),
                   ),
-                  for (final f in floats)
-                    Positioned(
-                      key: ValueKey('floatAt${f.id}'),
-                      top: 18,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: _FloatText(
-                          key: ValueKey(f.id),
-                          text: f.text,
-                          color: f.heal ? _heal : _damage,
-                        ),
-                      ),
-                    ),
-                  // 攻撃で受けたダメージは、数字が転がってから決まる
-                  for (final c in impacts.where((c) => c.amount != null))
-                    Positioned(
-                      // 前の数字が消えても、作り直して転がり直さないよう、外側に鍵を付ける
-                      key: ValueKey('damageAt${c.id}'),
-                      top: 18,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: BattleRollingDamage(
-                          key: ValueKey('damage${c.id}'),
-                          amount: c.amount!,
-                          color: _damage,
-                          seed: c.id,
-                        ),
-                      ),
-                    ),
                   if (pills.isNotEmpty)
                     Positioned(
                       top: 0,
@@ -205,6 +174,38 @@ class BattleUnit extends StatelessWidget {
                           },
                           seed: roll.id,
                           animate: _rolling(pills) != null,
+                        ),
+                      ),
+                    ),
+                  for (final f in floats)
+                    Positioned(
+                      key: ValueKey('floatAt${f.id}'),
+                      top: 18,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: _FloatText(
+                          key: ValueKey(f.id),
+                          text: f.text,
+                          color: f.heal ? _heal : _damage,
+                        ),
+                      ),
+                    ),
+                  // 攻撃で受けたダメージは、数字が転がってから決まる。
+                  // ダメージの数字は、スキル名やサイコロより手前（一番上）に重ねる。
+                  for (final c in impacts.where((c) => c.amount != null))
+                    Positioned(
+                      // 前の数字が消えても、作り直して転がり直さないよう、外側に鍵を付ける
+                      key: ValueKey('damageAt${c.id}'),
+                      top: 18,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: BattleRollingDamage(
+                          key: ValueKey('damage${c.id}'),
+                          amount: c.amount!,
+                          color: _damage,
+                          seed: c.id,
                         ),
                       ),
                     ),

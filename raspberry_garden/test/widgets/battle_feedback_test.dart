@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
+import 'package:raspberry_garden/widgets/battle/battle_events.dart';
 import 'package:raspberry_garden/widgets/battle/battle_floats.dart';
 import 'package:raspberry_garden/widgets/battle/battle_result_card.dart';
 import 'package:raspberry_garden/widgets/battle/battle_unit.dart';
@@ -67,6 +69,74 @@ void main() {
     );
 
     expect(find.text('-150'), findsWidgets);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('ダメージの数字は、スキル名やサイコロより手前（一番上）に出す', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        const BattleUnit(
+          actor: _milfy,
+          lastRoll: BattleCallout(
+            id: 1,
+            text: '発動',
+            tone: BattleTone.success,
+            actorId: 'p1',
+            roll: 49,
+            rollTarget: 30,
+          ),
+          callouts: [
+            BattleCallout(
+              id: 2,
+              text: 'プチアイシクル',
+              tone: BattleTone.neutral,
+              actorId: 'p1',
+            ),
+            BattleCallout(
+              id: 3,
+              text: '',
+              tone: BattleTone.failure,
+              actorId: 'p1',
+              impact: BattleImpact.magic,
+              amount: 150,
+            ),
+          ],
+          floats: [
+            BattleFloat(id: 4, actorId: 'p1', text: '-150', heal: false),
+          ],
+        ),
+      ),
+    );
+
+    // 重なりの中の並び（後ろほど手前に描かれる）
+    // 肖像の上の重なり（ダメージの数字を持つもの）での、何番目に描かれるか
+    final overlay = tester
+        .widgetList<Stack>(
+          find.ancestor(
+            of: find.byType(BattleRollingDamage),
+            matching: find.byType(Stack),
+          ),
+        )
+        .firstWhere((s) => s.children.any((c) => c.key == const ValueKey('damageAt3')));
+    int layer(Finder of) {
+      final positioned = tester
+          .widgetList<Positioned>(
+            find.ancestor(of: of, matching: find.byType(Positioned)),
+          )
+          .toList();
+      return overlay.children.indexWhere(positioned.contains);
+    }
+
+    final dice = layer(find.byType(BattleRollDice));
+    final pill = layer(find.text('プチアイシクル'));
+    final damage = layer(find.byType(BattleRollingDamage));
+    final float = layer(find.text('-150').first);
+    expect(dice, greaterThanOrEqualTo(0));
+    expect(pill, greaterThanOrEqualTo(0));
+    expect(damage, greaterThan(dice));
+    expect(damage, greaterThan(pill));
+    expect(float, greaterThan(dice));
+    expect(float, greaterThan(pill));
     await tester.pumpAndSettle();
   });
 }
