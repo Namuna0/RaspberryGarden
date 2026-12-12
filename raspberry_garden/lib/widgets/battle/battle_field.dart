@@ -8,8 +8,23 @@ import 'battle_events.dart';
 import 'battle_floats.dart';
 import 'battle_unit.dart';
 
-/// 戦場の背景の絵（仮の絵。差し替えるときは、この画像ファイルを置き換える）。
+/// 戦場の背景の絵（エリアの絵が無いときと、読み込んでいる間に出す）。
 const battleFieldImage = 'assets/images/battle_field.webp';
+
+/// エリアの背景の絵の置き場所（「エリア名.jpg」）。
+const areaImageBase = 'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/area/';
+
+/// エリアの背景の絵の URL（試す順）。層のあるエリア（「ザナツダンジョン-旧市街-」など）は、
+/// その名前の絵が無ければ、層を除いた名前（「ザナツダンジョン」）の絵を使う。
+List<String> areaImageUrls(String area) {
+  final name = area.trim();
+  if (name.isEmpty) return const [];
+  final base = name.replaceFirst(RegExp(r'-[^-]*-$'), '');
+  return [
+    for (final n in {name, base})
+      if (n.isNotEmpty) '$areaImageBase${Uri.encodeComponent(n)}.jpg',
+  ];
+}
 
 /// 戦場。上がエネミー、下が味方。行動できるキャラクターは金色に光り、今の番の人は「▶」で示す。
 /// スキルの発動と成否・接近はキャラクターの上に出し、遭遇・進行・ドロップは戦場の上の知らせにする。
@@ -64,62 +79,69 @@ class BattleField extends StatelessWidget {
         // 3体が並ぶ幅を目安に1体の幅を決める（狭い画面では小さく、広い画面では大きく）。
         final unit = ((inner - 16) / 3).clamp(88.0, 116.0).toDouble();
         return Container(
-          padding: const EdgeInsets.all(padding),
-          // 戦場の背景の絵（仮）。上に薄いクリーム色を重ねて、キャラクターの枠や文字を読みやすくする。
-          decoration: glassCard(radius: 24, opacity: 0).copyWith(
-            image: DecorationImage(
-              image: const AssetImage(battleFieldImage),
-              fit: BoxFit.cover,
-              // 絵は半分だけ透かす（後ろの庭の背景が透けて見える）。
-              opacity: 0.5,
-              colorFilter: ColorFilter.mode(
-                AppColors.cream.withValues(alpha: 0.18),
-                BlendMode.srcOver,
-              ),
-            ),
-          ),
+          decoration: glassCard(radius: 24, opacity: 0),
+          clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [
-              // 高さが足りないときは縮めて、全員と知らせを見せる（上や下を切らない）。
-              Positioned.fill(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: SizedBox(
-                    width: inner,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(height: 8),
-                        _row(context, enemies, unit),
-                        Container(
-                          height: 1,
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 6,
-                          ),
-                          color: Colors.white.withValues(alpha: 0.9),
-                        ),
-                        _row(context, allies, unit),
-                      ],
-                    ),
-                  ),
-                ),
+              // 戦場の背景は、エリアの絵（無ければ戦場の絵）
+              Positioned.fill(child: BattleBackdrop(area: status.area)),
+              Padding(
+                padding: const EdgeInsets.all(padding),
+                child: _content(context, enemies, allies, inner, unit),
               ),
-              // 戦場の上の知らせは、キャラクターの並びに入れず、上に重ねる
-              //（並びに入れると、出たり消えたりするたびに全員の位置がずれる）。
-              if (notes.isNotEmpty)
-                Positioned(
-                  top: 0,
-                  left: 16,
-                  right: 16,
-                  child: IgnorePointer(
-                    child: Center(child: _NoteBanner(note: notes.last)),
-                  ),
-                ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    List<BattleActor> enemies,
+    List<BattleActor> allies,
+    double inner,
+    double unit,
+  ) {
+    return Stack(
+      children: [
+        // 高さが足りないときは縮めて、全員と知らせを見せる（上や下を切らない）。
+        Positioned.fill(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: inner,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  _row(context, enemies, unit),
+                  Container(
+                    height: 1,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 6,
+                    ),
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
+                  _row(context, allies, unit),
+                ],
+              ),
+            ),
+          ),
+        ),
+        // 戦場の上の知らせは、キャラクターの並びに入れず、上に重ねる
+        //（並びに入れると、出たり消えたりするたびに全員の位置がずれる）。
+        if (notes.isNotEmpty)
+          Positioned(
+            top: 0,
+            left: 16,
+            right: 16,
+            child: IgnorePointer(
+              child: Center(child: _NoteBanner(note: notes.last)),
+            ),
+          ),
+      ],
     );
   }
 
@@ -191,6 +213,48 @@ class _NoteBanner extends StatelessWidget {
               height: 1.3,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 戦場の背景。エリアの絵を読み込めたら出し、読み込んでいる間と、絵が無いときは戦場の絵を出す。
+/// 上に薄いクリーム色を重ねて、絵は半分だけ透かす（キャラクターの枠や文字を読みやすくする）。
+class BattleBackdrop extends StatelessWidget {
+  const BattleBackdrop({super.key, required this.area});
+
+  final String area;
+
+  @override
+  Widget build(BuildContext context) {
+    const fallback = Image(
+      image: AssetImage(battleFieldImage),
+      fit: BoxFit.cover,
+    );
+    Widget picture = fallback;
+    // 後ろの候補から順に、読めなかったときの代わりにする
+    for (final url in areaImageUrls(area).reversed) {
+      final otherwise = picture;
+      picture = Image.network(
+        url,
+        key: ValueKey(url),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        frameBuilder: (context, child, frame, synchronous) =>
+            frame == null && !synchronous ? fallback : child,
+        errorBuilder: (context, error, stackTrace) => otherwise,
+      );
+    }
+    return IgnorePointer(
+      child: Opacity(
+        opacity: 0.5,
+        child: ColorFiltered(
+          colorFilter: ColorFilter.mode(
+            AppColors.cream.withValues(alpha: 0.18),
+            BlendMode.srcOver,
+          ),
+          child: picture,
         ),
       ),
     );
