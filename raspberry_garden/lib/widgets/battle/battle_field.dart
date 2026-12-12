@@ -241,6 +241,8 @@ class BattleBackdrop extends StatelessWidget {
         key: ValueKey(url),
         fit: BoxFit.cover,
         gaplessPlayback: true,
+        // Web 版では、絵の置き場所が CORS を許していないと読めない。そのときはブラウザの画像として出す
+        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
         frameBuilder: (context, child, frame, synchronous) =>
             frame == null && !synchronous ? fallback : child,
         errorBuilder: (context, error, stackTrace) => otherwise,
