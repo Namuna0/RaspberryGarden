@@ -35,9 +35,15 @@ Map<String, Object?> _adventure({
         'name': '市場',
         'actions': ['購入'],
       },
+      {
+        'name': '鍛冶屋',
+        'actions': ['修理・武器や防具を、旅の前にていねいに手入れしてもらえる鍛冶屋の親方の自慢の技'],
+      },
     ],
   },
   'battle': battle,
+  'channel': 'アルゼーペン',
+  'areaChannel': true,
   'prompt': prompt,
 };
 
@@ -49,6 +55,7 @@ const _menu = {
     {'value': '1', 'label': '宿泊・酒場宿（50ジルダ）'},
     {'value': '2', 'label': '購入・市場・ポーション×1（20ジルダ）'},
     {'value': '3', 'label': '《ヒール》'},
+    {'value': '4', 'label': '購入・市場・毒消し×1（15ジルダ）'},
   ],
   'buttons': [
     {'label': '取消', 'command': '?n', 'style': 'danger'},
@@ -71,6 +78,9 @@ class _Server {
   List<Map<String, Object?>> messages = [];
   final List<String> sent = [];
 
+  /// ログから送った発言。
+  final List<String> posted = [];
+
   /// 送られた操作に、Bot の代わりに返す。
   void Function(String command)? onCommand;
 
@@ -86,15 +96,28 @@ class _Server {
                 : _json({
                     'error': 'キャラクターにログインしてください。',
                   }, status: adventureStatus);
-          case '/api/battle/command':
+          case '/api/adventure/command':
             final command =
                 (jsonDecode(req.body) as Map<String, dynamic>)['message']
                     as String;
             sent.add(command);
             onCommand?.call(command);
             return _json({'ok': true});
-          case '/api/discord/messages':
-            return _json(messages);
+          case '/api/adventure/send':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            posted.add(body['message'] as String);
+            messages = [
+              ...messages,
+              {
+                'user': '【Raspberry Garden】ゾルファ',
+                'content': body['message'],
+                'time': '2026-12-12T00:01:00Z',
+                'fromApp': true,
+              },
+            ];
+            return _json({'ok': true});
+          case '/api/adventure/log':
+            return _json({'channel': 'アルゼーペン', 'messages': messages});
           default:
             return _json(null, status: 404);
         }
@@ -177,8 +200,8 @@ void main() {
     await _settle(tester);
     expect(server.sent, ['?dec', '?s 1', '?y']);
     expect(find.byType(BottomSheet), findsNothing);
-    // 結果は「できごと」に出す（宛先は外す）
-    expect(find.text('できごと'), findsOneWidget);
+    // 最新の結果だけを小さく出す（宛先は外す）
+    expect(find.text('さいきんのできごと'), findsOneWidget);
     expect(find.text('宿泊しました。HP・SP・SAN・MPが全回復しました。'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
@@ -258,6 +281,135 @@ void main() {
     await _settle(tester);
     expect(server.sent, ['?s 3']);
     expect(opened, 1);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('施設の「宿泊」ボタンで一覧を開き、その宿を選んで宣言の確認を開く', (tester) async {
+    final server = _Server();
+    server.onCommand = (command) {
+      if (command == '?dec') server.adventure = _adventure(prompt: _menu);
+      if (command == '?s 1') {
+        server.adventure = _adventure(prompt: _declaration);
+      }
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('宿泊'), 200);
+    await tester.pump();
+    await tester.tap(find.text('宿泊'));
+    await _settle(tester, 120);
+    expect(server.sent, ['?dec', '?s 1']);
+    expect(find.text('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('施設の「購入」ボタンは、その店の品を窓で選ぶ', (tester) async {
+    final server = _Server()..adventure = _adventure(prompt: _menu);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('購入'), 200);
+    await tester.pump();
+    await tester.tap(find.text('購入'));
+    await _settle(tester, 10);
+    expect(server.sent, isEmpty);
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(of: sheet, matching: find.text('市場・購入')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('ポーション×1')),
+      findsOneWidget,
+    );
+    await tester.tap(find.descendant(of: sheet, matching: find.text('毒消し×1')));
+    await _settle(tester);
+    expect(server.sent, ['?s 4']);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('まだ宣言できない行動は押せず、長い名前は折り返す（狭い画面でもはみ出さない）', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final repair = find.textContaining('修理・');
+    await tester.scrollUntilVisible(repair, 200);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.tap(repair, warnIfMissed: false);
+    await _settle(tester, 10);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('「ログ」でエリアのチャンネルの記録を新しい順に開く', (tester) async {
+    final server = _Server()
+      ..messages = [
+        {
+          'user': 'Bot',
+          'content': 'ひとつめ',
+          'time': '2026-12-12T00:00:01Z',
+          'fromApp': false,
+        },
+        {
+          'user': 'Bot',
+          'content': '<@1> ふたつめ',
+          'time': '2026-12-12T00:00:02Z',
+          'fromApp': false,
+        },
+      ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    expect(find.text('#アルゼーペン'), findsOneWidget);
+    await tester.tap(find.text('ログ'));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+    final first = tester.getTopLeft(find.text('ふたつめ')).dy;
+    final second = tester.getTopLeft(find.text('ひとつめ')).dy;
+    expect(first, lessThan(second));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('冒険のログから、エリアのチャンネルへ発言できる', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('ログ'));
+    await _settle(tester, 10);
+    expect(find.text('#アルゼーペン に送る（コマンドも可）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'こんにちは');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester, 30);
+    expect(server.posted, ['こんにちは']);
+    expect(server.sent, isEmpty);
+    // 送った発言が記録に出て、入力欄は空になる
+    expect(find.text('こんにちは'), findsOneWidget);
+    expect(find.textContaining('【Raspberry Garden】ゾルファ'), findsOneWidget);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
   });

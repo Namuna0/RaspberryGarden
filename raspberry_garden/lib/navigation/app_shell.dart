@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../pages/adventure_page.dart';
+import '../pages/area_map_page.dart';
 import '../pages/battle_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
@@ -88,6 +89,11 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           active: active,
           onOpenMenu: _open,
           onOpenBattle: () => _show(AppSection.battle),
+        ),
+      AppSection.areaMap => AreaMapPage(
+          session: session,
+          active: active,
+          onOpenMenu: _open,
         ),
       AppSection.chat => ChatPage(session: session, onOpenMenu: _open),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../models/adventure_status.dart';
 import '../models/battle_status.dart';
@@ -9,6 +10,8 @@ import '../models/discord_message.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/discord_text.dart';
+import '../widgets/adventure/adventure_log_sheet.dart';
+import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/character/character_login_form.dart';
@@ -16,7 +19,8 @@ import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 冒険の画面。今いるエリアの絵と説明・施設を見せ、戦闘の外でできること（宿泊・お買い物・進行・採取・スキルなど）を宣言する。
-/// 「できることを見る」で一覧（?dec）を開き、選ぶと宣言の確認や判定の窓が開く。結果は「できごと」に出す。
+/// 「できることを見る」で一覧（?dec）を開き、選ぶと宣言の確認や判定の窓が開く。
+/// 町の施設のボタン（宿泊・購入・採取）からも宣言できる。結果は現在地のエリアのチャンネルに出て、「ログ」で見る。
 class AdventurePage extends StatefulWidget {
   const AdventurePage({
     super.key,
@@ -59,11 +63,11 @@ class _AdventurePageState extends State<AdventurePage> {
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。
   static const _answerWait = Duration(seconds: 8);
 
-  /// 操作を送ったあと、Bot の発言を「できごと」に拾うあいだ。
+  /// 操作を送ったあと、戦闘が始まったらバトルの画面へ移るあいだ。
   static const _watchFor = Duration(seconds: 20);
 
-  /// 「できごと」に残す数。
-  static const _logLimit = 8;
+  /// 施設のボタンで一覧（?dec）を開いたあと、一覧が届くのを確かめる間隔。
+  static const _menuPoll = Duration(milliseconds: 500);
 
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
   static final _mention = RegExp(r'<@[!&]?\d+>\s*');
@@ -78,12 +82,20 @@ class _AdventurePageState extends State<AdventurePage> {
   String? _answeredKey;
   DateTime _answeredAt = _epoch;
 
-  /// この時刻までは、Bot の発言を拾い、戦闘が始まったらバトルの画面へ移る。
+  /// この時刻までは、戦闘が始まったらバトルの画面へ移る。
   DateTime _watchUntil = _epoch;
 
-  /// 操作を送る前からあった発言（これ以外の新しい発言を「できごと」に出す）。
+  /// 施設のボタンからの宣言を進めているあいだ。
+  bool _declaring = false;
+
+  /// ログの窓を開いているあいだ（二重に開かない）。
+  bool _logOpen = false;
+
+  /// 操作を送る前からあった発言（これ以外の Bot の新しい発言を、最新のできごととして出す）。
   Set<DiscordMessage> _seen = {};
-  final List<DiscordMessage> _log = [];
+
+  /// 操作のあとに Bot が知らせた、最新のできごと（1件だけ。全部は「ログ」で見る）。
+  DiscordMessage? _latest;
 
   bool _sheetOpen = false;
   BuildContext? _sheetContext;
@@ -142,7 +154,7 @@ class _AdventurePageState extends State<AdventurePage> {
         widget.onOpenBattle?.call();
       }
       _syncPrompt();
-      if (watching) await _readLog();
+      if (watching) await _readLatest();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -158,37 +170,33 @@ class _AdventurePageState extends State<AdventurePage> {
   }
 
   /// 送る前からあった発言を覚える。
-  Future<void> _snapshotChat() async {
+  Future<void> _snapshotLog() async {
     try {
-      final messages = await widget.session.chat.fetchMessages(
-        me: widget.session.userId,
-      );
-      _seen = messages.toSet();
+      final log = await widget.session.adventure.log(me: widget.session.userId);
+      _seen = log.messages.toSet();
     } catch (e) {
-      debugPrint('adventure chat snapshot error: $e');
+      debugPrint('adventure log snapshot error: $e');
     }
   }
 
-  /// 送ったあとの Bot の発言（アプリから送ったものを除く）を「できごと」に足す。
-  Future<void> _readLog() async {
+  /// 送ったあとの Bot の発言（アプリから送ったものを除く）のうち、いちばん新しいものを出す。
+  Future<void> _readLatest() async {
     try {
-      final messages = await widget.session.chat.fetchMessages(
-        me: widget.session.userId,
-      );
+      final log = await widget.session.adventure.log(me: widget.session.userId);
       if (!mounted) return;
-      final fresh = [
-        for (final m in messages)
-          if (!m.isFromApp && !_seen.contains(m) && !_log.contains(m)) m,
-      ];
-      if (fresh.isEmpty) return;
-      setState(() {
-        _log.addAll(fresh);
-        if (_log.length > _logLimit) {
-          _log.removeRange(0, _log.length - _logLimit);
+      DiscordMessage? latest;
+      for (final m in log.messages) {
+        if (!m.isFromApp &&
+            !_seen.contains(m) &&
+            plainLogText(m, _mention).isNotEmpty) {
+          latest = m;
         }
-      });
+      }
+      if (latest != null && latest != _latest) {
+        setState(() => _latest = latest);
+      }
     } catch (e) {
-      debugPrint('adventure chat error: $e');
+      debugPrint('adventure log error: $e');
     }
   }
 
@@ -273,23 +281,24 @@ class _AdventurePageState extends State<AdventurePage> {
     if (sheet != null && sheet.mounted) Navigator.of(sheet).pop();
   }
 
-  /// 窓で選んだ操作。宣言（?y）は窓を閉じて「できごと」を見せる（次の案内があれば、また開く）。
+  /// 窓で選んだ操作。宣言（?y）は窓を閉じる（次の案内があれば、また開く）。
   void _answer(String command) {
     if (command == '?y') _closeSheet();
     _send(command);
   }
 
-  /// 宣言の操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
-  Future<void> _send(String command) async {
-    if (_sending) return;
+  /// 宣言の操作を送る（現在地のエリアのチャンネルで処理される）。Bot の返事を読み直して画面を更新する。
+  /// 送れたら true。
+  Future<bool> _send(String command) async {
+    if (_sending) return false;
     _sending = true;
     _answeredKey = _status?.prompt?.key;
     _answeredAt = DateTime.now();
     setState(() {});
     _syncPrompt();
-    if (!DateTime.now().isBefore(_watchUntil)) await _snapshotChat();
+    if (!DateTime.now().isBefore(_watchUntil)) await _snapshotLog();
     try {
-      await widget.session.battle.command(
+      await widget.session.adventure.command(
         command: command,
         appUserId: widget.session.userId,
       );
@@ -297,13 +306,13 @@ class _AdventurePageState extends State<AdventurePage> {
       debugPrint('adventure send error: $e');
       _sending = false;
       _answeredKey = null;
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {});
       _syncPrompt();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(failureText('送信に失敗しました', e))));
-      return;
+      return false;
     }
     _watchUntil = DateTime.now().add(_watchFor);
     await Future<void>.delayed(_afterSendDelay);
@@ -311,13 +320,120 @@ class _AdventurePageState extends State<AdventurePage> {
     await Future<void>.delayed(_settleDelay);
     await _refresh();
     _sending = false;
-    if (!mounted) return;
+    if (!mounted) return true;
     setState(() {});
     _syncPrompt();
+    return true;
+  }
+
+  void _notice(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// 施設のボタンで宣言する。一覧（?dec）が開いていなければ開き、その施設の手段を選ぶ。
+  /// 手段が1つならそのまま選び、いくつもあれば窓で選んでもらう。宣言の確認は、いつもの窓で開く。
+  Future<void> _declareFacility(String facility, String action) async {
+    if (_declaring || _processing) return;
+    final current = _status;
+    if (current == null || current.battle) return;
+    setState(() => _declaring = true);
+    try {
+      if (!current.hasMenu) {
+        if (current.prompt != null) {
+          _notice('宣言の途中です。先に続きを済ませてください。');
+          return;
+        }
+        if (!await _send('?dec')) return;
+        final deadline = DateTime.now().add(_answerWait);
+        while (mounted &&
+            !(_status?.hasMenu ?? false) &&
+            DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(_menuPoll);
+          await _refresh();
+        }
+      }
+      final status = _status;
+      if (!mounted) return;
+      if (status == null || !status.hasMenu || !status.prompt!.forMe) {
+        _notice('宣言の一覧を開けませんでした。少し待ってから、もう一度お試しください。');
+        return;
+      }
+      final matches = choicesForFacility(
+        status.prompt!.choices,
+        facility: facility,
+        action: action,
+        area: status.area.name,
+        facilities: [for (final f in status.area.facilities) f.name],
+      );
+      if (matches.isEmpty) {
+        _notice('今は「$facility」で$actionを宣言できません。');
+        return;
+      }
+      final chosen = matches.length == 1
+          ? matches.single
+          : await _pickFacilityChoice(facility, action, matches);
+      if (chosen == null || !mounted) return;
+      await _send('?s ${chosen.value}');
+    } finally {
+      if (mounted) setState(() => _declaring = false);
+    }
+  }
+
+  /// 施設の手段（お買い物の品・採取の対象など）を窓で選ぶ。やめたら null。
+  Future<AdventureChoice?> _pickFacilityChoice(
+    String facility,
+    String action,
+    List<AdventureChoice> choices,
+  ) {
+    final (color, icon, _) = _kindStyle(_actionKind(action));
+    return showModalBottomSheet<AdventureChoice>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _FacilityChoiceSheet(
+        title: '$facility・$action',
+        choices: choices,
+        color: color,
+        icon: icon,
+        onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
+      ),
+    );
+  }
+
+  /// 「ログ」：現在地のエリアのチャンネルの記録を開く。
+  Future<void> _openLog() async {
+    if (_logOpen) return;
+    _logOpen = true;
+    try {
+      Future<AdventureLog> load() =>
+          widget.session.adventure.log(me: widget.session.userId);
+      final log = await load();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => AdventureLogSheet(
+          initial: log,
+          load: load,
+          send: (message) => widget.session.adventure.send(
+            message: message,
+            appUserId: widget.session.userId,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('adventure log error: $e');
+      _notice(failureText('ログを読めませんでした', e));
+    } finally {
+      _logOpen = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final status = _status;
     return GardenPage(
       header: PageHeader(
         title: '冒険',
@@ -325,6 +441,26 @@ class _AdventurePageState extends State<AdventurePage> {
         onMenu: widget.onOpenMenu,
       ),
       body: _body(),
+      footer: [
+        if (status != null && !_needsLogin)
+          Row(
+            children: [
+              BattleLogButton(onTap: _openLog),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  status.channel.isEmpty ? '' : '#${status.channel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.inkSoft,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -401,12 +537,12 @@ class _AdventurePageState extends State<AdventurePage> {
               busy: _processing,
               onStart: () => _send('?dec'),
             ),
-          if (_log.isNotEmpty) ...[
+          if (_latest case final latest?) ...[
             const SizedBox(height: 14),
-            _LogCard(
-              messages: _log,
-              mention: _mention,
-              onClear: () => setState(_log.clear),
+            _LatestCard(
+              text: plainLogText(latest, _mention),
+              onOpen: _openLog,
+              onClear: () => setState(() => _latest = null),
             ),
           ],
           if (area.flavor.isNotEmpty) ...[
@@ -415,7 +551,15 @@ class _AdventurePageState extends State<AdventurePage> {
           ],
           if (area.facilities.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _FacilityList(facilities: area.facilities, town: area.town),
+            _FacilityList(
+              facilities: area.facilities,
+              town: area.town,
+              busy: _declaring || _processing,
+              // 戦闘中・ほかの方の宣言中は押せない
+              onDeclare: status.battle || (prompt != null && !prompt.forMe)
+                  ? null
+                  : _declareFacility,
+            ),
           ],
         ],
       ),
@@ -1098,61 +1242,72 @@ class _BattleBanner extends StatelessWidget {
   );
 }
 
-/// 宣言のあとに Bot が知らせた結果。
-class _LogCard extends StatelessWidget {
-  const _LogCard({
-    required this.messages,
-    required this.mention,
+/// 発言の本文（宛先とコードブロックの囲みを外したもの）。
+String plainLogText(DiscordMessage message, RegExp mention) => [
+  for (final part in splitDiscordCodeBlocks(
+    message.content.replaceAll(mention, ''),
+  ))
+    part.text,
+].join('\n').trim();
+
+/// 操作のあとに Bot が知らせた、最新のできごと。長くても3行までにして、押すとログを開く。
+class _LatestCard extends StatelessWidget {
+  const _LatestCard({
+    required this.text,
+    required this.onOpen,
     required this.onClear,
   });
 
-  final List<DiscordMessage> messages;
-  final RegExp mention;
+  final String text;
+  final VoidCallback onOpen;
   final VoidCallback onClear;
 
-  String _plain(String content) => [
-    for (final part in splitDiscordCodeBlocks(content.replaceAll(mention, '')))
-      part.text,
-  ].join('\n').trim();
-
   @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionTitle(
-          icon: Icons.local_florist_rounded,
-          title: 'できごと',
-          trailing: IconButton(
-            tooltip: '消す',
-            onPressed: onClear,
-            icon: const Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: AppColors.inkSoft,
-            ),
-            visualDensity: VisualDensity.compact,
-          ),
-        ),
-        for (final m in messages)
-          if (_plain(m.content).isNotEmpty)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              decoration: BoxDecoration(
-                color: AppColors.blush.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                _plain(m.content),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.ink,
-                  height: 1.5,
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: onOpen,
+      child: _Card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SectionTitle(
+              icon: Icons.local_florist_rounded,
+              title: 'さいきんのできごと',
+              trailing: IconButton(
+                tooltip: '消す',
+                onPressed: onClear,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppColors.inkSoft,
                 ),
+                visualDensity: VisualDensity.compact,
               ),
             ),
-      ],
+            const SizedBox(height: 6),
+            Text(
+              text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.ink,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'タップでログを開く',
+                style: TextStyle(fontSize: 11, color: AppColors.inkSoft),
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -1224,12 +1379,31 @@ IconData facilityActionIcon(String action) {
   return Icons.star_rounded;
 }
 
-/// 施設と、そこでできること。
+/// 施設の行動（宿泊・購入・採取）に当たる、宣言の手段の種類。
+AdventureChoiceKind _actionKind(String action) => switch (action) {
+  '宿泊' => AdventureChoiceKind.lodging,
+  '購入' => AdventureChoiceKind.shop,
+  '採取' => AdventureChoiceKind.gathering,
+  _ => AdventureChoiceKind.skill,
+};
+
+/// 施設と、そこでできること。1列に並べ、行動はボタンにする（宿泊・購入・採取は宣言できる。ほかはまだ押せない）。
 class _FacilityList extends StatelessWidget {
-  const _FacilityList({required this.facilities, required this.town});
+  const _FacilityList({
+    required this.facilities,
+    required this.town,
+    required this.busy,
+    required this.onDeclare,
+  });
 
   final List<AdventureFacility> facilities;
   final bool town;
+
+  /// 宣言を進めているあいだ（ボタンを押せない）。
+  final bool busy;
+
+  /// 施設の行動を宣言する（null なら押せない）。
+  final void Function(String facility, String action)? onDeclare;
 
   @override
   Widget build(BuildContext context) => _Card(
@@ -1239,36 +1413,33 @@ class _FacilityList extends StatelessWidget {
         _SectionTitle(
           icon: town ? Icons.storefront_rounded : Icons.signpost_rounded,
           title: town ? '町の施設' : 'エリアの見どころ',
+          trailing: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
         ),
-        const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = 8.0;
-            final columns = constraints.maxWidth >= 280 ? 2 : 1;
-            final width =
-                (constraints.maxWidth - gap * (columns - 1)) / columns;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final f in facilities)
-                  SizedBox(
-                    width: width,
-                    child: _FacilityTile(facility: f),
-                  ),
-              ],
-            );
-          },
-        ),
+        for (final f in facilities) ...[
+          const SizedBox(height: 8),
+          _FacilityTile(
+            facility: f,
+            onDeclare: busy || onDeclare == null
+                ? null
+                : (action) => onDeclare!(f.name, action),
+          ),
+        ],
       ],
     ),
   );
 }
 
 class _FacilityTile extends StatelessWidget {
-  const _FacilityTile({required this.facility});
+  const _FacilityTile({required this.facility, required this.onDeclare});
 
   final AdventureFacility facility;
+  final ValueChanged<String>? onDeclare;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1312,42 +1483,144 @@ class _FacilityTile extends StatelessWidget {
         if (facility.actions.isNotEmpty) ...[
           const SizedBox(height: 8),
           Wrap(
-            spacing: 4,
-            runSpacing: 4,
+            spacing: 6,
+            runSpacing: 6,
             children: [
               for (final a in facility.actions)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.blush.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        facilityActionIcon(a),
-                        size: 12,
-                        color: AppColors.raspberry,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        a,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                    ],
-                  ),
+                _FacilityActionButton(
+                  action: a,
+                  declarable: adventureDeclarableActions.contains(a),
+                  onTap: onDeclare == null ? null : () => onDeclare!(a),
                 ),
             ],
           ),
         ],
       ],
+    ),
+  );
+}
+
+/// 施設の行動のボタン。宣言できるものは苺色、まだのものは灰色で押せない。長い名前は折り返す。
+class _FacilityActionButton extends StatelessWidget {
+  const _FacilityActionButton({
+    required this.action,
+    required this.declarable,
+    required this.onTap,
+  });
+
+  final String action;
+
+  /// 宣言できる行動か（false はまだ未実装）。
+  final bool declarable;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = declarable && onTap != null;
+    final Color fg = declarable ? AppColors.raspberry : const Color(0xFFB4ABAF);
+    final label = Text(
+      action,
+      softWrap: true,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: declarable ? FontWeight.bold : FontWeight.normal,
+        color: declarable ? AppColors.ink : const Color(0xFF9E9599),
+        height: 1.35,
+      ),
+    );
+    final body = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: declarable
+            ? AppColors.blush.withValues(alpha: enabled ? 0.55 : 0.3)
+            : const Color(0xFFF1EEEF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: declarable
+              ? AppColors.raspberry.withValues(alpha: enabled ? 0.45 : 0.2)
+              : const Color(0xFFE2DDDF),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(facilityActionIcon(action), size: 14, color: fg),
+          const SizedBox(width: 4),
+          Flexible(child: label),
+          if (declarable) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 15, color: fg),
+          ],
+        ],
+      ),
+    );
+    return Tooltip(
+      message: declarable ? '$actionを宣言する' : 'まだ使えません',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: enabled ? onTap : null,
+          child: Opacity(
+            opacity: enabled || !declarable ? 1 : 0.6,
+            child: body,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 施設の手段（お買い物の品・採取の対象）を選ぶ窓。
+class _FacilityChoiceSheet extends StatelessWidget {
+  const _FacilityChoiceSheet({
+    required this.title,
+    required this.choices,
+    required this.color,
+    required this.icon,
+    required this.onChoose,
+  });
+
+  final String title;
+  final List<AdventureChoice> choices;
+  final Color color;
+  final IconData icon;
+  final ValueChanged<AdventureChoice> onChoose;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      ),
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: glassCard(radius: 24, opacity: 0.97),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SectionTitle(icon: icon, title: title, color: color),
+          const SizedBox(height: 8),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final c in choices)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: _ChoiceTile(
+                      choice: c,
+                      color: color,
+                      icon: icon,
+                      onTap: () => onChoose(c),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

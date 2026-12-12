@@ -6,6 +6,8 @@ class AdventureStatus {
     required this.name,
     required this.area,
     this.battle = false,
+    this.channel = '',
+    this.areaChannel = false,
     this.prompt,
   });
 
@@ -18,6 +20,8 @@ class AdventureStatus {
           ? AdventureArea.fromJson(area)
           : const AdventureArea(name: ''),
       battle: json['battle'] == true,
+      channel: json['channel']?.toString() ?? '',
+      areaChannel: json['areaChannel'] == true,
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
           : null,
@@ -32,6 +36,12 @@ class AdventureStatus {
 
   /// 戦闘の画面が開いているか（遭遇・探索・戦闘中）。このときの案内はバトルの画面で出す。
   final bool battle;
+
+  /// 宣言の案内と結果を出すチャンネルの名前（現在地のエリアのチャンネル。無ければアプリのチャンネル）。
+  final String channel;
+
+  /// エリアのチャンネルか（false ならエリアにチャンネルが登録されておらず、アプリのチャンネル）。
+  final bool areaChannel;
 
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
@@ -190,4 +200,50 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
     for (final e in entries)
       AdventureChoiceGroup(kind: e.key.$1, title: e.key.$2, choices: e.value),
   ];
+}
+
+/// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。
+const adventureDeclarableActions = {'宿泊', '購入', '採取'};
+
+/// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
+/// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
+List<AdventureChoice> choicesForFacility(
+  List<BattleChoice> choices, {
+  required String facility,
+  required String action,
+  required String area,
+  Iterable<String> facilities = const [],
+}) {
+  final result = <AdventureChoice>[];
+  for (final c in choices) {
+    var label = c.label.trim();
+    int? price;
+    final m = _price.firstMatch(label);
+    if (m != null) {
+      price = int.tryParse(m.group(1)!);
+      label = label.substring(0, m.start);
+    }
+    final parts = label.split('・');
+    if (parts.length < 2 || parts.first != action) continue;
+    final rest = parts.sublist(1);
+    String? title;
+    switch (action) {
+      case '宿泊':
+        if (rest.join('・') == facility) title = '$facilityに泊まる';
+      case '購入':
+      case '採取':
+        if (rest.length >= 2 && rest.first == facility) {
+          title = rest.sublist(1).join('・');
+        } else if (action == '採取' &&
+            facility == area &&
+            (rest.length == 1 || !facilities.contains(rest.first))) {
+          // エリア全体の採取（施設の名前が付かない）
+          title = rest.join('・');
+        }
+    }
+    if (title != null) {
+      result.add(AdventureChoice(value: c.value, title: title, price: price));
+    }
+  }
+  return result;
 }

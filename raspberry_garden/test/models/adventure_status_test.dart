@@ -96,4 +96,54 @@ void main() {
     expect(groups[4].choices.single.title, '薬草');
     expect(groups[6].choices.single.title, '《ヒール》');
   });
+
+  test('宣言の案内を出すチャンネルを読む', () {
+    final status = AdventureStatus.fromJson({
+      'name': 'ゾルファ',
+      'area': {'name': 'アルゼーペン'},
+      'channel': 'アルゼーペン',
+      'areaChannel': true,
+    });
+    expect(status.channel, 'アルゼーペン');
+    expect(status.areaChannel, isTrue);
+    final fallback = AdventureStatus.fromJson({'name': 'ゾルファ'});
+    expect(fallback.channel, '');
+    expect(fallback.areaChannel, isFalse);
+  });
+
+  test('施設の行動（宿泊・購入・採取）に当たる手段を選ぶ', () {
+    const choices = [
+      BattleChoice(value: '1', label: '宿泊・酒場宿（50ジルダ）'),
+      BattleChoice(value: '2', label: '購入・市場・ポーション×1（20ジルダ）'),
+      BattleChoice(value: '3', label: '購入・道具屋・ロープ×1（5ジルダ）'),
+      BattleChoice(value: '4', label: '購入・市場・薬草×3（12ジルダ）'),
+      BattleChoice(value: '5', label: '採取・果樹園・りんご'),
+      BattleChoice(value: '6', label: '採取・浜辺の貝殻'),
+      BattleChoice(value: '7', label: '《ヒール》'),
+    ];
+    const facilities = ['アルゼーペン', '酒場宿', '市場', '道具屋', '果樹園'];
+    List<AdventureChoice> pick(String facility, String action) =>
+        choicesForFacility(
+          choices,
+          facility: facility,
+          action: action,
+          area: 'アルゼーペン',
+          facilities: facilities,
+        );
+
+    final inn = pick('酒場宿', '宿泊');
+    expect(inn.single.value, '1');
+    expect(inn.single.title, '酒場宿に泊まる');
+    expect(inn.single.price, 50);
+
+    final market = pick('市場', '購入');
+    expect([for (final c in market) c.value], ['2', '4']);
+    expect([for (final c in market) c.title], ['ポーション×1', '薬草×3']);
+    expect(market.last.price, 12);
+
+    expect(pick('果樹園', '採取').single.title, 'りんご');
+    // エリア全体の採取は、施設の名前が付かない
+    expect(pick('アルゼーペン', '採取').single.title, '浜辺の貝殻');
+    expect(pick('酒場宿', '購入'), isEmpty);
+  });
 }
