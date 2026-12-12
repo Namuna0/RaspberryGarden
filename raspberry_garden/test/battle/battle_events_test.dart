@@ -282,4 +282,36 @@ void main() {
       expect(delays, [Duration.zero, Duration.zero, gap, gap]);
     });
   });
+
+  test('カウンターがあるときは、起点の行動 → カウンターのスキル名とサイコロ → ダメージの順に出す', () {
+    final tracker = BattleEventTracker()..update(_status(seq: 1));
+    // 起点の発動ロールは、カウンターを選ぶ前に届く
+    final first = tracker.update(
+      _status(
+        seq: 2,
+        events: [
+          {..._event(2, 'roll', actorId: 'e', ok: true, text: '《噛みつき》'), 'roll': 49, 'target': 30},
+        ],
+      ),
+    );
+    expect(first.single.roll, 49);
+
+    // 解決では、起点のスキル・カウンターのスキル・受けたダメージの順に届く
+    final out = tracker.update(
+      _status(
+        seq: 6,
+        events: [
+          _event(3, 'skill', actorId: 'e', ok: true, text: '《噛みつき》成功'),
+          {..._event(4, 'skill', actorId: 'a', ok: true, text: 'カウンター《返し斬り》成功'), 'roll': 61, 'target': 40},
+          {..._event(5, 'hit', actorId: 'a', text: '物理'), 'amount': 30},
+          {..._event(6, 'hit', actorId: 'e', text: '物理'), 'amount': 20},
+        ],
+      ),
+    );
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    final delays = playbackDelays(out, stepGap: gap, afterRoll: after);
+    // 起点のスキル名 → カウンターのスキル名とサイコロ → サイコロが止まってから両方のダメージ
+    expect(delays, [Duration.zero, gap, gap + after, gap + after]);
+  });
 }
