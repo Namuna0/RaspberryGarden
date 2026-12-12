@@ -1,3 +1,4 @@
+
 workflows:
   ios-release:
     name: iOS Release Build
@@ -19,9 +20,23 @@ workflows:
     scripts:
       - flutter pub get
       - xcode-project use-profiles
-      # APP_API_KEY が空のままビルドすると、アプリは空のキーで通信して 401 になるため、ここで止める。
-      - 'test -n "$APP_API_KEY" || { echo "APP_API_KEY が空です。Codemagic の環境変数に、Railway の APP_API_KEY と同じ値を入れてください。"; exit 1; }'
-      - flutter build ipa --release --dart-define=APP_API_KEY=$APP_API_KEY --export-options-plist=/Users/builder/export_options.plist
+
+      - name: Check API Key
+        script: |
+          if [ -z "$APP_API_KEY" ]; then
+            echo "APP_API_KEY が設定されていません。"
+            exit 1
+          fi
+
+      - name: Build iOS Release
+        script: |
+          BUILD_VERSION=$((PROJECT_BUILD_NUMBER + 1))
+          echo "Build number: $BUILD_VERSION"
+
+          flutter build ipa --release \
+            --dart-define="APP_API_KEY=$APP_API_KEY" \
+            --build-number="$BUILD_VERSION" \
+            --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -52,9 +67,23 @@ workflows:
     scripts:
       - flutter pub get
       - xcode-project use-profiles
-      # APP_API_KEY が空のままビルドすると、アプリは空のキーで通信して 401 になるため、ここで止める。
-      - 'test -n "$APP_API_KEY" || { echo "APP_API_KEY が空です。Codemagic の環境変数に、Railway の APP_API_KEY と同じ値を入れてください。"; exit 1; }'
-      - flutter build ipa --release --dart-define=APP_API_KEY=$APP_API_KEY --export-options-plist=/Users/builder/export_options.plist
+
+      - name: Check API Key
+        script: |
+          if [ -z "$APP_API_KEY" ]; then
+            echo "APP_API_KEY が設定されていません。"
+            exit 1
+          fi
+
+      - name: Build iOS Ad Hoc
+        script: |
+          BUILD_VERSION=$((PROJECT_BUILD_NUMBER + 1))
+          echo "Build number: $BUILD_VERSION"
+
+          flutter build ipa --release \
+            --dart-define="APP_API_KEY=$APP_API_KEY" \
+            --build-number="$BUILD_VERSION" \
+            --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa
