@@ -78,6 +78,9 @@ class _Server {
   List<Map<String, Object?>> messages = [];
   final List<String> sent = [];
 
+  /// ログから送った発言。
+  final List<String> posted = [];
+
   /// 送られた操作に、Bot の代わりに返す。
   void Function(String command)? onCommand;
 
@@ -99,6 +102,19 @@ class _Server {
                     as String;
             sent.add(command);
             onCommand?.call(command);
+            return _json({'ok': true});
+          case '/api/adventure/send':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            posted.add(body['message'] as String);
+            messages = [
+              ...messages,
+              {
+                'user': '【Raspberry Garden】ゾルファ',
+                'content': body['message'],
+                'time': '2026-12-12T00:01:00Z',
+                'fromApp': true,
+              },
+            ];
             return _json({'ok': true});
           case '/api/adventure/log':
             return _json({'channel': 'アルゼーペン', 'messages': messages});
@@ -321,9 +337,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('まだ宣言できない行動は押せず、長い名前は折り返す（狭い画面でもはみ出さない）', (
-    tester,
-  ) async {
+  testWidgets('まだ宣言できない行動は押せず、長い名前は折り返す（狭い画面でもはみ出さない）', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -372,6 +386,30 @@ void main() {
     final first = tester.getTopLeft(find.text('ふたつめ')).dy;
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('冒険のログから、エリアのチャンネルへ発言できる', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('ログ'));
+    await _settle(tester, 10);
+    expect(find.text('#アルゼーペン に送る（コマンドも可）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'こんにちは');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester, 30);
+    expect(server.posted, ['こんにちは']);
+    expect(server.sent, isEmpty);
+    // 送った発言が記録に出て、入力欄は空になる
+    expect(find.text('こんにちは'), findsOneWidget);
+    expect(find.textContaining('【Raspberry Garden】ゾルファ'), findsOneWidget);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
   });

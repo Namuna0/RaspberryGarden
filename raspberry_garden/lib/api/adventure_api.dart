@@ -27,6 +27,17 @@ class AdventureApi {
     });
   }
 
+  /// ログから発言する。現在地のエリアのチャンネルに出し、コマンドならそのチャンネルで実行される。
+  Future<void> send({
+    required String message,
+    required String appUserId,
+  }) async {
+    await _api.post('/api/adventure/send', {
+      'message': message,
+      'appUserId': appUserId,
+    });
+  }
+
   /// 現在地のエリアのチャンネルの最近の発言（古い順）。
   Future<AdventureLog> log({required String me}) async {
     final data =

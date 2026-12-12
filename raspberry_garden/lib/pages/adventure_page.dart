@@ -414,7 +414,14 @@ class _AdventurePageState extends State<AdventurePage> {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (_) => AdventureLogSheet(initial: log, load: load),
+        builder: (_) => AdventureLogSheet(
+          initial: log,
+          load: load,
+          send: (message) => widget.session.adventure.send(
+            message: message,
+            appUserId: widget.session.userId,
+          ),
+        ),
       );
     } catch (e) {
       debugPrint('adventure log error: $e');
