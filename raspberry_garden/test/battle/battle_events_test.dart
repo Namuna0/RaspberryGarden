@@ -314,4 +314,29 @@ void main() {
     // 起点のスキル名 → カウンターのスキル名とサイコロ → サイコロが止まってから両方のダメージ
     expect(delays, [Duration.zero, gap, gap + after, gap + after]);
   });
+
+  test('結果（ダメージ・回復と HP の変化）は、最後の行動のサイコロが止まってから見せる', () {
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    BattleCallout c(int id, int step, {double? roll, bool hit = false}) =>
+        BattleCallout(
+          id: id,
+          text: '',
+          tone: BattleTone.neutral,
+          actorId: 'A',
+          step: step,
+          roll: roll,
+          impact: hit ? BattleImpact.physical : null,
+        );
+    expect(resultDelay([], stepGap: gap, afterRoll: after), Duration.zero);
+    // 発動ロールのある回復（ダメージの出来事は無い）
+    expect(resultDelay([c(1, 0, roll: 61)], stepGap: gap, afterRoll: after), after);
+    // 起点（ロールは前に出した）→ カウンター（ロール）→ ダメージ
+    expect(
+      resultDelay([c(1, 0), c(2, 1, roll: 61), c(3, 1, hit: true)], stepGap: gap, afterRoll: after),
+      gap + after,
+    );
+    // ロールの無い行動は待たない
+    expect(resultDelay([c(1, 0), c(2, 0, hit: true)], stepGap: gap, afterRoll: after), Duration.zero);
+  });
 }

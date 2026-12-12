@@ -97,6 +97,26 @@ class _BattlePageState extends State<BattlePage> {
   final List<BattleCallout> _callouts = [];
   final List<BattleCallout> _notes = [];
 
+  /// サイコロが転がっている間（止まると完了する）。この間に届いた結果は、止まってから見せる。
+  Completer<void>? _diceDone;
+  int _diceToken = 0;
+
+  /// 結果を見せるまでの間、戦場に出しておく前のキャラクター（前の HP のまま見せる）。
+  List<BattleActor>? _heldActors;
+  int _heldToken = 0;
+
+  /// サイコロを転がし始めた。止まるまで（_afterRoll の間）、次の結果を待たせる。
+  void _holdDice() {
+    final done = _diceDone ?? Completer<void>();
+    _diceDone = done;
+    final token = ++_diceToken;
+    _later(_afterRoll, () {
+      if (token != _diceToken) return;
+      _diceDone = null;
+      if (!done.isCompleted) done.complete();
+    });
+  }
+
   /// キャラクターごとの最後の発動ロール。カウンターを選んでいる間は、起点の行動をした人の達成値を残す。
   final Map<String, BattleCallout> _lastRolls = {};
 
@@ -136,6 +156,8 @@ class _BattlePageState extends State<BattlePage> {
     for (final t in _stepTimers) {
       t.cancel();
     }
+    // 待っている読み直しを終わらせる（画面を閉じた後は何もしない）
+    if (_diceDone case final done? when !done.isCompleted) done.complete();
     _sheet.dispose();
     super.dispose();
   }
@@ -172,7 +194,19 @@ class _BattlePageState extends State<BattlePage> {
         await Future<void>.delayed(_sheetCloseDelay);
         if (!mounted) return;
       }
+      // 前の行動のサイコロがまだ転がっているときは、止まるまで待ってから見せる
+      //（サイコロの途中で、ダメージや回復の数字・HP の変化を出さない）。
+      if ((floats.isNotEmpty || fresh.isNotEmpty) && _diceDone != null) {
+        await _diceDone!.future;
+        if (!mounted) return;
+      }
       final delays = playbackDelays(
+        fresh,
+        stepGap: _stepGap,
+        afterRoll: _afterRoll,
+      );
+      // ダメージ・回復の数字と HP の変化は、この行動のサイコロが止まってから見せる
+      final resultAt = resultDelay(
         fresh,
         stepGap: _stepGap,
         afterRoll: _afterRoll,
@@ -181,20 +215,36 @@ class _BattlePageState extends State<BattlePage> {
         hasFloats: floats.isNotEmpty,
         fresh: fresh,
         delays: delays,
+        floatDelay: resultAt,
       );
+      final previousActors = _status.actors;
       setState(() {
         _serverBusy = false;
         _status = status;
         _error = null;
         // 戦闘が終わったら、残しておいた達成値も消す
         if (!status.inCombat || !status.started) _lastRolls.clear();
-        _floats.addAll(floats);
+        if (resultAt == Duration.zero) {
+          _floats.addAll(floats);
+        } else if (status.inCombat && status.started) {
+          _heldActors ??= previousActors;
+        }
       });
+      if (resultAt > Duration.zero) {
+        final token = ++_heldToken;
+        _later(resultAt, () {
+          if (!mounted) return;
+          setState(() {
+            if (token == _heldToken) _heldActors = null;
+            _floats.addAll(floats);
+          });
+        });
+      }
       // 案内が変わったら、送った案内の鍵を外す（次の案内は、もう一度押せる）。
       if (_answeredKey != null && _shownContent().prompt.key != _answeredKey) _answeredKey = null;
       _syncPrompt();
       for (final f in floats) {
-        _later(_floatDuration, () {
+        _later(resultAt + _floatDuration, () {
           if (mounted) setState(() => _floats.removeWhere((x) => x.id == f.id));
         });
       }
@@ -207,6 +257,7 @@ class _BattlePageState extends State<BattlePage> {
             (onActor ? _callouts : _notes).add(c);
             if (onActor && c.roll != null) _lastRolls[c.actorId] = c;
           });
+          if (c.roll != null) _holdDice();
           _later(onActor ? _calloutDuration : _noteDuration, () {
             if (!mounted) return;
             setState(
@@ -235,8 +286,9 @@ class _BattlePageState extends State<BattlePage> {
     required bool hasFloats,
     required List<BattleCallout> fresh,
     required List<Duration> delays,
+    Duration floatDelay = Duration.zero,
   }) {
-    var longest = hasFloats ? _floatDuration : Duration.zero;
+    var longest = hasFloats ? floatDelay + _floatDuration : Duration.zero;
     for (final (i, c) in fresh.indexed) {
       // 後の行動ほど遅れて出るので、その分も待つ
       final d =
@@ -585,6 +637,7 @@ class _BattlePageState extends State<BattlePage> {
     } else {
       body = BattleField(
         status: _status,
+        actors: _heldActors,
         floats: _floats,
         callouts: _callouts,
         notes: _notes,

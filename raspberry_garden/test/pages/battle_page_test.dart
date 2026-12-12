@@ -246,4 +246,71 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('サイコロが止まるまでは、回復の数字も HP の変化も出さない', (tester) async {
+    Map<String, Object?> withHp(int hp, {int seq = 1, List<Map<String, Object?>> events = const []}) => {
+      ..._status(seq: seq, events: events),
+      'actors': [
+        {
+          'id': 'A',
+          'name': 'ゾルファ',
+          'team': '味方',
+          'mine': true,
+          'resources': [
+            {'name': 'HP', 'value': hp, 'max': 100},
+          ],
+        },
+        {'id': 'E', 'name': 'スライム', 'team': '敵', 'isNpc': true, 'resources': []},
+      ],
+    };
+    var status = withHp(50);
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async => _json(status)),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('HP 50/100'), findsOneWidget);
+
+    status = withHp(
+      80,
+      seq: 2,
+      events: [
+        {
+          'seq': 2,
+          'kind': 'skill',
+          'actorId': 'A',
+          'actor': 'ゾルファ',
+          'ok': true,
+          'text': '《ヒール》成功',
+          'roll': 61,
+          'target': 40,
+        },
+      ],
+    );
+    var rolling = false;
+    for (var i = 0; i < 60 && !rolling; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      rolling = find.byType(BattleRollDice).evaluate().isNotEmpty;
+    }
+    expect(rolling, isTrue);
+    // サイコロが転がっている間は、前の HP のまま。回復の数字も出さない
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('HP 50/100'), findsOneWidget);
+    expect(find.text('+30'), findsNothing);
+
+    // サイコロが止まってから、回復の数字と HP の変化を見せる
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('61 目標値40'), findsOneWidget);
+    expect(find.text('HP 80/100'), findsOneWidget);
+    expect(find.text('+30'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

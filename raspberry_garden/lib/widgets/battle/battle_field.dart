@@ -23,7 +23,12 @@ class BattleField extends StatelessWidget {
     this.notes = const [],
     this.describeState,
     this.lastRolls = const {},
+    this.actors,
   });
+
+  /// 戦場に出すキャラクター（HP などの見え方）。無ければ status のもの。
+  /// サイコロが止まるまでは、前の HP のまま見せるときに使う。
+  final List<BattleActor>? actors;
 
   /// キャラクターごとの最後の発動ロール（達成値を残しておく）。
   final Map<String, BattleCallout> lastRolls;
@@ -48,8 +53,9 @@ class BattleField extends StatelessWidget {
       );
     }
 
-    final enemies = status.actors.where((a) => !a.isAlly).toList();
-    final allies = status.actors.where((a) => a.isAlly).toList();
+    final shown = actors ?? status.actors;
+    final enemies = shown.where((a) => !a.isAlly).toList();
+    final allies = shown.where((a) => a.isAlly).toList();
 
     return LayoutBuilder(
       builder: (context, constraints) {

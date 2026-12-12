@@ -137,6 +137,8 @@ class BattleUnit extends StatelessWidget {
                               color: impacts.last.impact == BattleImpact.magic
                                   ? _impactMagic
                                   : _impactPhysical,
+                              slash:
+                                  impacts.last.impact != BattleImpact.magic,
                             ),
                           ),
                       ],
@@ -252,22 +254,28 @@ class BattleUnit extends StatelessWidget {
 
 /// 攻撃を受けたときの衝撃。アイコンの上で、光がはじけて、輪と火花が広がって消える。
 class _ImpactBurst extends StatelessWidget {
-  const _ImpactBurst({super.key, required this.color});
+  const _ImpactBurst({super.key, required this.color, this.slash = false});
 
-  /// アイコンの外へはみ出す幅（上下左右）。
-  static const double overhang = 18;
+  /// アイコンの外へはみ出す幅（上下左右）。攻撃を受けたと一目で分かるよう、大きめに広げる。
+  static const double overhang = 34;
+
+  /// 演出の長さ。
+  static const duration = Duration(milliseconds: 800);
 
   final Color color;
+
+  /// 〈物理〉の斬撃の線を描くか。
+  final bool slash;
 
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 520),
+        duration: duration,
         builder: (context, t, _) => CustomPaint(
           size: const Size.square(_Portrait._size + overhang * 2),
-          painter: _ImpactPainter(t: t, color: color),
+          painter: _ImpactPainter(t: t, color: color, slash: slash),
         ),
       ),
     );
@@ -275,11 +283,16 @@ class _ImpactBurst extends StatelessWidget {
 }
 
 class _ImpactPainter extends CustomPainter {
-  const _ImpactPainter({required this.t, required this.color});
+  const _ImpactPainter({
+    required this.t,
+    required this.color,
+    this.slash = false,
+  });
 
   /// 演出の進み具合（0〜1）。1 で何も描かない。
   final double t;
   final Color color;
+  final bool slash;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -288,6 +301,17 @@ class _ImpactPainter extends CustomPainter {
     final radius = size.shortestSide / 2;
     final grow = Curves.easeOutCubic.transform(t);
     final fade = (1 - t).clamp(0.0, 1.0).toDouble();
+
+    // 肖像そのものを、受けた攻撃の色で光らせる（点滅して消える）。
+    final tint = (1 - t / 0.5).clamp(0.0, 1.0).toDouble();
+    if (tint > 0) {
+      final blink = 0.6 + 0.4 * math.cos(t * math.pi * 8).abs();
+      canvas.drawCircle(
+        center,
+        _Portrait._size / 2 + 2,
+        Paint()..color = color.withValues(alpha: 0.6 * tint * blink),
+      );
+    }
 
     // はじける光（はじめに強く、すぐ消える）。
     final flash = (1 - t / 0.45).clamp(0.0, 1.0).toDouble();
@@ -319,8 +343,8 @@ class _ImpactPainter extends CustomPainter {
       radius * (0.3 + 0.7 * grow),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4 * fade + 0.5
-        ..color = color.withValues(alpha: 0.9 * fade),
+        ..strokeWidth = 6 * fade + 1
+        ..color = color.withValues(alpha: 0.95 * fade),
     );
 
     // 外へ飛ぶ火花（8本。長さを交互に変える）。
@@ -333,17 +357,49 @@ class _ImpactPainter extends CustomPainter {
       final reach = i.isEven ? 1.0 : 0.78;
       final from = radius * (0.25 + 0.5 * grow) * reach;
       final to = radius * (0.45 + 0.55 * grow) * reach;
-      spark.strokeWidth = (i.isEven ? 3.5 : 2.5) * fade + 0.5;
+      spark.strokeWidth = (i.isEven ? 5 : 3.5) * fade + 1;
       canvas.drawLine(
         center + direction * from,
         center + direction * to,
         spark,
       );
     }
+
+    // 〈物理〉は、肖像を横切る斬撃の線を2本（すばやく伸びて、細くなって消える）。
+    if (slash) {
+      final reach = _Portrait._size * 0.75;
+      for (final (i, angle) in [(-math.pi / 4) * 3, -math.pi / 6].indexed) {
+        final start = i * 0.08;
+        final p = ((t - start) / 0.22).clamp(0.0, 1.0).toDouble();
+        if (p <= 0) continue;
+        final life = (1 - (t - start) / 0.7).clamp(0.0, 1.0).toDouble();
+        if (life <= 0) continue;
+        final direction = Offset(math.cos(angle), math.sin(angle));
+        final from = center - direction * reach;
+        final to = from + direction * (reach * 2 * Curves.easeOut.transform(p));
+        canvas.drawLine(
+          from,
+          to,
+          Paint()
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 7 * life + 1
+            ..color = color.withValues(alpha: 0.85 * life),
+        );
+        canvas.drawLine(
+          from,
+          to,
+          Paint()
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 2.5 * life + 0.5
+            ..color = Colors.white.withValues(alpha: life),
+        );
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(_ImpactPainter old) => old.t != t || old.color != color;
+  bool shouldRepaint(_ImpactPainter old) =>
+      old.t != t || old.color != color || old.slash != slash;
 }
 
 /// 丸い肖像。行動できる人は金色に光り、味方には小さなハートを付ける。
@@ -715,9 +771,13 @@ class _Shake extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 480),
+      duration: const Duration(milliseconds: 600),
       builder: (context, t, inner) => Transform.translate(
-        offset: Offset(math.sin(t * math.pi * 6) * 7 * (1 - t), 0),
+        // 攻撃を受けたと分かるよう、大きく揺らす（少し縦にも揺れる）
+        offset: Offset(
+          math.sin(t * math.pi * 7) * 11 * (1 - t),
+          math.cos(t * math.pi * 9) * 3 * (1 - t),
+        ),
         child: inner,
       ),
       child: child,
