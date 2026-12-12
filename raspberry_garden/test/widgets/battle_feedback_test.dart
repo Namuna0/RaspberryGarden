@@ -139,4 +139,18 @@ void main() {
     expect(float, greaterThan(pill));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('サイコロが転がっている間も、目標値を出しておく', (tester) async {
+    await tester.pumpWidget(
+      _host(const BattleRollDice(value: 49, target: 30, ok: true, seed: 5)),
+    );
+
+    // 転がっている途中（数字はまだ決まっていない）
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('目標値30'), findsOneWidget);
+
+    // 止まると、達成値が決まる
+    await tester.pumpAndSettle();
+    expect(find.text('49 目標値30'), findsOneWidget);
+  });
 }
