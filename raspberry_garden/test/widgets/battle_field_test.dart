@@ -49,15 +49,13 @@ void main() {
       ),
     );
 
-    final frame = tester.widget<Container>(
-      find
-          .descendant(
-            of: find.byType(BattleField),
-            matching: find.byType(Container),
-          )
-          .first,
+    // エリアが分からないときは、戦場の絵を出す
+    final image = tester.widget<Image>(
+      find.descendant(
+        of: find.byType(BattleBackdrop),
+        matching: find.byType(Image),
+      ),
     );
-    final image = (frame.decoration! as BoxDecoration).image!;
     expect((image.image as AssetImage).assetName, battleFieldImage);
     expect(image.fit, BoxFit.cover);
     // 絵のファイルが、アプリに入っている（読み込める）こと
@@ -280,14 +278,66 @@ void main() {
       actors: [_actor('e1', 'ゴブリン', '敵')],
     );
     await tester.pumpWidget(field(status));
-    final frame = tester.widget<Container>(
-      find
-          .descendant(
-            of: find.byType(BattleField),
-            matching: find.byType(Container),
-          )
-          .first,
+    final opacity = tester.widget<Opacity>(
+      find.descendant(
+        of: find.byType(BattleBackdrop),
+        matching: find.byType(Opacity),
+      ),
     );
-    expect((frame.decoration! as BoxDecoration).image!.opacity, 0.5);
+    expect(opacity.opacity, 0.5);
+  });
+
+  test('エリアの背景の絵の URL は「エリア名.jpg」。層のあるエリアは、層を除いた名前も試す', () {
+    expect(areaImageUrls('エッカの森（中腹）'), [
+      'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/area/%E3%82%A8%E3%83%83%E3%82%AB%E3%81%AE%E6%A3%AE%EF%BC%88%E4%B8%AD%E8%85%B9%EF%BC%89.jpg',
+    ]);
+    expect(areaImageUrls('ザナツダンジョン-旧市街-'), [
+      '$areaImageBase${Uri.encodeComponent('ザナツダンジョン-旧市街-')}.jpg',
+      '$areaImageBase${Uri.encodeComponent('ザナツダンジョン')}.jpg',
+    ]);
+    // 階層の番号が付いたエリアは、番号を除いたエリアの絵を使う
+    expect(areaImageUrls('無淵の花園-6-').last, '$areaImageBase${Uri.encodeComponent('無淵の花園')}.jpg');
+    expect(areaImageUrls('金翫洞穴-第3層-').last, '$areaImageBase${Uri.encodeComponent('金翫洞穴')}.jpg');
+    expect(areaImageUrls(''), isEmpty);
+  });
+
+  testWidgets('エリアの絵を読み込めないときは、戦場の絵を出す', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(
+          width: 300,
+          height: 200,
+          child: BattleBackdrop(area: 'エッカの森（中腹）'),
+        ),
+      ),
+    );
+    // 読み込み中も、戦場の絵を出しておく
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Image && w.image is NetworkImage,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == battleFieldImage,
+      ),
+      findsOneWidget,
+    );
+    // テストでは通信できない（読み込みに失敗する）。失敗しても、戦場の絵のまま
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == battleFieldImage,
+      ),
+      findsOneWidget,
+    );
   });
 }

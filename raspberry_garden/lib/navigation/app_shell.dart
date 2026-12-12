@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../pages/adventure_page.dart';
 import '../pages/battle_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
@@ -82,6 +83,12 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     final session = widget.session;
     final active = _section == section;
     return switch (section) {
+      AppSection.adventure => AdventurePage(
+          session: session,
+          active: active,
+          onOpenMenu: _open,
+          onOpenBattle: () => _show(AppSection.battle),
+        ),
       AppSection.chat => ChatPage(session: session, onOpenMenu: _open),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
       AppSection.battle => BattlePage(session: session, onOpenMenu: _open),

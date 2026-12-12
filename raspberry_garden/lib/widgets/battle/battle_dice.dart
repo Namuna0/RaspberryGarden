@@ -90,8 +90,8 @@ class BattleRollDice extends StatelessWidget {
               ),
               const SizedBox(width: 3),
               Text(
-                // 決まったら「49 目標値30」のように出す
-                target == null || !done
+                // 「49 目標値30」のように出す。目標値は、転がっている間も出しておく
+                target == null
                     ? wholeNumber(shown)
                     : '${wholeNumber(shown)} 目標値${wholeNumber(target!)}',
                 style: TextStyle(

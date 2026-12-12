@@ -113,3 +113,62 @@ class BattleEventTracker {
     _ => BattleTone.neutral,
   };
 }
+
+/// 届いた出来事を再生し始めるまでの待ち（fresh と同じ順）。
+/// 行動ごとに stepGap ずつ間を空ける。発動ロールのある行動では、受けたダメージを
+/// サイコロが止まってから（afterRoll の後に）出し、その分だけ後の行動も遅らせる。
+List<Duration> playbackDelays(
+  List<BattleCallout> fresh, {
+  required Duration stepGap,
+  required Duration afterRoll,
+}) {
+  final (:start, :rolled) = _stepStarts(fresh, stepGap, afterRoll);
+  return [
+    for (final c in fresh)
+      start[c.step]! +
+          (c.impact != null && rolled.contains(c.step)
+              ? afterRoll
+              : Duration.zero),
+  ];
+}
+
+/// 行動の結果（ダメージ・回復の数字と、HP の変化）を見せ始めるまでの待ち。
+/// 最後の行動に発動ロールがあれば、そのサイコロが止まってから見せる。
+Duration resultDelay(
+  List<BattleCallout> fresh, {
+  required Duration stepGap,
+  required Duration afterRoll,
+}) {
+  if (fresh.isEmpty) return Duration.zero;
+  final (:start, :rolled) = _stepStarts(fresh, stepGap, afterRoll);
+  final last = start.keys.reduce((a, b) => a > b ? a : b);
+  return start[last]! + (rolled.contains(last) ? afterRoll : Duration.zero);
+}
+
+/// 行動ごとの再生の始まり（行動の番号 → 待ち）と、発動ロールのある行動の番号。
+({Map<int, Duration> start, Set<int> rolled}) _stepStarts(
+  List<BattleCallout> fresh,
+  Duration stepGap,
+  Duration afterRoll,
+) {
+  final steps = {for (final c in fresh) c.step}.toList()..sort();
+  final rolled = {
+    for (final c in fresh)
+      if (c.roll != null) c.step,
+  };
+  final hit = {
+    for (final c in fresh)
+      if (c.impact != null) c.step,
+  };
+  final start = <int, Duration>{};
+  var at = Duration.zero;
+  var previous = 0;
+  for (final step in steps) {
+    // 前の行動から、行動の番号の差だけ間を空ける（今までと同じ間隔）
+    if (start.isNotEmpty) at += stepGap * (step - previous);
+    start[step] = at;
+    if (rolled.contains(step) && hit.contains(step)) at += afterRoll;
+    previous = step;
+  }
+  return (start: start, rolled: rolled);
+}

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
@@ -161,9 +162,16 @@ void main() {
     expect(first, isTrue);
     expect(find.text('《体当たり》'), findsNothing);
 
-    // サイコロが止まると、達成値と目標値、受けたダメージが決まる
-    await tester.pump(const Duration(milliseconds: 1000));
+    // ダメージは、サイコロが止まるまで出さない
+    expect(find.byType(BattleRollingDamage), findsNothing);
+    await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('57 目標値30'), findsOneWidget); // 小数点以下は切り捨て
+    expect(find.byType(BattleRollingDamage), findsNothing);
+
+    // サイコロが止まった後に、受けたダメージが転がって決まる
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.text('-30'), findsWidgets);
 
     // 間を空けて、2つ目の行動を出す（1つ目の行動から、行動の間だけ遅れる）
@@ -174,7 +182,9 @@ void main() {
       second = find.text('《体当たり》').evaluate().isNotEmpty;
     }
     expect(second, isTrue);
-    await tester.pump(const Duration(milliseconds: 1000));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.text('80 目標値30'), findsOneWidget);
     expect(find.text('-12'), findsWidgets);
 
@@ -233,6 +243,73 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('49 目標値30'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('サイコロが止まるまでは、回復の数字も HP の変化も出さない', (tester) async {
+    Map<String, Object?> withHp(int hp, {int seq = 1, List<Map<String, Object?>> events = const []}) => {
+      ..._status(seq: seq, events: events),
+      'actors': [
+        {
+          'id': 'A',
+          'name': 'ゾルファ',
+          'team': '味方',
+          'mine': true,
+          'resources': [
+            {'name': 'HP', 'value': hp, 'max': 100},
+          ],
+        },
+        {'id': 'E', 'name': 'スライム', 'team': '敵', 'isNpc': true, 'resources': []},
+      ],
+    };
+    var status = withHp(50);
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async => _json(status)),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('HP 50/100'), findsOneWidget);
+
+    status = withHp(
+      80,
+      seq: 2,
+      events: [
+        {
+          'seq': 2,
+          'kind': 'skill',
+          'actorId': 'A',
+          'actor': 'ゾルファ',
+          'ok': true,
+          'text': '《ヒール》成功',
+          'roll': 61,
+          'target': 40,
+        },
+      ],
+    );
+    var rolling = false;
+    for (var i = 0; i < 60 && !rolling; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      rolling = find.byType(BattleRollDice).evaluate().isNotEmpty;
+    }
+    expect(rolling, isTrue);
+    // サイコロが転がっている間は、前の HP のまま。回復の数字も出さない
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('HP 50/100'), findsOneWidget);
+    expect(find.text('+30'), findsNothing);
+
+    // サイコロが止まってから、回復の数字と HP の変化を見せる
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('61 目標値40'), findsOneWidget);
+    expect(find.text('HP 80/100'), findsOneWidget);
+    expect(find.text('+30'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
   });

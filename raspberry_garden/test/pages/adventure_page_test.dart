@@ -1,0 +1,264 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/pages/adventure_page.dart';
+import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/character/character_login_form.dart';
+
+http.Response _json(Object? data, {int status = 200}) => http.Response.bytes(
+  utf8.encode(jsonEncode(data)),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+Map<String, Object?> _adventure({
+  Map<String, Object?>? prompt,
+  bool battle = false,
+}) => {
+  'name': 'ゾルファ',
+  'area': {
+    'name': 'アルゼーペン',
+    'region': 'マーゼランド王国',
+    'categories': ['町'],
+    'town': true,
+    'flavor': '潮風の香る、にぎやかな港の町。',
+    'facilities': [
+      {
+        'name': '酒場宿',
+        'actions': ['宿泊'],
+      },
+      {
+        'name': '市場',
+        'actions': ['購入'],
+      },
+    ],
+  },
+  'battle': battle,
+  'prompt': prompt,
+};
+
+const _menu = {
+  'text': '<@1>\n>> 使用するスキルを選択してください。',
+  'kind': 'choice',
+  'forMe': true,
+  'choices': [
+    {'value': '1', 'label': '宿泊・酒場宿（50ジルダ）'},
+    {'value': '2', 'label': '購入・市場・ポーション×1（20ジルダ）'},
+    {'value': '3', 'label': '《ヒール》'},
+  ],
+  'buttons': [
+    {'label': '取消', 'command': '?n', 'style': 'danger'},
+  ],
+};
+
+const _declaration = {
+  'text': '宿泊・酒場宿（50ジルダ）を宣言します。',
+  'kind': 'declaration',
+  'forMe': true,
+  'buttons': [
+    {'label': '宣言', 'command': '?y', 'style': 'primary'},
+    {'label': '取消', 'command': '?n', 'style': 'danger'},
+  ],
+};
+
+class _Server {
+  Map<String, Object?> adventure = _adventure();
+  int adventureStatus = 200;
+  List<Map<String, Object?>> messages = [];
+  final List<String> sent = [];
+
+  /// 送られた操作に、Bot の代わりに返す。
+  void Function(String command)? onCommand;
+
+  AppSession session() => AppSession(
+    api: ApiClient(
+      baseUrl: 'https://example.test',
+      apiKey: 'KEY',
+      httpClient: MockClient((req) async {
+        switch (req.url.path) {
+          case '/api/adventure':
+            return adventureStatus == 200
+                ? _json(adventure)
+                : _json({
+                    'error': 'キャラクターにログインしてください。',
+                  }, status: adventureStatus);
+          case '/api/battle/command':
+            final command =
+                (jsonDecode(req.body) as Map<String, dynamic>)['message']
+                    as String;
+            sent.add(command);
+            onCommand?.call(command);
+            return _json({'ok': true});
+          case '/api/discord/messages':
+            return _json(messages);
+          default:
+            return _json(null, status: 404);
+        }
+      }),
+    ),
+    userId: 'U1',
+  );
+}
+
+Future<void> _settle(WidgetTester tester, [int steps = 50]) async {
+  for (var i = 0; i < steps; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  testWidgets('町のエリアの名前・地方・町の印・説明・施設を出す', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    expect(find.text('アルゼーペン'), findsOneWidget);
+    expect(find.text('マーゼランド王国'), findsOneWidget);
+    expect(find.text('町'), findsOneWidget);
+    expect(find.text('✿ ゾルファ が滞在中'), findsOneWidget);
+    expect(find.text('町で過ごす'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('町の施設'), 200);
+    expect(find.text('潮風の香る、にぎやかな港の町。'), findsOneWidget);
+    expect(find.text('酒場宿'), findsOneWidget);
+    expect(find.text('市場'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('「できることを見る」で一覧を開き、選ぶと番号を送り、宣言の確認の窓が開く', (tester) async {
+    final server = _Server();
+    server.onCommand = (command) {
+      if (command == '?dec') server.adventure = _adventure(prompt: _menu);
+      if (command == '?s 1') {
+        server.adventure = _adventure(prompt: _declaration);
+      }
+      if (command == '?y') {
+        server.adventure = _adventure();
+        server.messages = [
+          {
+            'user': 'Bot',
+            'content': '<@1> 宿泊しました。HP・SP・SAN・MPが全回復しました。',
+            'time': '2026-12-12T00:00:05Z',
+            'fromApp': false,
+          },
+        ];
+      }
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('できることを見る'));
+    await _settle(tester);
+    expect(server.sent, ['?dec']);
+    // 種類ごとにまとまった一覧（料金つき）
+    expect(find.text('なにをしますか？'), findsOneWidget);
+    expect(find.text('酒場宿に泊まる'), findsOneWidget);
+    expect(find.text('50 ジルダ'), findsOneWidget);
+    expect(find.text('ポーション×1'), findsOneWidget);
+    expect(find.text('《ヒール》'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.tap(find.text('酒場宿に泊まる'));
+    await _settle(tester);
+    expect(server.sent, ['?dec', '?s 1']);
+    // 宣言の確認は窓で開く
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
+
+    await tester.tap(find.text('宣言'));
+    await _settle(tester);
+    expect(server.sent, ['?dec', '?s 1', '?y']);
+    expect(find.byType(BottomSheet), findsNothing);
+    // 結果は「できごと」に出す（宛先は外す）
+    expect(find.text('できごと'), findsOneWidget);
+    expect(find.text('宿泊しました。HP・SP・SAN・MPが全回復しました。'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('一覧の「やめる」で取り消しを送る', (tester) async {
+    final server = _Server()..adventure = _adventure(prompt: _menu);
+    server.onCommand = (command) {
+      if (command == '?n') server.adventure = _adventure();
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('やめる'));
+    await _settle(tester);
+    expect(server.sent, ['?n']);
+    expect(find.text('できることを見る'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ログインしていないときは、ログインの欄を出す', (tester) async {
+    final server = _Server()..adventureStatus = 409;
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    expect(find.byType(CharacterLoginForm), findsOneWidget);
+    expect(find.text('冒険に出かけましょう'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('戦闘中はバトルの画面へ案内する', (tester) async {
+    final server = _Server()..adventure = _adventure(battle: true);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdventurePage(
+          session: server.session(),
+          onOpenBattle: () => opened++,
+        ),
+      ),
+    );
+    await _settle(tester, 10);
+
+    expect(find.text('戦闘が始まっています'), findsOneWidget);
+    expect(find.text('できることを見る'), findsNothing);
+    await tester.tap(find.text('バトルへ'));
+    expect(opened, 1);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('自分の操作で戦闘が始まったら、バトルの画面へ移る', (tester) async {
+    final server = _Server()..adventure = _adventure(prompt: _menu);
+    server.onCommand = (command) {
+      if (command == '?s 3') server.adventure = _adventure(battle: true);
+    };
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdventurePage(
+          session: server.session(),
+          onOpenBattle: () => opened++,
+        ),
+      ),
+    );
+    await _settle(tester, 10);
+
+    await tester.ensureVisible(find.text('《ヒール》'));
+    await tester.pump();
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester);
+    expect(server.sent, ['?s 3']);
+    expect(opened, 1);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+}

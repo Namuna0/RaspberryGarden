@@ -238,4 +238,105 @@ void main() {
       expect(out.map((c) => c.text), ['《ヒール》成功']);
     });
   });
+
+  group('playbackDelays', () {
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    BattleCallout c(int id, int step, {double? roll, bool hit = false}) =>
+        BattleCallout(
+          id: id,
+          text: '',
+          tone: BattleTone.neutral,
+          actorId: 'A',
+          step: step,
+          roll: roll,
+          impact: hit ? BattleImpact.physical : null,
+          amount: hit ? 10 : null,
+        );
+
+    test('ダメージは、同じ行動のサイコロが止まってから出し、後の行動もその分遅らせる', () {
+      final delays = playbackDelays(
+        [
+          c(1, 0, roll: 49),
+          c(2, 0, hit: true),
+          c(3, 1, roll: 80),
+          c(4, 1, hit: true),
+        ],
+        stepGap: gap,
+        afterRoll: after,
+      );
+      expect(delays, [
+        Duration.zero,
+        after,
+        gap + after,
+        gap + after + after,
+      ]);
+    });
+
+    test('発動ロールが無い行動のダメージは、待たずに出す', () {
+      final delays = playbackDelays(
+        [c(1, 0), c(2, 0, hit: true), c(3, 1), c(4, 1, hit: true)],
+        stepGap: gap,
+        afterRoll: after,
+      );
+      expect(delays, [Duration.zero, Duration.zero, gap, gap]);
+    });
+  });
+
+  test('カウンターがあるときは、起点の行動 → カウンターのスキル名とサイコロ → ダメージの順に出す', () {
+    final tracker = BattleEventTracker()..update(_status(seq: 1));
+    // 起点の発動ロールは、カウンターを選ぶ前に届く
+    final first = tracker.update(
+      _status(
+        seq: 2,
+        events: [
+          {..._event(2, 'roll', actorId: 'e', ok: true, text: '《噛みつき》'), 'roll': 49, 'target': 30},
+        ],
+      ),
+    );
+    expect(first.single.roll, 49);
+
+    // 解決では、起点のスキル・カウンターのスキル・受けたダメージの順に届く
+    final out = tracker.update(
+      _status(
+        seq: 6,
+        events: [
+          _event(3, 'skill', actorId: 'e', ok: true, text: '《噛みつき》成功'),
+          {..._event(4, 'skill', actorId: 'a', ok: true, text: 'カウンター《返し斬り》成功'), 'roll': 61, 'target': 40},
+          {..._event(5, 'hit', actorId: 'a', text: '物理'), 'amount': 30},
+          {..._event(6, 'hit', actorId: 'e', text: '物理'), 'amount': 20},
+        ],
+      ),
+    );
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    final delays = playbackDelays(out, stepGap: gap, afterRoll: after);
+    // 起点のスキル名 → カウンターのスキル名とサイコロ → サイコロが止まってから両方のダメージ
+    expect(delays, [Duration.zero, gap, gap + after, gap + after]);
+  });
+
+  test('結果（ダメージ・回復と HP の変化）は、最後の行動のサイコロが止まってから見せる', () {
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    BattleCallout c(int id, int step, {double? roll, bool hit = false}) =>
+        BattleCallout(
+          id: id,
+          text: '',
+          tone: BattleTone.neutral,
+          actorId: 'A',
+          step: step,
+          roll: roll,
+          impact: hit ? BattleImpact.physical : null,
+        );
+    expect(resultDelay([], stepGap: gap, afterRoll: after), Duration.zero);
+    // 発動ロールのある回復（ダメージの出来事は無い）
+    expect(resultDelay([c(1, 0, roll: 61)], stepGap: gap, afterRoll: after), after);
+    // 起点（ロールは前に出した）→ カウンター（ロール）→ ダメージ
+    expect(
+      resultDelay([c(1, 0), c(2, 1, roll: 61), c(3, 1, hit: true)], stepGap: gap, afterRoll: after),
+      gap + after,
+    );
+    // ロールの無い行動は待たない
+    expect(resultDelay([c(1, 0), c(2, 0, hit: true)], stepGap: gap, afterRoll: after), Duration.zero);
+  });
 }
