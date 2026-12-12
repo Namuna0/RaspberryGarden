@@ -8,7 +8,8 @@ enum AppSection {
   inventory('所有品', Icons.inventory_2_rounded),
   equipment('装備', Icons.checkroom_rounded),
   battle('バトル', Icons.shield_rounded),
-  adventure('冒険', Icons.explore_rounded);
+  adventure('冒険', Icons.explore_rounded),
+  areaMap('エリア情報', Icons.map_rounded);
 
   const AppSection(this.label, this.icon);
 
