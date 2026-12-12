@@ -295,6 +295,9 @@ void main() {
       '$areaImageBase${Uri.encodeComponent('ザナツダンジョン-旧市街-')}.jpg',
       '$areaImageBase${Uri.encodeComponent('ザナツダンジョン')}.jpg',
     ]);
+    // 階層の番号が付いたエリアは、番号を除いたエリアの絵を使う
+    expect(areaImageUrls('無淵の花園-6-').last, '$areaImageBase${Uri.encodeComponent('無淵の花園')}.jpg');
+    expect(areaImageUrls('金翫洞穴-第3層-').last, '$areaImageBase${Uri.encodeComponent('金翫洞穴')}.jpg');
     expect(areaImageUrls(''), isEmpty);
   });
 
