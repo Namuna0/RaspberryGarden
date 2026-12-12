@@ -238,4 +238,48 @@ void main() {
       expect(out.map((c) => c.text), ['《ヒール》成功']);
     });
   });
+
+  group('playbackDelays', () {
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    BattleCallout c(int id, int step, {double? roll, bool hit = false}) =>
+        BattleCallout(
+          id: id,
+          text: '',
+          tone: BattleTone.neutral,
+          actorId: 'A',
+          step: step,
+          roll: roll,
+          impact: hit ? BattleImpact.physical : null,
+          amount: hit ? 10 : null,
+        );
+
+    test('ダメージは、同じ行動のサイコロが止まってから出し、後の行動もその分遅らせる', () {
+      final delays = playbackDelays(
+        [
+          c(1, 0, roll: 49),
+          c(2, 0, hit: true),
+          c(3, 1, roll: 80),
+          c(4, 1, hit: true),
+        ],
+        stepGap: gap,
+        afterRoll: after,
+      );
+      expect(delays, [
+        Duration.zero,
+        after,
+        gap + after,
+        gap + after + after,
+      ]);
+    });
+
+    test('発動ロールが無い行動のダメージは、待たずに出す', () {
+      final delays = playbackDelays(
+        [c(1, 0), c(2, 0, hit: true), c(3, 1), c(4, 1, hit: true)],
+        stepGap: gap,
+        afterRoll: after,
+      );
+      expect(delays, [Duration.zero, Duration.zero, gap, gap]);
+    });
+  });
 }

@@ -68,6 +68,9 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 同時に届いた行動を順に出すときの、行動と行動の間。
   static const _stepGap = Duration(milliseconds: 1600);
+
+  /// 発動ロールのある行動で、受けたダメージを出すまでの待ち（サイコロが止まって、少し後）。
+  static const _afterRoll = Duration(milliseconds: 900);
   static const _settleDelay = Duration(milliseconds: 1500);
 
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。過ぎたら、同じ案内でももう一度押せる。
@@ -169,7 +172,16 @@ class _BattlePageState extends State<BattlePage> {
         await Future<void>.delayed(_sheetCloseDelay);
         if (!mounted) return;
       }
-      _holdForPlayback(hasFloats: floats.isNotEmpty, fresh: fresh);
+      final delays = playbackDelays(
+        fresh,
+        stepGap: _stepGap,
+        afterRoll: _afterRoll,
+      );
+      _holdForPlayback(
+        hasFloats: floats.isNotEmpty,
+        fresh: fresh,
+        delays: delays,
+      );
       setState(() {
         _serverBusy = false;
         _status = status;
@@ -187,7 +199,7 @@ class _BattlePageState extends State<BattlePage> {
         });
       }
       // 同時に届いた複数の行動（敵が続けて宣言したときなど）は、行動ごとに間を空けて順に出す。
-      for (final c in fresh) {
+      for (final (i, c) in fresh.indexed) {
         final onActor = c.actorId.isNotEmpty;
         void show() {
           if (!mounted) return;
@@ -204,10 +216,10 @@ class _BattlePageState extends State<BattlePage> {
           });
         }
 
-        if (c.step == 0) {
+        if (delays[i] == Duration.zero) {
           show();
         } else {
-          _later(_stepGap * c.step, show);
+          _later(delays[i], show);
         }
       }
     } catch (e) {
@@ -222,13 +234,13 @@ class _BattlePageState extends State<BattlePage> {
   void _holdForPlayback({
     required bool hasFloats,
     required List<BattleCallout> fresh,
+    required List<Duration> delays,
   }) {
     var longest = hasFloats ? _floatDuration : Duration.zero;
-    for (final c in fresh) {
+    for (final (i, c) in fresh.indexed) {
       // 後の行動ほど遅れて出るので、その分も待つ
       final d =
-          (c.actorId.isEmpty ? _noteDuration : _calloutDuration) +
-          _stepGap * c.step;
+          (c.actorId.isEmpty ? _noteDuration : _calloutDuration) + delays[i];
       if (d > longest) longest = d;
     }
     if (longest == Duration.zero) return;

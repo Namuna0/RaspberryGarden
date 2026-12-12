@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
@@ -161,9 +162,16 @@ void main() {
     expect(first, isTrue);
     expect(find.text('《体当たり》'), findsNothing);
 
-    // サイコロが止まると、達成値と目標値、受けたダメージが決まる
-    await tester.pump(const Duration(milliseconds: 1000));
+    // ダメージは、サイコロが止まるまで出さない
+    expect(find.byType(BattleRollingDamage), findsNothing);
+    await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('57 目標値30'), findsOneWidget); // 小数点以下は切り捨て
+    expect(find.byType(BattleRollingDamage), findsNothing);
+
+    // サイコロが止まった後に、受けたダメージが転がって決まる
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.text('-30'), findsWidgets);
 
     // 間を空けて、2つ目の行動を出す（1つ目の行動から、行動の間だけ遅れる）
@@ -174,7 +182,9 @@ void main() {
       second = find.text('《体当たり》').evaluate().isNotEmpty;
     }
     expect(second, isTrue);
-    await tester.pump(const Duration(milliseconds: 1000));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.text('80 目標値30'), findsOneWidget);
     expect(find.text('-12'), findsWidgets);
 
