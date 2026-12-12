@@ -138,8 +138,8 @@ void main() {
     for (final section in AppSection.values) {
       expect(find.text(section.label), findsOneWidget);
     }
-    // 並びは上から、冒険・チャット・データ検索・ステータス・所有品・装備・バトル（ログインの画面は無い）。
-    const labels = ['冒険', 'チャット', 'データ検索', 'ステータス', '所有品', '装備', 'バトル'];
+    // 並びは上から、チャット・データ検索・ステータス・所有品・装備・バトル・冒険（ログインの画面は無い）。
+    const labels = ['チャット', 'データ検索', 'ステータス', '所有品', '装備', 'バトル', '冒険'];
     expect([for (final section in AppSection.values) section.label], labels);
     final tops = [for (final label in labels) tester.getTopLeft(find.text(label)).dy];
     expect(tops, [...tops]..sort());

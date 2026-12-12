@@ -29,8 +29,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     duration: const Duration(milliseconds: 250),
   );
 
-  /// 最初に開く画面は冒険（アプリのいちばん大事な画面）。
-  AppSection _section = AppSection.adventure;
+  AppSection _section = AppSection.chat;
 
   @override
   void dispose() {
