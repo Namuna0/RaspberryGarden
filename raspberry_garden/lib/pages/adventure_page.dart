@@ -331,6 +331,32 @@ class _AdventurePageState extends State<AdventurePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// ほかの方の宣言の案内を閉じる（?dec close）。その方の途中の宣言は取り消されるので、確かめてから送る。
+  Future<void> _closeOthers() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('宣言の案内を閉じますか？'),
+        content: const Text(
+          'このチャンネルで途中になっている宣言を、ほかの方の宣言も含めて取り消します。'
+          '宣言した方が離れて止まってしまったときに使ってください。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('やめる'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('閉じる'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _send('?dec close');
+  }
+
   /// 施設のボタンで宣言する。一覧（?dec）が開いていなければ開き、その施設の手段を選ぶ。
   /// 手段が1つならそのまま選び、いくつもあれば窓で選んでもらう。宣言の確認は、いつもの窓で開く。
   Future<void> _declareFacility(String facility, String action) async {
@@ -524,7 +550,11 @@ class _AdventurePageState extends State<AdventurePage> {
               onCancel: () => _send('?n'),
             )
           else if (prompt != null && !prompt.forMe)
-            _WaitingCard(prompt: prompt)
+            _WaitingCard(
+              prompt: prompt,
+              busy: _processing,
+              onClose: _closeOthers,
+            )
           else if (_sheetPrompt != null)
             _PendingCard(
               prompt: _sheetPrompt!,
@@ -1183,26 +1213,50 @@ class _PendingCard extends StatelessWidget {
   );
 }
 
-/// ほかの人の宣言の途中。
+/// ほかの人の宣言の途中。宣言した人が離れて止まったときのために、だれでも閉じられる。
 class _WaitingCard extends StatelessWidget {
-  const _WaitingCard({required this.prompt});
+  const _WaitingCard({
+    required this.prompt,
+    required this.busy,
+    required this.onClose,
+  });
 
   final BattlePrompt prompt;
+  final bool busy;
+  final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => const _Card(
-    child: Row(
+  Widget build(BuildContext context) => _Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(strokeWidth: 2),
+        const Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'ほかの方が宣言しています。終わるまで少しお待ちください。',
+                style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
+              ),
+            ),
+          ],
         ),
-        SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            'ほかの方が宣言しています。終わるまで少しお待ちください。',
-            style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: busy ? null : onClose,
+            icon: const Icon(Icons.close_rounded, size: 16),
+            label: const Text('宣言の案内を閉じる'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.inkSoft,
+              visualDensity: VisualDensity.compact,
+            ),
           ),
         ),
       ],

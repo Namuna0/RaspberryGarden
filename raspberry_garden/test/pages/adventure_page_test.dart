@@ -413,4 +413,33 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('ほかの方の宣言で止まったときは、確かめてから ?dec close で閉じられる', (tester) async {
+    final server = _Server()
+      ..adventure = _adventure(prompt: {..._declaration, 'forMe': false});
+    server.onCommand = (command) {
+      if (command == '?dec close') server.adventure = _adventure();
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    expect(find.text('ほかの方が宣言しています。終わるまで少しお待ちください。'), findsOneWidget);
+    await tester.tap(find.text('宣言の案内を閉じる'));
+    await _settle(tester, 5);
+    // やめれば何も送らない
+    await tester.tap(find.text('やめる'));
+    await _settle(tester, 5);
+    expect(server.sent, isEmpty);
+
+    await tester.tap(find.text('宣言の案内を閉じる'));
+    await _settle(tester, 5);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester);
+    expect(server.sent, ['?dec close']);
+    expect(find.text('できることを見る'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }
