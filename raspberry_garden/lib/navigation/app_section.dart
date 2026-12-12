@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 /// メニューに並ぶ画面。並びはメニューの上から下の順。
 enum AppSection {
+  adventure('冒険', Icons.explore_rounded),
   chat('チャット', Icons.chat_bubble_rounded),
   search('データ検索', Icons.auto_stories_rounded),
   status('ステータス', Icons.person_rounded),

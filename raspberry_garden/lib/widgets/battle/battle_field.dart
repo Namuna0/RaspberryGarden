@@ -228,6 +228,30 @@ class BattleBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Opacity(
+        opacity: 0.5,
+        child: ColorFiltered(
+          colorFilter: ColorFilter.mode(
+            AppColors.cream.withValues(alpha: 0.18),
+            BlendMode.srcOver,
+          ),
+          child: AreaPicture(area: area),
+        ),
+      ),
+    );
+  }
+}
+
+/// エリアの絵（透かさずそのまま）。読み込んでいる間と、絵が無いときは戦場の絵を出す。
+/// 戦場の背景と、冒険の画面の大きな絵で使う。
+class AreaPicture extends StatelessWidget {
+  const AreaPicture({super.key, required this.area});
+
+  final String area;
+
+  @override
+  Widget build(BuildContext context) {
     const fallback = Image(
       image: AssetImage(battleFieldImage),
       fit: BoxFit.cover,
@@ -248,17 +272,6 @@ class BattleBackdrop extends StatelessWidget {
         errorBuilder: (context, error, stackTrace) => otherwise,
       );
     }
-    return IgnorePointer(
-      child: Opacity(
-        opacity: 0.5,
-        child: ColorFiltered(
-          colorFilter: ColorFilter.mode(
-            AppColors.cream.withValues(alpha: 0.18),
-            BlendMode.srcOver,
-          ),
-          child: picture,
-        ),
-      ),
-    );
+    return picture;
   }
 }

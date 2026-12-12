@@ -1,0 +1,193 @@
+import 'battle_status.dart';
+
+/// 冒険の画面の状態。今いるエリアと、戦闘の外の宣言の案内。
+class AdventureStatus {
+  const AdventureStatus({
+    required this.name,
+    required this.area,
+    this.battle = false,
+    this.prompt,
+  });
+
+  factory AdventureStatus.fromJson(Map<String, dynamic> json) {
+    final area = json['area'];
+    final prompt = json['prompt'];
+    return AdventureStatus(
+      name: json['name']?.toString() ?? '',
+      area: area is Map<String, dynamic>
+          ? AdventureArea.fromJson(area)
+          : const AdventureArea(name: ''),
+      battle: json['battle'] == true,
+      prompt: prompt is Map<String, dynamic>
+          ? BattlePrompt.fromJson(prompt)
+          : null,
+    );
+  }
+
+  /// ログインしているキャラクターの名前。
+  final String name;
+
+  /// 今いるエリア。
+  final AdventureArea area;
+
+  /// 戦闘の画面が開いているか（遭遇・探索・戦闘中）。このときの案内はバトルの画面で出す。
+  final bool battle;
+
+  /// Bot が今求めている案内（無ければ null）。
+  final BattlePrompt? prompt;
+
+  /// 宣言できる手段の一覧（?dec で開く「使用するスキルを選択してください。」）か。
+  /// この案内は窓ではなく、冒険の画面の中に並べる。
+  bool get hasMenu => prompt != null && isMenuPrompt(prompt!);
+
+  static bool isMenuPrompt(BattlePrompt prompt) =>
+      prompt.choices.isNotEmpty && prompt.text.contains('使用するスキルを選択');
+}
+
+/// エリアの情報（ルールブックの記載）。
+class AdventureArea {
+  const AdventureArea({
+    required this.name,
+    this.region = '',
+    this.categories = const [],
+    this.town = false,
+    this.flavor = '',
+    this.facilities = const [],
+  });
+
+  factory AdventureArea.fromJson(Map<String, dynamic> json) => AdventureArea(
+    name: json['name']?.toString() ?? '',
+    region: json['region']?.toString() ?? '',
+    categories: [
+      for (final c in json['categories'] as List<dynamic>? ?? []) c.toString(),
+    ],
+    town: json['town'] == true,
+    flavor: json['flavor']?.toString() ?? '',
+    facilities: [
+      for (final f in json['facilities'] as List<dynamic>? ?? [])
+        AdventureFacility.fromJson(f as Map<String, dynamic>),
+    ],
+  );
+
+  final String name;
+
+  /// 地方（「マーゼランド王国」など）。
+  final String region;
+  final List<String> categories;
+
+  /// 町のエリアか。
+  final bool town;
+
+  /// エリアの説明の文章。
+  final String flavor;
+  final List<AdventureFacility> facilities;
+}
+
+/// エリアの施設と、そこでできること（宿泊・購入など）。
+class AdventureFacility {
+  const AdventureFacility({required this.name, this.actions = const []});
+
+  factory AdventureFacility.fromJson(Map<String, dynamic> json) =>
+      AdventureFacility(
+        name: json['name']?.toString() ?? '',
+        actions: [
+          for (final a in json['actions'] as List<dynamic>? ?? []) a.toString(),
+        ],
+      );
+
+  final String name;
+  final List<String> actions;
+}
+
+/// 宣言できる手段のまとまり（宿泊・お店・進行・採取・捕獲・スキル）。
+enum AdventureChoiceKind { lodging, shop, progress, gathering, capture, skill }
+
+/// 宣言できる手段の1つ。value は ?s に渡す番号。
+class AdventureChoice {
+  const AdventureChoice({required this.value, required this.title, this.price});
+
+  final String value;
+  final String title;
+
+  /// 料金（ジルダ）。無料なら null。
+  final int? price;
+}
+
+/// 同じ種類・同じ施設の手段をまとめたもの。
+class AdventureChoiceGroup {
+  const AdventureChoiceGroup({
+    required this.kind,
+    required this.title,
+    required this.choices,
+  });
+
+  final AdventureChoiceKind kind;
+
+  /// 見出し（お店はその施設の名前）。
+  final String title;
+  final List<AdventureChoice> choices;
+}
+
+final _price = RegExp(r'（(\d+)ジルダ）$');
+
+/// 宣言の一覧を、種類（と施設）ごとにまとめる。並びは宿泊・お店・進行・採取・捕獲・スキルの順。
+/// 名前の頭（「宿泊・酒場宿」「購入・市場・ポーション×1」「進行・…」「採取…」「捕獲・…」）で見分け、
+/// それ以外はスキルとする。
+List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
+  final groups = <(AdventureChoiceKind, String), List<AdventureChoice>>{};
+  for (final c in choices) {
+    var label = c.label.trim();
+    int? price;
+    final m = _price.firstMatch(label);
+    if (m != null) {
+      price = int.tryParse(m.group(1)!);
+      label = label.substring(0, m.start);
+    }
+    final parts = label.split('・');
+    final (kind, title, name) = switch (parts.first) {
+      '宿泊' when parts.length >= 2 => (
+        AdventureChoiceKind.lodging,
+        '宿泊',
+        '${parts.sublist(1).join('・')}に泊まる',
+      ),
+      '購入' when parts.length >= 3 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        parts.sublist(2).join('・'),
+      ),
+      '進行' when parts.length >= 2 => (
+        AdventureChoiceKind.progress,
+        '進行',
+        parts.sublist(1).join('・'),
+      ),
+      '捕獲' when parts.length >= 2 => (
+        AdventureChoiceKind.capture,
+        '捕獲',
+        parts.sublist(1).join('・'),
+      ),
+      _ when label.startsWith('採取') => (
+        AdventureChoiceKind.gathering,
+        '採取',
+        // 「採取・浜辺の貝殻」は見出しと重ならないよう「浜辺の貝殻」にする
+        parts.length >= 2 && parts.first == '採取'
+            ? parts.sublist(1).join('・')
+            : label,
+      ),
+      _ => (AdventureChoiceKind.skill, 'スキル', label),
+    };
+    groups
+        .putIfAbsent((kind, title), () => [])
+        .add(AdventureChoice(value: c.value, title: name, price: price));
+  }
+  final entries = groups.entries.toList();
+  // 種類の順に並べる（同じ種類の中は、届いた順のまま）
+  final order = {for (final (i, e) in entries.indexed) e.key: i};
+  entries.sort((a, b) {
+    final byKind = a.key.$1.index.compareTo(b.key.$1.index);
+    return byKind != 0 ? byKind : order[a.key]!.compareTo(order[b.key]!);
+  });
+  return [
+    for (final e in entries)
+      AdventureChoiceGroup(kind: e.key.$1, title: e.key.$2, choices: e.value),
+  ];
+}

@@ -93,7 +93,7 @@ class _Panel extends StatelessWidget {
             child: Text('メニュー', style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
           ),
           for (final section in AppSection.values) ...[
-            if (section != AppSection.chat) const SizedBox(height: 6),
+            if (section != AppSection.values.first) const SizedBox(height: 6),
             _MenuItem(
               icon: section.icon,
               label: section.label,

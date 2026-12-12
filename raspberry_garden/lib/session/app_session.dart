@@ -1,3 +1,4 @@
+import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../api/battle_api.dart';
 import '../api/character_api.dart';
@@ -10,7 +11,8 @@ class AppSession {
       : chat = ChatApi(api),
         database = DatabaseApi(api),
         battle = BattleApi(api),
-        character = CharacterApi(api);
+        character = CharacterApi(api),
+        adventure = AdventureApi(api);
 
   final ApiClient api;
 
@@ -21,4 +23,5 @@ class AppSession {
   final DatabaseApi database;
   final BattleApi battle;
   final CharacterApi character;
+  final AdventureApi adventure;
 }
