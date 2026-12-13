@@ -253,6 +253,7 @@ class _LifePathPickerSheetState extends State<LifePathPickerSheet> {
                 _PickerTile(
                   title: l.name,
                   sub: l.bonusSummary,
+                  badge: l.restricted ? '条件あり' : null,
                   selected: _picked.contains(l.name),
                   enabled:
                       _picked.contains(l.name) ||
@@ -261,6 +262,85 @@ class _LifePathPickerSheetState extends State<LifePathPickerSheet> {
                   onDetail: () => widget.onDetail(l.name),
                 ),
             ],
+        ],
+      ),
+    );
+  }
+}
+
+/// バースプレイス（出身地）を選ぶ窓。条件の無いものと、条件のあるものに分けて並べる。
+class BirthPlacePickerSheet extends StatefulWidget {
+  const BirthPlacePickerSheet({
+    super.key,
+    required this.birthPlaces,
+    required this.selected,
+    required this.onChoose,
+    required this.onDetail,
+  });
+
+  final List<CreationBirthPlace> birthPlaces;
+  final String? selected;
+  final ValueChanged<CreationBirthPlace> onChoose;
+  final ValueChanged<String> onDetail;
+
+  @override
+  State<BirthPlacePickerSheet> createState() => _BirthPlacePickerSheetState();
+}
+
+class _BirthPlacePickerSheetState extends State<BirthPlacePickerSheet> {
+  final _search = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _search.text.trim();
+    final shown = widget.birthPlaces
+        .where((b) => query.isEmpty || b.name.contains(query))
+        .toList();
+    return _PickerShell(
+      title: 'バースプレイスを選ぶ',
+      search: _search,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 12),
+        children: [
+          for (final (title, restricted) in const [
+            ('出身地', false),
+            ('条件のある出身地', true),
+          ])
+            if (shown.where((b) => b.restricted == restricted).toList()
+                case final places when places.isNotEmpty) ...[
+              _groupTitle(title),
+              for (final place in places)
+                _PickerTile(
+                  title: place.name,
+                  sub: place.summary,
+                  badge: place.restricted ? '条件あり' : null,
+                  selected: place.name == widget.selected,
+                  onTap: () => widget.onChoose(place),
+                  onDetail: () => widget.onDetail(place.name),
+                ),
+            ],
+          if (shown.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: Text(
+                  '見つかりませんでした。',
+                  style: TextStyle(color: AppColors.inkSoft),
+                ),
+              ),
+            ),
         ],
       ),
     );

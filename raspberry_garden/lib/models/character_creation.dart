@@ -33,18 +33,6 @@ const creationElements = [
 /// 性別の候補（ルール：基本は5種類、自由に書いてもよい）。
 const creationGenders = ['男性', '女性', '中性', '無性', '不明'];
 
-/// バースプレイスの候補（国）。
-const creationCountries = [
-  'マーゼランド王国',
-  'シャナルヴァーナ神権帝国',
-  'サンザルデ連邦',
-  'ルルマ',
-  '灵莱',
-  '穂焔',
-  'アルヴァンディア',
-  'フラヴィニ',
-];
-
 /// 作成のときに習得する称号。
 const creationTitle = '女神ウタレアの加護';
 
@@ -185,6 +173,7 @@ class CreationLifePath {
     required this.name,
     this.group = '',
     this.ability = const {},
+    this.restricted = false,
   });
 
   factory CreationLifePath.fromJson(Map<String, dynamic> json) =>
@@ -192,7 +181,11 @@ class CreationLifePath {
         name: json['name']?.toString() ?? '',
         group: json['group']?.toString() ?? '',
         ability: _bonuses(json['ability']),
+        restricted: json['restricted'] == true,
       );
+
+  /// 習得条件のあるライフパス（《お淑やか》の「通常選択不可」など）。
+  final bool restricted;
 
   final String name;
 
@@ -208,6 +201,41 @@ class CreationLifePath {
   ].join(' ');
 }
 
+/// バースプレイス（出身地）。サーバーのデータベースの一覧から選ぶ。
+class CreationBirthPlace {
+  const CreationBirthPlace({
+    required this.name,
+    this.conditions = '',
+    this.effects = const [],
+    this.restricted = false,
+  });
+
+  factory CreationBirthPlace.fromJson(Map<String, dynamic> json) =>
+      CreationBirthPlace(
+        name: json['name']?.toString() ?? '',
+        conditions: json['conditions']?.toString() ?? '',
+        effects: [
+          for (final e in (json['effects'] as List?) ?? const [])
+            if (e != null && e.toString().isNotEmpty) e.toString(),
+        ],
+        restricted: json['restricted'] == true,
+      );
+
+  final String name;
+
+  /// 【習得条件】の文（無ければ空）。
+  final String conditions;
+
+  /// 【パッシブ効果】の文。
+  final List<String> effects;
+
+  /// 習得条件のある出身地（天界など）。
+  final bool restricted;
+
+  /// 一覧に出す短い説明。
+  String get summary => effects.join('\n');
+}
+
 /// 作成の画面に出す一覧（Bot の /api/character/creation-data）。
 class CreationData {
   const CreationData({
@@ -215,6 +243,7 @@ class CreationData {
     this.commons = const [],
     this.classes = const [],
     this.lifePaths = const [],
+    this.birthPlaces = const [],
   });
 
   factory CreationData.fromJson(Map<String, dynamic> json) {
@@ -227,6 +256,7 @@ class CreationData {
       commons: list('commons', CreationRace.fromJson),
       classes: list('classes', CreationClass.fromJson),
       lifePaths: list('lifePaths', CreationLifePath.fromJson),
+      birthPlaces: list('birthPlaces', CreationBirthPlace.fromJson),
     );
   }
 
@@ -237,11 +267,16 @@ class CreationData {
   final List<CreationClass> classes;
   final List<CreationLifePath> lifePaths;
 
+  /// 出身地の一覧（条件の無いものが先）。古いサーバーでは空。
+  final List<CreationBirthPlace> birthPlaces;
+
   CreationRace? race(String? name) => _find(races, name, (r) => r.name);
   CreationClass? classNamed(String? name) =>
       _find(classes, name, (c) => c.name);
   CreationLifePath? lifePath(String? name) =>
       _find(lifePaths, name, (l) => l.name);
+  CreationBirthPlace? birthPlace(String? name) =>
+      _find(birthPlaces, name?.trim(), (b) => b.name);
 
   /// 種族が属する共通の分（獣人なら獣人共通）。
   List<CreationRace> commonsOf(CreationRace race) => [

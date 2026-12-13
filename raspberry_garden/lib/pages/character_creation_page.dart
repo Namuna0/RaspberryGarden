@@ -287,6 +287,12 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                 onDetail: () => _showDetail(name),
                 onRemove: () => _change(() => _draft.lifePaths.remove(name)),
               ),
+            if (_draft.lifePaths.any(
+              (n) => data.lifePath(n)?.restricted == true,
+            ))
+              const _RestrictedNote(
+                '※ 習得条件のある（通常は選べない）ライフパスがあります。「詳しく見る」で条件を確かめてください。',
+              ),
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
@@ -302,35 +308,71 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       ),
       CreationSection(
         title: 'バースプレイス',
-        hint: 'キャラクターの出身地。',
+        hint: 'キャラクターの出身地。出身地ごとに、作成のときの効果があります。',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final c in creationCountries)
-                  PetalChip(
-                    label: c,
-                    selected: _draft.birthPlace == c,
-                    onTap: () => _change(() {
-                      _draft.birthPlace = c;
-                      _birthCtrl.text = c;
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _birthCtrl,
-              decoration: _field('町や村の名前でも'),
-              onChanged: (v) => _change(() => _draft.birthPlace = v),
-            ),
+            if (data.birthPlace(_draft.birthPlace) case final place?) ...[
+              _ChosenCard(
+                title: place.name,
+                sub: place.summary,
+                onDetail: () => _showDetail(place.name),
+                onRemove: () => _change(() {
+                  _draft.birthPlace = '';
+                  _birthCtrl.clear();
+                }),
+              ),
+              if (place.restricted)
+                _RestrictedNote('※ 習得条件のある出身地です：${place.conditions}'),
+            ],
+            if (data.birthPlaces.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PetalChip(
+                  label: data.birthPlace(_draft.birthPlace) == null
+                      ? 'バースプレイスを選ぶ'
+                      : 'バースプレイスを選び直す',
+                  icon: Icons.add_rounded,
+                  selected: false,
+                  onTap: () => _pickBirthPlace(data),
+                ),
+              ),
+            if (data.birthPlace(_draft.birthPlace) == null) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: _birthCtrl,
+                decoration: _field(
+                  data.birthPlaces.isEmpty
+                      ? '出身地の名前'
+                      : '一覧に無い出身地は、ここに書いてもかまいません',
+                ),
+                onChanged: (v) => _change(() => _draft.birthPlace = v),
+              ),
+            ],
           ],
         ),
       ),
     ];
+  }
+
+  Future<void> _pickBirthPlace(CreationData data) async {
+    final chosen = await showModalBottomSheet<CreationBirthPlace>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => BirthPlacePickerSheet(
+        birthPlaces: data.birthPlaces,
+        selected: _draft.birthPlace.trim(),
+        onChoose: (b) => Navigator.of(sheetContext).pop(b),
+        onDetail: _showDetail,
+      ),
+    );
+    if (chosen != null && mounted) {
+      _change(() {
+        _draft.birthPlace = chosen.name;
+        _birthCtrl.text = chosen.name;
+      });
+    }
   }
 
   Future<void> _pickLifePaths(CreationData data) async {
@@ -379,12 +421,8 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                     onDetail: () => _showDetail(race.name),
                   ),
                   if (race.restricted)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 4, bottom: 4),
-                      child: Text(
-                        '※ 通常は選べない（習得条件のある）種族です。「詳しく見る」で条件を確かめてください。',
-                        style: TextStyle(color: AppColors.danger, fontSize: 12),
-                      ),
+                    const _RestrictedNote(
+                      '※ 通常は選べない（習得条件のある）種族です。「詳しく見る」で条件を確かめてください。',
                     ),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -1132,6 +1170,24 @@ class _StatRow extends StatelessWidget {
 }
 
 /// 選んだもの（ライフパス・種族）のカード。
+/// 習得条件のあるものを選んだときの注意書き。
+class _RestrictedNote extends StatelessWidget {
+  const _RestrictedNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Text(
+        text,
+        style: const TextStyle(color: AppColors.danger, fontSize: 12),
+      ),
+    );
+  }
+}
+
 class _ChosenCard extends StatelessWidget {
   const _ChosenCard({
     required this.title,

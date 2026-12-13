@@ -98,6 +98,21 @@ CreationData creationTestData() => CreationData.fromJson({
       'name': 'お淑やか',
       'group': '性格',
       'ability': {'生命': -5, '精神': 5, '魅力': 5, '敏捷': -5, '幸運': 5},
+      'restricted': true,
+    },
+  ],
+  'birthPlaces': [
+    {
+      'name': 'マーゼランド王国',
+      'conditions': '',
+      'effects': ['経験値と決意を30獲得する。'],
+      'restricted': false,
+    },
+    {
+      'name': '天界',
+      'conditions': '自身の種族が《天使》であること',
+      'effects': ['〈神聖術〉の習得に必要な消費決意が-6される。'],
+      'restricted': true,
     },
   ],
 });
@@ -141,6 +156,22 @@ void main() {
     expect(data.race('人魚')!.bonusSummary, '精神+20% 魔力+10% 敏捷-10% 水属性+200%');
     expect(data.classNamed('ナイト')!.stats['生命'], 16);
     expect(data.lifePath('お淑やか')!.bonusSummary, '生命-5 精神+5 魅力+5 敏捷-5 幸運+5');
+    expect(data.lifePath('お淑やか')!.restricted, isTrue);
+    expect(data.lifePath('勤勉')!.restricted, isFalse);
+
+    // 出身地は前後の空白を除いた名前で探す
+    expect(data.birthPlaces.map((b) => b.name), ['マーゼランド王国', '天界']);
+    expect(data.birthPlace(' マーゼランド王国 ')!.summary, '経験値と決意を30獲得する。');
+    final heaven = data.birthPlace('天界')!;
+    expect(heaven.restricted, isTrue);
+    expect(heaven.conditions, '自身の種族が《天使》であること');
+    expect(data.birthPlace('どこかの村'), isNull);
+  });
+
+  test('古いサーバーの一覧（出身地が無い）も読める', () {
+    final data = CreationData.fromJson({'races': [], 'lifePaths': []});
+    expect(data.birthPlaces, isEmpty);
+    expect(data.birthPlace('マーゼランド王国'), isNull);
   });
 
   test('能力値は（基礎＋成長＋ライフパス＋クラス＋称号）×種族を切り捨てる', () {

@@ -86,6 +86,21 @@ final _dataJson = {
       'name': 'お淑やか',
       'group': '性格',
       'ability': {'生命': -5, '精神': 5, '魅力': 5, '敏捷': -5, '幸運': 5},
+      'restricted': true,
+    },
+  ],
+  'birthPlaces': [
+    {
+      'name': 'マーゼランド王国',
+      'conditions': '',
+      'effects': ['経験値と決意を30獲得する。'],
+      'restricted': false,
+    },
+    {
+      'name': '天界',
+      'conditions': '自身の種族が《天使》であること',
+      'effects': ['〈神聖術〉の習得に必要な消費決意が-6される。'],
+      'restricted': true,
     },
   ],
 };
@@ -179,14 +194,25 @@ void main() {
     await tester.tap(find.text('ライフパスを選ぶ'));
     await _settle(tester);
     expect(find.byType(LifePathPickerSheet), findsOneWidget);
+    expect(find.text('条件あり'), findsOneWidget);
     await tester.tap(find.text('お淑やか'));
     await tester.pump();
     await tester.tap(find.text('決める'));
     await _settle(tester);
     expect(find.text('お淑やか'), findsOneWidget);
     expect(find.text('生命-5 精神+5 魅力+5 敏捷-5 幸運+5'), findsOneWidget);
+    expect(find.textContaining('習得条件のある（通常は選べない）ライフパス'), findsOneWidget);
 
-    await _tapVisible(tester, find.text('マーゼランド王国'));
+    // バースプレイスも窓から選ぶ（条件のあるものは分けて並ぶ）。選ぶと効果が出る
+    await _tapVisible(tester, find.text('バースプレイスを選ぶ'));
+    await _settle(tester);
+    expect(find.byType(BirthPlacePickerSheet), findsOneWidget);
+    expect(find.text('条件のある出身地'), findsOneWidget);
+    await tester.tap(find.text('マーゼランド王国'));
+    await _settle(tester);
+    expect(find.byType(BirthPlacePickerSheet), findsNothing);
+    expect(find.text('経験値と決意を30獲得する。'), findsOneWidget);
+    expect(find.text('バースプレイスを選び直す'), findsOneWidget);
 
     // 種族
     await _next(tester);
@@ -231,6 +257,7 @@ void main() {
     expect(saved['gender'], '女性');
     expect(saved['race'], '北方人');
     expect(saved['lifePaths'], ['お淑やか']);
+    expect(saved['birthPlace'], 'マーゼランド王国');
     expect(saved['raceSkills'], ['ハイランダー']);
     expect((saved['abilityBase'] as Map)['vit'], 60);
   });
