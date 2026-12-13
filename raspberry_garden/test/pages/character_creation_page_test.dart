@@ -7,7 +7,6 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/character_creation_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
-import 'package:raspberry_garden/widgets/creation/creation_parts.dart';
 import 'package:raspberry_garden/widgets/creation/creation_pickers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -195,15 +194,59 @@ Future<void> _next(WidgetTester tester) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('基本・種族・能力値を選び、作りかけを保存する', (tester) async {
+  testWidgets('能力値・属性値をダイスで決め、ライフパス・出身地・種族・名前を選び、作りかけを保存する', (tester) async {
     final server = _Server();
     await _open(tester, server);
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic> saved() =>
+        jsonDecode(prefs.getString('character_creation_draft')!)
+            as Map<String, dynamic>;
+    Future<void> waitSave() => tester.pump(const Duration(milliseconds: 500));
 
-    await tester.enterText(find.byType(TextField).first, 'ミナ');
-    await tester.tap(find.text('女性'));
+    // ①能力値・属性値：最初の段階。値は手では入れられず、ダイスで決める
+    expect(find.text('能力値'), findsWidgets);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('ダイスを振る'), findsWidgets);
+    // 上の一覧（リソースと能力値）は、どの段階でも出ている
+    expect(find.text('HP'), findsOneWidget);
+    expect(find.text('幸運'), findsWidgets);
+
+    await tester.tap(find.text('ダイスを振る').first);
     await _settle(tester);
+    // 振れるのは1回だけ（ボタンは消える）
+    expect(find.text('ダイスを振りました（40+2d20 を10回）'), findsOneWidget);
+    await waitSave();
+    final rolled = Map<String, dynamic>.from(saved()['abilityBase'] as Map);
+    expect(rolled.keys, hasLength(10));
+    for (final v in rolled.values) {
+      expect(v, inInclusiveRange(42, 80));
+    }
 
-    // ライフパスは窓から選ぶ
+    // 2つ押すと入れ替わる（生命と幸運）
+    await tester.tap(find.byKey(const ValueKey('base-vit')));
+    await _settle(tester, 5);
+    await _tapVisible(tester, find.byKey(const ValueKey('base-luk')));
+    await waitSave();
+    final swapped = saved()['abilityBase'] as Map;
+    expect(swapped['vit'], rolled['luk']);
+    expect(swapped['luk'], rolled['vit']);
+
+    await tester.scrollUntilVisible(
+      find.text('ダイスを振る'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _tapVisible(tester, find.text('ダイスを振る'));
+    await waitSave();
+    expect(find.text('ダイスを振りました（1d100 を6回）'), findsOneWidget);
+    final elements = saved()['elementBase'] as Map;
+    expect(elements['fire'], inInclusiveRange(1, 100));
+    expect(elements['light'], 0);
+    expect(find.text('ダイスを振る'), findsNothing);
+
+    // ②ライフパスは窓から選ぶ
+    await _next(tester);
+    expect(find.text('HP'), findsOneWidget);
     await tester.tap(find.text('ライフパスを選ぶ'));
     await _settle(tester);
     expect(find.byType(LifePathPickerSheet), findsOneWidget);
@@ -227,7 +270,7 @@ void main() {
     expect(find.text('経験値と決意を30獲得する。'), findsOneWidget);
     expect(find.text('バースプレイスを選び直す'), findsOneWidget);
 
-    // 種族
+    // ③種族：選ぶと倍率が自動で入る
     await _next(tester);
     await tester.tap(find.text('種族を選ぶ'));
     await _settle(tester);
@@ -238,41 +281,28 @@ void main() {
     await tester.tap(find.text('ハイランダー'));
     await _settle(tester);
 
-    // 能力値：生命の基礎を入れると、合計が出る（(60-5)×1.1 = 60）
-    await _next(tester);
-    expect(find.text('!rr 10 40+2d20'), findsOneWidget);
-    final vitCell = find.descendant(
-      of: find.byType(NumberCell).first,
-      matching: find.byType(TextField),
-    );
-    await tester.enterText(vitCell, '60');
+    // 能力値の段階に戻ると、ライフパスと種族が入っている（生命：(基礎+0-5+0+0)×1.1）
+    await tester.tap(find.text('能力値').first);
     await _settle(tester);
-    expect(find.text('(60+0+-5+0+0)×1.1'), findsOneWidget);
-    expect(find.text('60'), findsWidgets);
+    final vit = swapped['vit'] as int;
+    expect(find.text('($vit+0+-5+0+0)×1.1'), findsOneWidget);
+    expect(find.text('${(vit - 5) * 110 ~/ 100}'), findsWidgets);
 
-    // 種族%の欄に切り替えると、種族の倍率が入っている
-    await tester.tap(find.text('種族%'));
+    // 名前と性別は最後の確認で決める
+    await tester.tap(find.text('確認'));
     await _settle(tester);
-    expect(
-      find.descendant(
-        of: find.byType(NumberCell).first,
-        matching: find.text('110'),
-      ),
-      findsOneWidget,
-    );
+    await tester.enterText(find.byType(TextField).first, 'ミナ');
+    await tester.tap(find.text('女性'));
+    await _settle(tester);
+    await waitSave();
 
-    // 作りかけは端末に保存される
-    final prefs = await SharedPreferences.getInstance();
-    final saved =
-        jsonDecode(prefs.getString('character_creation_draft')!)
-            as Map<String, dynamic>;
-    expect(saved['name'], 'ミナ');
-    expect(saved['gender'], '女性');
-    expect(saved['race'], '北方人');
-    expect(saved['lifePaths'], ['お淑やか']);
-    expect(saved['birthPlace'], 'マーゼランド王国');
-    expect(saved['raceSkills'], ['ハイランダー']);
-    expect((saved['abilityBase'] as Map)['vit'], 60);
+    final draft = saved();
+    expect(draft['name'], 'ミナ');
+    expect(draft['gender'], '女性');
+    expect(draft['race'], '北方人');
+    expect(draft['lifePaths'], ['お淑やか']);
+    expect(draft['birthPlace'], 'マーゼランド王国');
+    expect(draft['raceSkills'], ['ハイランダー']);
   });
 
   testWidgets('クラス：一般とランク1のクラスを2つまで、設定クラスとスキルを選ぶ', (tester) async {
@@ -286,16 +316,13 @@ void main() {
     // 習得したナイトが設定クラスとスキルにも出る
     expect(find.text('ナイト'), findsNWidgets(2));
     expect(find.text('《ナイト》のスキル'), findsOneWidget);
-    await tester.tap(find.text('ナイト').last);
-    await _settle(tester);
-    await tester.tap(find.text('スラッシュ'));
-    await _settle(tester);
+    await _tapVisible(tester, find.text('ナイト').last);
+    await _tapVisible(tester, find.text('スラッシュ'));
     expect(find.text('1/7'), findsOneWidget);
     expect(find.text('1/3'), findsOneWidget); // 設定クラスの合計ランク
 
     // ナイトをやめると、設定クラスとスキルからも外れる
-    await tester.tap(find.text('ナイト').first);
-    await _settle(tester);
+    await _tapVisible(tester, find.text('ナイト').first);
     expect(find.text('《ナイト》のスキル'), findsNothing);
     expect(find.text('0/7'), findsOneWidget);
   });
@@ -309,9 +336,9 @@ void main() {
     String? created;
     await _open(tester, server, onCreated: (name) => created = name);
 
-    expect(find.text('冒険者トニー'), findsOneWidget); // 作りかけの続き
     await tester.tap(find.text('確認'));
     await _settle(tester);
+    expect(find.text('冒険者トニー'), findsOneWidget); // 作りかけの続き（名前は確認の段階）
     expect(find.textContaining('【種族】'), findsNothing); // 見出しと値に分けて出す
     // 作成のときの効果：自動で反映するものと、そのほかの効果
     await tester.scrollUntilVisible(
@@ -355,6 +382,8 @@ void main() {
       ),
     });
     await _open(tester, _Server());
+    await tester.tap(find.text('ライフパス'));
+    await _settle(tester);
     final chip = find.text('《南ロリア語》');
     await tester.scrollUntilVisible(
       chip,

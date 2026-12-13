@@ -114,4 +114,20 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('一覧のダイスの書き方は、入力欄の今の位置に書き足す', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: ChatPage(session: _session((_) => _json({}), []))),
+    );
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '?r 1d100*');
+    await tester.tap(find.text('コマンド'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '[vitB]');
+    await tester.pump();
+    await tester.tap(find.text('生命ボーナス'));
+    await tester.pumpAndSettle();
+    expect(_inputText(tester), '?r 1d100*[生命B]');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

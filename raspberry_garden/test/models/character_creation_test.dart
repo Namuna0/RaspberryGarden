@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/character_creation.dart';
 
@@ -19,7 +22,7 @@ CreationData creationTestData() => CreationData.fromJson({
       'name': '人魚',
       'kinds': ['獣人', '水棲'],
       'ability': {'精神': 20, '魔力': 10, '敏捷': -10},
-      'element': {'水': 200},
+      'element': {'火': -10, '水': 200},
       'skills': ['溺惑の唄', '静謐の唄'],
       'traits': ['水棲'],
       'traitChoices': 0,
@@ -179,7 +182,10 @@ void main() {
     expect(data.races.map((r) => r.name), ['北方人', '人魚']);
     expect(data.race('人魚')!.group, '獣人');
     expect(data.race('北方人')!.bonusSummary, '生命+10% 筋力+10%');
-    expect(data.race('人魚')!.bonusSummary, '精神+20% 魔力+10% 敏捷-10% 水属性+200%');
+    expect(
+      data.race('人魚')!.bonusSummary,
+      '精神+20% 魔力+10% 敏捷-10% 火属性-10% 水属性+200%',
+    );
     expect(data.classNamed('ナイト')!.stats['生命'], 16);
     expect(data.lifePath('お淑やか')!.bonusSummary, '生命-5 精神+5 魅力+5 敏捷-5 幸運+5');
     expect(data.lifePath('お淑やか')!.restricted, isTrue);
@@ -232,7 +238,7 @@ void main() {
 
   test('属性値は Bot の float の計算と同じ（0.9×50 は 45）', () {
     final data = creationTestData();
-    final draft = tonyDraft(data)..elementRace = {'fire': 90, 'water': 300};
+    final draft = tonyDraft(data)..chooseRace(data.race('人魚')!);
     final sheet = CreationSheet(draft, data);
     expect(sheet.elements[0].total, 45);
     expect(sheet.elements[0].statusText, '45((基礎50+称号0)×種族0.9)');
@@ -245,19 +251,72 @@ void main() {
     final data = creationTestData();
     final draft = tonyDraft(data)..chosenTraits = ['霊獣'];
     draft.chooseRace(data.race('人魚')!);
-    expect(draft.abilityRace['pow'], 120);
-    expect(draft.abilityRace['agi'], 90);
-    expect(draft.elementRace['water'], 300);
     expect(draft.raceSkills, isEmpty);
     expect(draft.chosenTraits, isEmpty);
 
     final sheet = CreationSheet(draft, data);
+    // 倍率は選んだ種族から自動で決まる（成長・称号は0）
+    AbilityLine line(String name) =>
+        sheet.abilities.firstWhere((a) => a.name == name);
+    expect(line('精神').racePercent, 120);
+    expect(line('敏捷').racePercent, 90);
+    expect(line('生命').racePercent, 100);
+    expect(line('精神').growth, 0);
+    expect(line('精神').title, 0);
+    expect(sheet.elements[1].racePercent, 300);
+    expect(sheet.elements[6].racePercent, 100); // 光
     expect(sheet.raceSkillChoices, ['溺惑の唄', '静謐の唄', 'ワイルドセンス']);
     expect(sheet.fixedTraits, ['水棲']);
     // 獣人共通の特性から、人魚が選べないもの（フロムエタナティア・霊獣）を除く。残りが1つなので自動で習得
     final common = sheet.traitChoices.single;
     expect(common.choices, ['フロムウタレア']);
     expect(sheet.traits, ['水棲', 'フロムウタレア']);
+  });
+
+  test('能力値・属性値はダイスで決め、入れ替えだけできる', () {
+    final draft = CharacterDraft();
+    expect(draft.abilitiesRolled, isFalse);
+    expect(draft.elementsRolled, isFalse);
+
+    // 振った値はいつも 40+2d20（42〜80）と 1d100（1〜100）。光と闇は0
+    for (var seed = 0; seed < 200; seed++) {
+      draft
+        ..rollAbilities(Random(seed))
+        ..rollElements(Random(seed));
+      expect(draft.abilitiesRolled, isTrue);
+      expect(draft.elementsRolled, isTrue);
+      for (final v in draft.abilityBase.values) {
+        expect(v, inInclusiveRange(baseAbilityRange.min, baseAbilityRange.max));
+      }
+      for (final e in creationElements) {
+        final v = draft.elementBase[e.code]!;
+        if (e.rolled) {
+          expect(v, inInclusiveRange(1, 100));
+        } else {
+          expect(v, 0);
+        }
+      }
+    }
+
+    draft.abilityBase = {...tonyBase};
+    draft.swapAbilities('vit', 'luk');
+    expect(draft.abilityBase['vit'], tonyBase['luk']);
+    expect(draft.abilityBase['luk'], tonyBase['vit']);
+
+    draft.elementBase = {'fire': 10, 'water': 90, 'light': 0, 'dark': 0};
+    draft.swapElements('fire', 'water');
+    expect(draft.elementBase, {'fire': 90, 'water': 10, 'light': 0, 'dark': 0});
+
+    // 保存して読み直しても同じ（古い作りかけの成長・称号・種族%は読まない）
+    final json = jsonDecode(jsonEncode(draft.toJson())) as Map<String, dynamic>;
+    expect(json.containsKey('abilityGrowth'), isFalse);
+    final back = CharacterDraft.fromJson({
+      ...json,
+      'abilityGrowth': {'vit': 9},
+    });
+    expect(back.abilityBase, draft.abilityBase);
+    final sheet = CreationSheet(back, creationTestData());
+    expect(sheet.abilities.first.growth, 0);
   });
 
   test('確認：作り方と違うところと、登録できないところ', () {

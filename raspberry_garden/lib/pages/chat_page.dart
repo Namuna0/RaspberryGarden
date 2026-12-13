@@ -131,8 +131,25 @@ class _ChatPageState extends State<ChatPage> {
             ..selection = TextSelection.collapsed(offset: head.length);
           _focusNode.requestFocus();
         },
+        onInsert: (text) {
+          Navigator.of(sheetContext).pop();
+          _insertText(text);
+        },
       ),
     );
+  }
+
+  /// 入力欄の今の位置（選んでいる文字があれば、その代わり）に書き足す。
+  void _insertText(String text) {
+    final value = _textCtrl.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _textCtrl.value = TextEditingValue(
+      text: value.text.replaceRange(selection.start, selection.end, text),
+      selection: TextSelection.collapsed(offset: selection.start + text.length),
+    );
+    _focusNode.requestFocus();
   }
 
   /// 背景の絵をタップすると、絵を大きく見られる。
