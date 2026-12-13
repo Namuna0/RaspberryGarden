@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- サーバー（Bot の API）と通信するのに要る。debug/profile の設定にしか無いと、リリース版だけつながらない。 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="RaspberryGarden"
         android:name="${applicationName}"
