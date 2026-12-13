@@ -7,6 +7,7 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/clipboard.dart';
 import '../widgets/data/data_card.dart';
+import '../widgets/garden_ornament.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
@@ -169,11 +170,11 @@ class _EmptyHint extends StatelessWidget {
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-        decoration: glassCard(opacity: 0.8),
+        decoration: glassCard(opacity: 0.94),
         child: const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('🍓', style: TextStyle(fontSize: 30)),
+            GardenSprig(width: 74),
             SizedBox(height: 6),
             Text(
               'スキル・アイテム・エネミーなど、\n調べたい名前を入力してください。',

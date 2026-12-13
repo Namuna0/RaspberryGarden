@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/rulebook.dart';
 import '../theme/app_theme.dart';
+import '../widgets/garden_ornament.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -208,7 +209,7 @@ class _RulesPageState extends State<RulesPage> {
       child: ListView.builder(
         key: ValueKey(book.title),
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
         itemCount: book.sections.length,
         itemBuilder: (context, i) {
           final section = book.sections[i];
@@ -352,7 +353,7 @@ class _BookTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 40,
+      height: 28 + MediaQuery.textScalerOf(context).scale(14) * 1.35,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: titles.length,
@@ -365,7 +366,7 @@ class _BookTabs extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               onTap: () => onSelect(i),
               child: Ink(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 13),
                 decoration: on
                     ? BoxDecoration(
                         gradient: AppColors.gradient,
@@ -417,7 +418,7 @@ class RuleSectionView extends StatelessWidget {
     final chapter = section.level <= 1;
     final headingStyle = TextStyle(
       color: chapter ? AppColors.raspberry : AppColors.ink,
-      fontSize: chapter ? 17 : 15,
+      fontSize: chapter ? 17.5 : 15.5,
       fontWeight: FontWeight.bold,
       height: 1.4,
     );
@@ -431,27 +432,25 @@ class RuleSectionView extends StatelessWidget {
               section.book,
               style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
             ),
-          // 章は下線、節は左の線で見分ける。
-          Container(
-            padding: chapter
-                ? const EdgeInsets.only(bottom: 4)
-                : const EdgeInsets.only(left: 8),
-            decoration: BoxDecoration(
-              border: chapter
-                  ? const Border(
-                      bottom: BorderSide(color: AppColors.blush, width: 2),
-                    )
-                  : const Border(
-                      left: BorderSide(
-                        color: AppColors.raspberryLight,
-                        width: 3,
-                      ),
-                    ),
-            ),
-            child: Text.rich(
+          // 章は花の罫線で、節は小さなしおりで区切る。
+          if (chapter) ...[
+            Text.rich(
               highlightSpan(section.title, highlight, headingStyle),
+              textAlign: TextAlign.center,
             ),
-          ),
+            const SizedBox(height: 4),
+            const GardenDivider(),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 2, right: 5),
+                  child: Icon(Icons.bookmark_rounded, size: 17, color: AppColors.raspberryLight),
+                ),
+                Expanded(child: Text.rich(highlightSpan(section.title, highlight, headingStyle))),
+              ],
+            ),
           const SizedBox(height: 6),
           for (final block in section.blocks) _block(block),
           if (onOpen != null)
@@ -469,7 +468,7 @@ class RuleSectionView extends StatelessWidget {
   }
 
   Widget _block(RuleBlock block) {
-    const body = TextStyle(color: AppColors.ink, fontSize: 14, height: 1.6);
+    const body = TextStyle(color: AppColors.ink, fontSize: 14.5, height: 1.75);
     switch (block.kind) {
       case RuleBlockKind.text:
         return Padding(

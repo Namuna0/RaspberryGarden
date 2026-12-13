@@ -56,7 +56,14 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final background = Image.asset('assets/images/main.webp', fit: BoxFit.cover);
+    // 中央の線画は名前や時刻と重なるので、絵の上にだけ白を薄く重ねる。
+    final background = Image.asset(
+      'assets/images/main.webp',
+      fit: BoxFit.cover,
+      color: const Color(0x54FFFCFA),
+      colorBlendMode: BlendMode.srcOver,
+      excludeFromSemantics: true,
+    );
     final onTap = widget.onBackgroundTap;
 
     return Scaffold(

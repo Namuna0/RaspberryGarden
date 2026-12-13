@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/command_catalog.dart';
 import '../theme/app_theme.dart';
 import 'battle/battle_controls.dart';
+import 'garden_ornament.dart';
 
 /// チャットの入力欄の横に置く「コマンド」のボタン。押すと一覧を開く。
 class CommandListButton extends StatelessWidget {
@@ -12,29 +13,42 @@ class CommandListButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(28),
-        onTap: onTap,
-        child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: glassCard(radius: 28, opacity: 0.95),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.apps_rounded, size: 18, color: AppColors.raspberry),
-              SizedBox(width: 6),
-              Text(
-                'コマンド',
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontWeight: FontWeight.bold,
-                ),
+    return Semantics(
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: glassCard(radius: 18, opacity: .98),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: const SizedBox(
+              height: 54,
+              width: 69,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.auto_stories_rounded, size: 20, color: AppColors.raspberry),
+                  SizedBox(height: 1),
+                  Flexible(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'コマンド',
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -135,16 +149,24 @@ class _CommandListSheetState extends State<CommandListSheet> {
       decoration: glassCard(radius: 24, opacity: 0.97),
       child: Column(
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.apps_rounded, color: AppColors.raspberry, size: 18),
-              SizedBox(width: 6),
-              Text(
-                'コマンド一覧',
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontWeight: FontWeight.bold,
+              const GardenSprig(width: 42),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'コマンド一覧',
+                  style: TextStyle(
+                    fontSize: 17,
+                    color: AppColors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+              ),
+              IconButton(
+                tooltip: '閉じる',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded, color: AppColors.inkSoft, size: 20),
               ),
             ],
           ),
@@ -231,6 +253,19 @@ class _CommandListSheetState extends State<CommandListSheet> {
     });
   }
 
+  static IconData _categoryIcon(String title) => switch (title) {
+    '便利機能' => Icons.auto_awesome_rounded,
+    'データベース' => Icons.auto_stories_rounded,
+    'キャラクター' => Icons.person_rounded,
+    '所有品' => Icons.inventory_2_rounded,
+    '装備' => Icons.checkroom_rounded,
+    '別のキャラクター' => Icons.people_alt_rounded,
+    '探索・戦闘' => Icons.explore_rounded,
+    'バトル（ダイス・NPC）' => Icons.shield_rounded,
+    'ダイスの書き方（入力欄に書き足す）' => Icons.casino_rounded,
+    _ => Icons.folder_rounded,
+  };
+
   /// 分類の見出し。押すと開く・たたむ（探しているときは開いたまま）。
   Widget _categoryHeader(CommandCategory category, int count, String query) {
     final open = query.isNotEmpty || _openCategory == category.title;
@@ -240,8 +275,8 @@ class _CommandListSheetState extends State<CommandListSheet> {
       padding: const EdgeInsets.only(top: 6),
       child: Material(
         color: open
-            ? AppColors.blush.withValues(alpha: 0.55)
-            : AppColors.blush.withValues(alpha: 0.3),
+            ? AppColors.blush.withValues(alpha: 0.70)
+            : AppColors.petal,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -249,22 +284,31 @@ class _CommandListSheetState extends State<CommandListSheet> {
               ? null
               : () => _toggleCategory(category.title, key),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            padding: const EdgeInsets.fromLTRB(10, 11, 6, 11),
             child: Row(
               children: [
+                Icon(_categoryIcon(category.title), size: 18, color: AppColors.raspberry),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     category.title,
                     style: const TextStyle(
-                      color: AppColors.raspberry,
+                      color: AppColors.ink,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-                Text(
-                  '$count',
-                  style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                const SizedBox(width: 5),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 27),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  child: Text(
+                    '$count',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 Icon(

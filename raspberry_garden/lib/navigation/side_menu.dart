@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/garden_ornament.dart';
 import 'app_section.dart';
 
-/// 右から出てくるメニュー。幕の部分をタップするか、右へなぞると閉じる。
+/// 右から出てくるメニュー。幕のタップ・右スワイプ・閉じるボタンに対応。
 class SideMenu extends StatelessWidget {
   const SideMenu({
     super.key,
@@ -13,45 +14,40 @@ class SideMenu extends StatelessWidget {
     required this.onClose,
   });
 
-  static const double width = 240;
-
-  /// 開く・閉じるアニメーション（0 で閉じ、1 で開く）。
+  static const double width = 292;
   final Animation<double> animation;
-
-  /// 今表示している画面（その項目を濃く出す）。
   final AppSection selected;
   final ValueChanged<AppSection> onSelect;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
+    final panelWidth = (MediaQuery.sizeOf(context).width * .86).clamp(0.0, width);
     return AnimatedBuilder(
       animation: animation,
-      builder: (context, _) {
+      child: GestureDetector(
+        onHorizontalDragUpdate: (d) {
+          if (d.delta.dx > 2) onClose();
+        },
+        child: _Panel(selected: selected, onSelect: onSelect, onClose: onClose),
+      ),
+      builder: (context, panel) {
         if (animation.value == 0) return const SizedBox.shrink();
-        final slide = Curves.easeOut.transform(animation.value);
+        final slide = Curves.easeOutCubic.transform(animation.value);
         return Stack(
           fit: StackFit.expand,
           children: [
-            GestureDetector(
-              onTap: onClose,
-              child: Container(color: AppColors.ink.withValues(alpha: 0.25 * animation.value)),
+            ModalBarrier(
+              onDismiss: onClose,
+              semanticsLabel: 'メニューを閉じる',
+              color: AppColors.ink.withValues(alpha: .32 * animation.value),
             ),
             Positioned(
               top: 0,
               bottom: 0,
-              right: width * (slide - 1),
-              width: width,
-              child: GestureDetector(
-                onHorizontalDragUpdate: (d) {
-                  if (d.delta.dx > 2) onClose();
-                },
-                child: _Panel(
-                  top: MediaQuery.of(context).padding.top + 24,
-                  selected: selected,
-                  onSelect: onSelect,
-                ),
-              ),
+              right: panelWidth * (slide - 1),
+              width: panelWidth,
+              child: panel!,
             ),
           ],
         );
@@ -61,103 +57,152 @@ class SideMenu extends StatelessWidget {
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.top, required this.selected, required this.onSelect});
+  const _Panel({required this.selected, required this.onSelect, required this.onClose});
 
-  final double top;
   final AppSection selected;
   final ValueChanged<AppSection> onSelect;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.cream.withValues(alpha: 0.96),
-        borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(color: AppColors.raspberry.withValues(alpha: 0.2), blurRadius: 24),
-        ],
-      ),
-      padding: EdgeInsets.only(top: top, bottom: 16, left: 12, right: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
-            child: Text(
-              '🍓 Raspberry Garden',
-              style: TextStyle(color: AppColors.raspberry, fontSize: 16, fontWeight: FontWeight.bold),
-            ),
+    const edge = BorderRadius.horizontal(left: Radius.circular(28));
+    return Material(
+      color: AppColors.cream,
+      borderRadius: edge,
+      clipBehavior: Clip.antiAlias,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          image: DecorationImage(
+            image: AssetImage('assets/images/main.webp'),
+            fit: BoxFit.cover,
+            opacity: .31,
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
-            child: Text('メニュー', style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
-          ),
-          // 画面が増えても低い端末で溢れないよう、項目の並びはスクロールできるようにする
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final section in AppSection.values) ...[
-                    if (section != AppSection.values.first) const SizedBox(height: 6),
-                    _MenuItem(
-                      icon: section.icon,
-                      label: section.label,
-                      selected: section == selected,
-                      onTap: () => onSelect(section),
+        ),
+        child: SafeArea(
+          left: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const GardenSprig(width: 54),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Raspberry Garden',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.raspberry,
+                            ),
+                          ),
+                          Text(
+                            'メニュー',
+                            style: TextStyle(
+                              fontSize: 19,
+                              letterSpacing: 1,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: onClose,
+                      tooltip: '閉じる',
+                      icon: const Icon(Icons.close_rounded, color: AppColors.inkSoft),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                const GardenDivider(),
+                const SizedBox(height: 10),
+                for (final section in AppSection.values) ...[
+                  if (section == AppSection.status ||
+                      section == AppSection.battle ||
+                      section == AppSection.creation)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                      child: Divider(height: 1),
+                    ),
+                  _MenuItem(
+                    section: section,
+                    selected: section == selected,
+                    onTap: () => onSelect(section),
+                  ),
+                  const SizedBox(height: 4),
                 ],
-              ),
+                const SizedBox(height: 8),
+                const GardenDivider(),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.selected = false,
-  });
+  const _MenuItem({required this.section, required this.onTap, required this.selected});
 
-  final IconData icon;
-  final String label;
+  final AppSection section;
   final VoidCallback onTap;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: selected ? AppColors.gradient : null,
-          color: selected ? null : AppColors.blush.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Icon(icon, color: selected ? Colors.white : AppColors.raspberry, size: 20),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? Colors.white : AppColors.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
+    final radius = BorderRadius.circular(18);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.gradient : null,
+            borderRadius: radius,
+          ),
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: selected ? Colors.white24 : AppColors.petal,
+                    child: Icon(
+                      section.icon,
+                      color: selected ? Colors.white : AppColors.raspberry,
+                      size: 18,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      section.label,
+                      style: TextStyle(
+                        color: selected ? Colors.white : AppColors.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    selected ? Icons.check_rounded : Icons.chevron_right_rounded,
+                    color: selected ? Colors.white : AppColors.inkSoft,
+                    size: 18,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

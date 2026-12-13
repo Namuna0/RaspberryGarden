@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../data/data_text_view.dart';
+import '../garden_ornament.dart';
 
 /// キャラクター作成の画面の部品（見出し・花びらの選択チップ・詳しく見る窓）。
 
@@ -28,22 +29,14 @@ class CreationSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.blush, width: 1.5),
-      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: glassCard(radius: 18, opacity: .94),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.local_florist_rounded,
-                size: 18,
-                color: AppColors.raspberry,
-              ),
+              const GardenBlossom(size: 20),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

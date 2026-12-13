@@ -23,12 +23,20 @@ class PillInputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 入力欄とボタンは Material の上に載る必要がある。背景は透けたままにする。
     return Material(
       color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-        decoration: glassCard(radius: 28, opacity: 0.95),
+      child: ListenableBuilder(
+        listenable: focusNode,
+        builder: (context, child) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.fromLTRB(16, 2, 2, 2),
+          decoration: glassCard(radius: 27, opacity: .98).copyWith(
+            border: Border.all(
+              color: focusNode.hasFocus ? AppColors.raspberryLight : AppColors.thread,
+            ),
+          ),
+          child: child,
+        ),
         child: Row(
           children: [
             Expanded(
@@ -39,7 +47,7 @@ class PillInputBar extends StatelessWidget {
                 style: const TextStyle(color: AppColors.ink, fontSize: 15),
                 decoration: InputDecoration(
                   hintText: hintText,
-                  hintStyle: const TextStyle(color: AppColors.inkSoft),
+                  hintStyle: const TextStyle(color: AppColors.inkSoft, fontSize: 14),
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -48,16 +56,18 @@ class PillInputBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Material(
-              color: Colors.transparent,
-              child: Ink(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(shape: BoxShape.circle, gradient: AppColors.gradient),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onSubmit,
-                  child: Icon(buttonIcon, color: Colors.white, size: 22),
+            IconButton(
+              tooltip: textInputAction == TextInputAction.search ? '検索' : '送信',
+              padding: const EdgeInsets.all(3),
+              onPressed: onSubmit,
+              icon: DecoratedBox(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.gradient,
+                ),
+                child: SizedBox.square(
+                  dimension: 42,
+                  child: Icon(buttonIcon, color: Colors.white, size: 20),
                 ),
               ),
             ),
