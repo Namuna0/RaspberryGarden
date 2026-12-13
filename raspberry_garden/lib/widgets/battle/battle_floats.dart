@@ -23,6 +23,9 @@ class BattleFloatTracker {
   final Map<String, double> _lastHp = {};
   int _seq = 0;
 
+  /// 覚えている HP を忘れる。次の読み直しでは数字を出さない（隠れていた間の変化をまとめて出さないため）。
+  void reset() => _lastHp.clear();
+
   List<BattleFloat> update(BattleStatus status) {
     if (!status.inCombat || !status.started) {
       _lastHp.clear();

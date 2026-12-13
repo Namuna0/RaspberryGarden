@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
 import '../data/data_text_view.dart';
 
-/// キャラクター作成の画面の部品（見出し・花びらの選択チップ・数の入力欄・詳しく見る窓）。
+/// キャラクター作成の画面の部品（見出し・花びらの選択チップ・詳しく見る窓）。
 
 /// 白いカードに、花の印の見出しを付けたまとまり。
 class CreationSection extends StatelessWidget {
@@ -204,96 +203,6 @@ class PetalChip extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 数の入力欄。外から値が変わったら（入力中でなければ）表示も直す。
-class NumberCell extends StatefulWidget {
-  const NumberCell({
-    super.key,
-    required this.value,
-    required this.onChanged,
-    this.width = 64,
-    this.warn = false,
-    this.label,
-  });
-
-  final int? value;
-  final ValueChanged<int?> onChanged;
-  final double width;
-
-  /// 範囲の外など、気を付けてほしい値のとき赤い枠にする。
-  final bool warn;
-
-  /// 読み上げ・テスト用の名前。
-  final String? label;
-
-  @override
-  State<NumberCell> createState() => _NumberCellState();
-}
-
-class _NumberCellState extends State<NumberCell> {
-  late final _ctrl = TextEditingController(
-    text: widget.value?.toString() ?? '',
-  );
-  final _focus = FocusNode();
-
-  @override
-  void didUpdateWidget(NumberCell old) {
-    super.didUpdateWidget(old);
-    if (!_focus.hasFocus && int.tryParse(_ctrl.text) != widget.value) {
-      _ctrl.text = widget.value?.toString() ?? '';
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.warn ? AppColors.danger : AppColors.blush;
-    OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: c, width: w),
-    );
-    return SizedBox(
-      width: widget.width,
-      child: Semantics(
-        label: widget.label,
-        child: TextField(
-          controller: _ctrl,
-          focusNode: _focus,
-          textAlign: TextAlign.center,
-          keyboardType: const TextInputType.numberWithOptions(signed: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,5}')),
-          ],
-          style: const TextStyle(
-            color: AppColors.ink,
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: AppColors.cream,
-            hintText: '–',
-            hintStyle: const TextStyle(color: AppColors.inkSoft),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 4,
-              vertical: 9,
-            ),
-            enabledBorder: border(color, 1.5),
-            focusedBorder: border(AppColors.raspberry, 2),
-          ),
-          onChanged: (text) => widget.onChanged(int.tryParse(text)),
         ),
       ),
     );

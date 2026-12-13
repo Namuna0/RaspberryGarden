@@ -45,6 +45,10 @@ class BattleEventTracker {
   int? _seenSeq;
   int _id = 0;
 
+  /// 見た位置を忘れる。次の読み直しは今の状態を覚えるだけで、出来事は出さない
+  /// （画面が隠れていた間の出来事を、戻ったときにまとめて再生しないため）。
+  void reset() => _seenSeq = null;
+
   List<BattleCallout> update(BattleStatus status) {
     final latest = status.lastEventSeq;
     if (latest == null) return const [];

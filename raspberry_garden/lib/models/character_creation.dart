@@ -2,6 +2,7 @@
 /// 計算は Bot のステータス表示（?show sta）と同じにする（能力値は切り捨て、属性値・SP・MP は Bot と同じ float の計算）。
 library;
 
+import 'dart:math';
 import 'dart:typed_data';
 
 /// 能力値（Bot の列の名前と、表示の名前）。
@@ -380,17 +381,12 @@ class CharacterDraft {
   List<String> lifePaths = [];
   String birthPlace = '';
 
-  /// 能力値の手で入れる値（code ごと）。
+  /// 基礎能力値（code ごと）。ダイス（40+2d20）で決め、入れ替えだけできる。
+  /// 成長・称号は作成のときは0、種族の倍率は選んだ種族から決まる（手では入れない）。
   Map<String, int> abilityBase = {};
-  Map<String, int> abilityGrowth = {};
-  Map<String, int> abilityTitle = {};
 
-  /// 能力値の種族ボーナス（%）。種族を選ぶと種族の値になる。手で直してもよい。
-  Map<String, int> abilityRace = {};
-
+  /// 基礎属性値（火〜土。1d100）。光と闇は0。
   Map<String, int> elementBase = {};
-  Map<String, int> elementTitle = {};
-  Map<String, int> elementRace = {};
 
   /// 《一般》のほかに習得するクラス（2つまで）。
   List<String> extraClasses = [];
@@ -416,19 +412,52 @@ class CharacterDraft {
   /// 習得クラス（《一般》と、選んだクラス）。
   List<String> get classes => [generalClass, ...extraClasses];
 
-  /// 種族を選ぶ。種族ボーナスを種族の値に戻し、種族スキル・特性の選択をやり直す。
+  /// 種族を選ぶ。種族スキル・特性の選択をやり直す（種族の倍率は種族から自動で決まる）。
   void chooseRace(CreationRace race) {
     this.race = race.name;
-    abilityRace = {
-      for (final a in creationAbilities)
-        a.code: 100 + (race.ability[a.name] ?? 0),
-    };
-    elementRace = {
-      for (final e in creationElements)
-        e.code: 100 + (race.element[e.name] ?? 0),
-    };
     raceSkills = [];
     chosenTraits = [];
+  }
+
+  /// 基礎能力値を10個とも振ったか。
+  bool get abilitiesRolled =>
+      creationAbilities.every((a) => abilityBase.containsKey(a.code));
+
+  /// 基礎属性値（火〜土）を6個とも振ったか。
+  bool get elementsRolled => creationElements
+      .where((e) => e.rolled)
+      .every((e) => elementBase.containsKey(e.code));
+
+  /// 基礎能力値のダイス（40+2d20）を10回振り、上から順に入れる。並べ替えは swapAbilities で。
+  void rollAbilities([Random? random]) {
+    final r = random ?? Random.secure();
+    abilityBase = {
+      for (final a in creationAbilities)
+        a.code: 40 + (r.nextInt(20) + 1) + (r.nextInt(20) + 1),
+    };
+  }
+
+  /// 基礎属性値のダイス（1d100）を火〜土の6回振る。光と闇は0。
+  void rollElements([Random? random]) {
+    final r = random ?? Random.secure();
+    elementBase = {
+      for (final e in creationElements)
+        e.code: e.rolled ? r.nextInt(100) + 1 : 0,
+    };
+  }
+
+  /// 2つの能力値の基礎を入れ替える（出た値を好きな順に割り振るため）。
+  void swapAbilities(String a, String b) => _swap(abilityBase, a, b);
+
+  /// 2つの属性値の基礎を入れ替える。
+  void swapElements(String a, String b) => _swap(elementBase, a, b);
+
+  static void _swap(Map<String, int> map, String a, String b) {
+    final x = map[a];
+    final y = map[b];
+    if (x == null || y == null) return;
+    map[a] = y;
+    map[b] = x;
   }
 
   Map<String, Object?> toJson() => {
@@ -438,12 +467,7 @@ class CharacterDraft {
     'lifePaths': lifePaths,
     'birthPlace': birthPlace,
     'abilityBase': abilityBase,
-    'abilityGrowth': abilityGrowth,
-    'abilityTitle': abilityTitle,
-    'abilityRace': abilityRace,
     'elementBase': elementBase,
-    'elementTitle': elementTitle,
-    'elementRace': elementRace,
     'extraClasses': extraClasses,
     'appliedClasses': appliedClasses,
     'classSkills': classSkills,
@@ -462,12 +486,7 @@ class CharacterDraft {
       ..lifePaths = _strings(json['lifePaths']).toList()
       ..birthPlace = json['birthPlace']?.toString() ?? ''
       ..abilityBase = ints('abilityBase')
-      ..abilityGrowth = ints('abilityGrowth')
-      ..abilityTitle = ints('abilityTitle')
-      ..abilityRace = ints('abilityRace')
       ..elementBase = ints('elementBase')
-      ..elementTitle = ints('elementTitle')
-      ..elementRace = ints('elementRace')
       ..extraClasses = _strings(json['extraClasses']).toList()
       ..appliedClasses = _strings(json['appliedClasses']).toList()
       ..classSkills = _strings(json['classSkills']).toList()
@@ -640,14 +659,14 @@ class CreationSheet {
       AbilityLine(
         name: a.name,
         base: draft.abilityBase[a.code] ?? 0,
-        growth: draft.abilityGrowth[a.code] ?? 0,
+        growth: 0,
         life: lifePaths.fold(0, (sum, l) => sum + (l.ability[a.name] ?? 0)),
         classValue: appliedClasses.fold(
           0,
           (sum, c) => sum + (c.stats[a.name] ?? 0),
         ),
-        title: draft.abilityTitle[a.code] ?? 0,
-        racePercent: draft.abilityRace[a.code] ?? 100,
+        title: 0,
+        racePercent: 100 + (race?.ability[a.name] ?? 0),
       ),
   ];
 
@@ -656,8 +675,8 @@ class CreationSheet {
       ElementLine(
         name: e.name,
         base: draft.elementBase[e.code] ?? 0,
-        title: draft.elementTitle[e.code] ?? 0,
-        racePercent: draft.elementRace[e.code] ?? 100,
+        title: 0,
+        racePercent: 100 + (race?.element[e.name] ?? 0),
       ),
   ];
 
@@ -760,14 +779,12 @@ class CreationSheet {
       CreationCheck(
         '基礎能力値',
         bases.every((v) => inRange(v, baseAbilityRange)),
-        detail:
-            '10個とも ${baseAbilityRange.min}〜${baseAbilityRange.max}（40+2d20）で入れてください',
+        detail: 'ダイス（40+2d20）を振ってください',
       ),
       CreationCheck(
         '基礎属性値',
         elementBases.every((v) => inRange(v, baseElementRange)),
-        detail:
-            '火〜土の6つを ${baseElementRange.min}〜${baseElementRange.max}（1d100）で入れてください',
+        detail: 'ダイス（1d100）を振ってください',
       ),
       CreationCheck(
         '種族スキル',

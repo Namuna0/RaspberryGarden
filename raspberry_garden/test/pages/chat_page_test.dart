@@ -84,4 +84,50 @@ void main() {
     expect(find.text('送信に失敗しました: メッセージが長すぎます（1980文字まで）。'), findsOneWidget);
     expect(_inputText(tester), 'こんにちは');
   });
+
+  testWidgets('読めないときは、ほかの画面と同じく「接続できません」を出し、再読み込みで消える', (tester) async {
+    var fail = true;
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (fail) throw http.ClientException('つながらない');
+          if (req.url.path == '/api/discord/channel') return _json({'name': 'ホール'});
+          return _json([]);
+        }),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: ChatPage(session: session)));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('サーバーに接続できませんでした。通信の状態を確かめてください。'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+
+    fail = false;
+    await tester.tap(find.text('再読み込み'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('一覧のダイスの書き方は、入力欄の今の位置に書き足す', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: ChatPage(session: _session((_) => _json({}), []))),
+    );
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '?r 1d100*');
+    await tester.tap(find.text('コマンド'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '[vitB]');
+    await tester.pump();
+    await tester.tap(find.text('生命ボーナス'));
+    await tester.pumpAndSettle();
+    expect(_inputText(tester), '?r 1d100*[生命B]');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

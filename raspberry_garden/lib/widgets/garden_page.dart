@@ -56,7 +56,7 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final background = Image.asset('assets/images/main.png', fit: BoxFit.cover);
+    final background = Image.asset('assets/images/main.webp', fit: BoxFit.cover);
     final onTap = widget.onBackgroundTap;
 
     return Scaffold(

@@ -47,7 +47,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset('assets/images/title.png', fit: BoxFit.cover),
+            Image.asset('assets/images/title.webp', fit: BoxFit.cover),
             WhiteFadeOverlay(animation: _fade, curve: Curves.easeIn),
           ],
         ),

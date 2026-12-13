@@ -15,11 +15,12 @@ import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 作成の段階。
+/// 決める順は ①能力値・属性値 ②ライフパス・バースプレイス ③種族（スキル・特性） ④クラス（スキル）。
+/// 名前と性別は最後の確認で決める。
 enum CreationStep {
-  basics('基本', Icons.badge_rounded),
+  abilities('能力値', Icons.casino_rounded),
+  background('ライフパス', Icons.auto_stories_rounded),
   race('種族', Icons.pets_rounded),
-  abilities('能力値', Icons.auto_awesome_rounded),
-  elements('属性', Icons.water_drop_rounded),
   classes('クラス', Icons.school_rounded),
   confirm('確認', Icons.favorite_rounded);
 
@@ -29,7 +30,7 @@ enum CreationStep {
   final IconData icon;
 }
 
-/// キャラクター作成。ルール（キャラクター作成）の順に、基本・種族・能力値・属性値・クラスを決めて、
+/// キャラクター作成。能力値・属性値（ダイス）→ライフパス・バースプレイス→種族→クラスの順に決めて、
 /// Bot のステータスと同じ計算で確かめ、まだ無い名前なら Bot に登録する。作りかけは端末に保存する。
 class CharacterCreationPage extends StatefulWidget {
   const CharacterCreationPage({
@@ -51,16 +52,18 @@ class CharacterCreationPage extends StatefulWidget {
   State<CharacterCreationPage> createState() => _CharacterCreationPageState();
 }
 
-/// 能力値・属性値の、どの欄を入れているか。
-enum _Column { base, growth, title, race }
-
 class _CharacterCreationPageState extends State<CharacterCreationPage> {
   CreationData? _data;
   Object? _error;
   CharacterDraft _draft = CharacterDraft();
-  CreationStep _step = CreationStep.basics;
-  _Column _abilityColumn = _Column.base;
-  _Column _elementColumn = _Column.base;
+  CreationStep _step = CreationStep.abilities;
+
+  /// 入れ替えるために選んだ能力値・属性値（code）。もう1つ押すと入れ替わる。
+  String? _swapAbility;
+  String? _swapElement;
+
+  /// 上の能力値の一覧を開いているか（閉じるとリソースだけ出す）。
+  bool _statsOpen = true;
   bool _registering = false;
   Timer? _saveTimer;
   final _scroll = ScrollController();
@@ -171,7 +174,14 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StepBar(current: _step, onSelect: _go),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
+        // どの段階でも、能力値とリソースを見られるようにする
+        _StatsPanel(
+          sheet: sheet,
+          open: _statsOpen,
+          onToggle: () => setState(() => _statsOpen = !_statsOpen),
+        ),
+        const SizedBox(height: 6),
         Expanded(
           child: Container(
             decoration: glassCard(),
@@ -181,10 +191,9 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(12, 14, 12, 20),
               children: switch (_step) {
-                CreationStep.basics => _basics(sheet),
-                CreationStep.race => _race(sheet),
                 CreationStep.abilities => _abilities(sheet),
-                CreationStep.elements => _elements(sheet),
+                CreationStep.background => _background(sheet),
+                CreationStep.race => _race(sheet),
                 CreationStep.classes => _classes(sheet),
                 CreationStep.confirm => _confirm(sheet),
               },
@@ -227,10 +236,9 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     );
   }
 
-  // ───────── 基本 ─────────
+  // ───────── 名前・性別（確認の段階で決める） ─────────
 
-  List<Widget> _basics(CreationSheet sheet) {
-    final data = sheet.data;
+  List<Widget> _identity() {
     return [
       CreationSection(
         title: '名前',
@@ -270,6 +278,14 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
           ],
         ),
       ),
+    ];
+  }
+
+  // ───────── ライフパス・バースプレイス ─────────
+
+  List<Widget> _background(CreationSheet sheet) {
+    final data = sheet.data;
+    return [
       CreationSection(
         title: 'ライフパス',
         hint: 'どんな環境で生まれ育ったか・どんな性格か。$creationMaxLifePathsつまで選べます（同じものは選べません）。',
@@ -583,35 +599,42 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     }
   }
 
-  // ───────── 能力値 ─────────
+  // ───────── 能力値・属性値（ダイス） ─────────
 
   List<Widget> _abilities(CreationSheet sheet) {
-    final column = _abilityColumn;
+    final rolled = _draft.abilitiesRolled;
+    final elementsRolled = _draft.elementsRolled;
     return [
-      _DiceHint(
-        text: 'キャラクター作成のスレッドで「基礎能力値を作成します」と宣言してダイスを振り、出た10個の値を好きな順に割り振ってください。',
-        command: '!rr 10 40+2d20',
-      ),
       CreationSection(
         title: '能力値',
-        hint: '（基礎＋成長＋ライフパス＋クラス＋称号）×種族。ライフパスとクラスは、選んだものから自動で入ります。',
-        trailing: Text(
-          '基礎の合計 ${sheet.baseAbilitySum}',
-          style: const TextStyle(
-            color: AppColors.inkSoft,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        hint:
+            '（基礎＋成長＋ライフパス＋クラス＋称号）×種族。基礎はダイス（40+2d20）で決めます。'
+            '成長と称号は0、ライフパス・クラス・種族は選んだものから自動で入ります。',
+        trailing: rolled
+            ? Text(
+                '基礎の合計 ${sheet.baseAbilitySum}',
+                style: const TextStyle(
+                  color: AppColors.inkSoft,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              )
+            : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _columnChips(
-              const [_Column.base, _Column.growth, _Column.title, _Column.race],
-              column,
-              (c) => setState(() => _abilityColumn = c),
+            _RollCard(
+              rolled: rolled,
+              dice: '40+2d20 を10回',
+              hint: rolled
+                  ? '出た値は、2つ押すと入れ替えられます（好きな順に割り振れます）。'
+                  : 'ボタンを押すと、基礎能力値を10個まとめて振ります（振れるのは1回だけ）。',
+              onRoll: () => _change(() {
+                _draft.rollAbilities();
+                _swapAbility = null;
+              }),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             for (final (i, a) in creationAbilities.indexed)
               _StatRow(
                 label: a.name,
@@ -619,39 +642,86 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                 detail:
                     '(${sheet.abilities[i].base}+${sheet.abilities[i].growth}+${sheet.abilities[i].life}'
                     '+${sheet.abilities[i].classValue}+${sheet.abilities[i].title})×${sheet.abilities[i].raceText}',
-                cell: NumberCell(
-                  // 欄を切り替えたら、入れている途中でも新しい値を出す。
-                  key: ValueKey('ability-${column.name}-${a.code}'),
-                  label: '${a.name}の${_columnLabel(column)}',
-                  value: switch (column) {
-                    _Column.base => _draft.abilityBase[a.code],
-                    _Column.growth => _draft.abilityGrowth[a.code],
-                    _Column.title => _draft.abilityTitle[a.code],
-                    _Column.race => _draft.abilityRace[a.code] ?? 100,
-                  },
-                  warn:
-                      column == _Column.base &&
-                      !_inRange(_draft.abilityBase[a.code], baseAbilityRange),
-                  onChanged: (v) => _change(() {
-                    final map = switch (column) {
-                      _Column.base => _draft.abilityBase,
-                      _Column.growth => _draft.abilityGrowth,
-                      _Column.title => _draft.abilityTitle,
-                      _Column.race => _draft.abilityRace,
-                    };
-                    if (v == null) {
-                      map.remove(a.code);
-                    } else {
-                      map[a.code] = v;
-                    }
-                  }),
+                cell: _BaseChip(
+                  key: ValueKey('base-${a.code}'),
+                  label: '${a.name}の基礎',
+                  value: _draft.abilityBase[a.code],
+                  selected: _swapAbility == a.code,
+                  onTap: rolled
+                      ? () => _tapSwap(
+                          a.code,
+                          _swapAbility,
+                          (v) => _swapAbility = v,
+                          _draft.swapAbilities,
+                        )
+                      : null,
                 ),
               ),
           ],
         ),
       ),
-      _resources(sheet),
+      CreationSection(
+        title: '属性値',
+        hint: '（基礎＋称号）×種族。基礎はダイス（1d100）で火〜土の6つを決めます。光と闇は0、称号は0です。',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _RollCard(
+              rolled: elementsRolled,
+              dice: '1d100 を6回',
+              hint: elementsRolled
+                  ? '出た値は、2つ押すと入れ替えられます（火〜土に好きな順で割り振れます）。'
+                  : 'ボタンを押すと、火〜土の基礎属性値を6個まとめて振ります（振れるのは1回だけ）。',
+              onRoll: () => _change(() {
+                _draft.rollElements();
+                _swapElement = null;
+              }),
+            ),
+            const SizedBox(height: 6),
+            for (final (i, e) in creationElements.indexed)
+              _StatRow(
+                label: '${e.name}属性',
+                total: sheet.elements[i].total,
+                detail:
+                    '(${sheet.elements[i].base}+${sheet.elements[i].title})×${sheet.elements[i].raceText}',
+                cell: _BaseChip(
+                  key: ValueKey('base-${e.code}'),
+                  label: '${e.name}属性の基礎',
+                  value: e.rolled ? _draft.elementBase[e.code] : 0,
+                  selected: _swapElement == e.code,
+                  onTap: elementsRolled && e.rolled
+                      ? () => _tapSwap(
+                          e.code,
+                          _swapElement,
+                          (v) => _swapElement = v,
+                          _draft.swapElements,
+                        )
+                      : null,
+                ),
+              ),
+          ],
+        ),
+      ),
     ];
+  }
+
+  /// 基礎の値を押したとき。1つ目は選ぶだけ、2つ目で入れ替える（同じものをもう一度押すと選ぶのをやめる）。
+  void _tapSwap(
+    String code,
+    String? picked,
+    void Function(String?) setPicked,
+    void Function(String, String) swap,
+  ) {
+    if (picked == null) {
+      setState(() => setPicked(code));
+    } else if (picked == code) {
+      setState(() => setPicked(null));
+    } else {
+      _change(() {
+        swap(picked, code);
+        setPicked(null);
+      });
+    }
   }
 
   Widget _resources(CreationSheet sheet) {
@@ -670,66 +740,6 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         ],
       ),
     );
-  }
-
-  // ───────── 属性値 ─────────
-
-  List<Widget> _elements(CreationSheet sheet) {
-    final column = _elementColumn;
-    return [
-      _DiceHint(
-        text:
-            'キャラクター作成のスレッドで「基礎属性値を作成します」と宣言してダイスを振り、出た6個の値を火〜土に好きな順で割り振ってください。光と闇はふつう0です。',
-        command: '!rr 6 1d100',
-      ),
-      CreationSection(
-        title: '属性値',
-        hint: '（基礎＋称号）×種族。',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _columnChips(
-              const [_Column.base, _Column.title, _Column.race],
-              column,
-              (c) => setState(() => _elementColumn = c),
-            ),
-            const SizedBox(height: 10),
-            for (final (i, e) in creationElements.indexed)
-              _StatRow(
-                label: '${e.name}属性',
-                total: sheet.elements[i].total,
-                detail:
-                    '(${sheet.elements[i].base}+${sheet.elements[i].title})×${sheet.elements[i].raceText}',
-                cell: NumberCell(
-                  key: ValueKey('element-${column.name}-${e.code}'),
-                  label: '${e.name}属性の${_columnLabel(column)}',
-                  value: switch (column) {
-                    _Column.base => _draft.elementBase[e.code],
-                    _Column.title => _draft.elementTitle[e.code],
-                    _ => _draft.elementRace[e.code] ?? 100,
-                  },
-                  warn:
-                      column == _Column.base &&
-                      e.rolled &&
-                      !_inRange(_draft.elementBase[e.code], baseElementRange),
-                  onChanged: (v) => _change(() {
-                    final map = switch (column) {
-                      _Column.base => _draft.elementBase,
-                      _Column.title => _draft.elementTitle,
-                      _ => _draft.elementRace,
-                    };
-                    if (v == null) {
-                      map.remove(e.code);
-                    } else {
-                      map[e.code] = v;
-                    }
-                  }),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ];
   }
 
   // ───────── クラス ─────────
@@ -871,6 +881,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
   List<Widget> _confirm(CreationSheet sheet) {
     final text = sheet.statusText;
     return [
+      ..._identity(),
       CreationSection(
         title: '確認',
         hint: '赤い印の項目は、ルールの作り方と違うところです。×の項目を直すと登録できます。',
@@ -962,7 +973,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     if (ok != true || !mounted) return;
     await widget.store.clear();
     setState(() => _useDraft(CharacterDraft()));
-    _go(CreationStep.basics);
+    _go(CreationStep.values.first);
   }
 
   Future<void> _register(CreationSheet sheet) async {
@@ -977,7 +988,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       setState(() {
         _registering = false;
         _useDraft(CharacterDraft());
-        _step = CreationStep.basics;
+        _step = CreationStep.values.first;
       });
       await showDialog<void>(
         context: context,
@@ -1013,9 +1024,6 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
 
   // ───────── 共通の部品 ─────────
 
-  static bool _inRange(int? v, ({int min, int max}) range) =>
-      v != null && v >= range.min && v <= range.max;
-
   static void _toggle(List<String> list, String item, int max) {
     if (list.remove(item)) return;
     if (list.length < max) list.add(item);
@@ -1039,32 +1047,6 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
             enabled: !full,
             onTap: () => onToggle(item),
             onLongPress: () => _showDetail(item),
-          ),
-      ],
-    );
-  }
-
-  static String _columnLabel(_Column c) => switch (c) {
-    _Column.base => '基礎',
-    _Column.growth => '成長',
-    _Column.title => '称号',
-    _Column.race => '種族%',
-  };
-
-  Widget _columnChips(
-    List<_Column> columns,
-    _Column current,
-    ValueChanged<_Column> onSelect,
-  ) {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final c in columns)
-          PetalChip(
-            label: _columnLabel(c),
-            selected: c == current,
-            onTap: () => onSelect(c),
           ),
       ],
     );
@@ -1403,65 +1385,6 @@ class _SmallLabel extends StatelessWidget {
   }
 }
 
-/// ダイスの振り方の案内（コマンドはコピーできる）。
-class _DiceHint extends StatelessWidget {
-  const _DiceHint({required this.text, required this.command});
-
-  final String text;
-  final String command;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-      decoration: BoxDecoration(
-        color: AppColors.blush.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.casino_rounded, color: AppColors.raspberry),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  text,
-                  style: const TextStyle(
-                    color: AppColors.ink,
-                    fontSize: 12.5,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  command,
-                  style: const TextStyle(
-                    color: AppColors.raspberry,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'ダイスのコマンドをコピー',
-            onPressed: () => copyToClipboard(context, command),
-            icon: const Icon(
-              Icons.content_copy_rounded,
-              size: 18,
-              color: AppColors.inkSoft,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 確認の1行。
 class _CheckRow extends StatelessWidget {
   const _CheckRow(this.check);
@@ -1506,6 +1429,249 @@ class _CheckRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 段階のバーの下に出す、能力値とリソースの一覧（どの段階でも見られる）。押すと能力値をたたむ。
+class _StatsPanel extends StatelessWidget {
+  const _StatsPanel({
+    required this.sheet,
+    required this.open,
+    required this.onToggle,
+  });
+
+  final CreationSheet sheet;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final resources = [
+      ('HP', sheet.hp),
+      ('SP', sheet.sp),
+      ('SAN', sheet.san),
+      ('MP', sheet.mp),
+    ];
+    final abilities = sheet.abilities;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onToggle,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+          decoration: glassCard(radius: 20),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  for (final (label, value) in resources)
+                    Expanded(
+                      child: _StatCell(
+                        label: label,
+                        value: value,
+                        strong: true,
+                      ),
+                    ),
+                  Icon(
+                    open
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: AppColors.inkSoft,
+                    size: 20,
+                    semanticLabel: open ? '能力値をたたむ' : '能力値を開く',
+                  ),
+                ],
+              ),
+              if (open) ...[
+                const Divider(height: 10, color: AppColors.blush),
+                for (final row in [
+                  abilities.sublist(0, 5),
+                  abilities.sublist(5),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 20),
+                    child: Row(
+                      children: [
+                        for (final a in row)
+                          Expanded(
+                            child: _StatCell(label: a.name, value: a.total),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 一覧の1つ（名前と値）。
+class _StatCell extends StatelessWidget {
+  const _StatCell({
+    required this.label,
+    required this.value,
+    this.strong = false,
+  });
+
+  final String label;
+  final int value;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: AppColors.inkSoft, fontSize: 10.5),
+          ),
+          Text(
+            '$value',
+            style: TextStyle(
+              color: strong ? AppColors.raspberry : AppColors.ink,
+              fontSize: strong ? 15 : 13.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ダイスを振るボタンと案内。振った後はボタンを出さない（振れるのは1回だけ）。
+class _RollCard extends StatelessWidget {
+  const _RollCard({
+    required this.rolled,
+    required this.dice,
+    required this.hint,
+    required this.onRoll,
+  });
+
+  final bool rolled;
+
+  /// 振るダイス（例：40+2d20 を10回）。
+  final String dice;
+  final String hint;
+  final VoidCallback onRoll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: AppColors.blush.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.casino_rounded, color: AppColors.raspberry),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  rolled ? 'ダイスを振りました（$dice）' : dice,
+                  style: const TextStyle(
+                    color: AppColors.ink,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            hint,
+            style: const TextStyle(
+              color: AppColors.ink,
+              fontSize: 12.5,
+              height: 1.5,
+            ),
+          ),
+          if (!rolled) ...[
+            const SizedBox(height: 8),
+            GradientPillButton(
+              label: 'ダイスを振る',
+              icon: Icons.casino_rounded,
+              onPressed: onRoll,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 基礎の値（手では入れない）。振った後は押して選び、もう1つ押すと入れ替わる。
+class _BaseChip extends StatelessWidget {
+  const _BaseChip({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int? value;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: label,
+      button: onTap != null,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: 58,
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            decoration: BoxDecoration(
+              gradient: selected ? AppColors.gradient : null,
+              color: selected ? null : AppColors.cream,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? AppColors.raspberry : AppColors.blush,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (onTap != null && !selected)
+                  const Icon(
+                    Icons.swap_vert_rounded,
+                    size: 13,
+                    color: AppColors.inkSoft,
+                  ),
+                Text(
+                  value?.toString() ?? '—',
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

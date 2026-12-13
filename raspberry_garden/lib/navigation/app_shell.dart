@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../pages/adventure_page.dart';
 import '../pages/area_map_page.dart';
@@ -9,6 +10,7 @@ import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
 import '../pages/rules_page.dart';
 import '../session/app_session.dart';
+import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
 import 'app_section.dart';
 import 'side_menu.dart';
@@ -34,8 +36,25 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
   AppSection _section = AppSection.chat;
 
+  /// アプリが前に出ているか。裏に回ったら、どの画面も読み直しを止める（通信と電池を使わない）。
+  bool _foreground = appInForeground(SchedulerBinding.instance.lifecycleState);
+
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        final foreground = appInForeground(state);
+        if (foreground != _foreground) setState(() => _foreground = foreground);
+      },
+    );
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _menu.dispose();
     super.dispose();
   }
@@ -84,7 +103,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
   Widget _page(AppSection section) {
     final session = widget.session;
-    final active = _section == section;
+    final active = _foreground && _section == section;
     return switch (section) {
       AppSection.adventure => AdventurePage(
           session: session,
@@ -97,7 +116,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           active: active,
           onOpenMenu: _open,
         ),
-      AppSection.chat => ChatPage(session: session, onOpenMenu: _open),
+      AppSection.chat => ChatPage(session: session, active: active, onOpenMenu: _open),
       AppSection.rules => RulesPage(onOpenMenu: _open),
       AppSection.creation => CharacterCreationPage(
           session: session,
@@ -105,7 +124,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           onCreated: (_) => _show(AppSection.status),
         ),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
-      AppSection.battle => BattlePage(session: session, onOpenMenu: _open),
+      AppSection.battle => BattlePage(session: session, active: active, onOpenMenu: _open),
       AppSection.status => CharacterTextPage(
           session: session,
           title: section.label,

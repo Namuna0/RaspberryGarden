@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../controllers/chat_controller.dart';
 import '../models/command_catalog.dart';
 import '../session/app_session.dart';
+import '../theme/app_theme.dart';
 import '../widgets/chat/chat_message_list.dart';
 import '../widgets/command_list_sheet.dart';
 import '../widgets/garden_page.dart';
@@ -12,9 +13,17 @@ import '../widgets/pill_input_bar.dart';
 
 /// チャット画面。Discord の部屋の発言を読み、ここから発言できる。
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key, required this.session, this.onOpenMenu});
+  const ChatPage({
+    super.key,
+    required this.session,
+    this.active = true,
+    this.onOpenMenu,
+  });
 
   final AppSession session;
+
+  /// 表示中で、アプリが前に出ているか。隠れている間は発言を読み直さない。
+  final bool active;
 
   /// 見出しのメニューボタンで、横のメニューを開く。
   final VoidCallback? onOpenMenu;
@@ -27,7 +36,9 @@ class _ChatPageState extends State<ChatPage> {
   late final ChatController _chat = ChatController(
     chat: widget.session.chat,
     userId: widget.session.userId,
-  )..addListener(_scrollToEnd);
+  )
+    ..active = widget.active
+    ..addListener(_scrollToEnd);
 
   final _textCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
@@ -39,6 +50,12 @@ class _ChatPageState extends State<ChatPage> {
     _chat.initialize().then((_) {
       if (mounted) _focusNode.requestFocus();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _chat.active = widget.active;
   }
 
   @override
@@ -114,8 +131,25 @@ class _ChatPageState extends State<ChatPage> {
             ..selection = TextSelection.collapsed(offset: head.length);
           _focusNode.requestFocus();
         },
+        onInsert: (text) {
+          Navigator.of(sheetContext).pop();
+          _insertText(text);
+        },
       ),
     );
+  }
+
+  /// 入力欄の今の位置（選んでいる文字があれば、その代わり）に書き足す。
+  void _insertText(String text) {
+    final value = _textCtrl.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _textCtrl.value = TextEditingValue(
+      text: value.text.replaceRange(selection.start, selection.end, text),
+      selection: TextSelection.collapsed(offset: selection.start + text.length),
+    );
+    _focusNode.requestFocus();
   }
 
   /// 背景の絵をタップすると、絵を大きく見られる。
@@ -145,7 +179,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
-      onBackgroundTap: () => _openImageDialog('assets/images/dialog.png'),
+      onBackgroundTap: () => _openImageDialog('assets/images/dialog.webp'),
       headerGap: 0,
       header: ListenableBuilder(
         listenable: _chat,
@@ -157,10 +191,26 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: ListenableBuilder(
         listenable: _chat,
-        builder: (context, _) => ChatMessageList(
-          messages: _chat.messages,
-          scrollController: _scrollCtrl,
-          myUserId: widget.session.userId,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 読み直せないとき（つながらないなど）は、ほかの画面と同じく上に知らせを出す
+            if (_chat.error case final error?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: _ErrorCard(
+                  message: error,
+                  onRetry: _chat.refreshMessages,
+                ),
+              ),
+            Expanded(
+              child: ChatMessageList(
+                messages: _chat.messages,
+                scrollController: _scrollCtrl,
+                myUserId: widget.session.userId,
+              ),
+            ),
+          ],
         ),
       ),
       footer: [
@@ -182,4 +232,31 @@ class _ChatPageState extends State<ChatPage> {
       ],
     );
   }
+}
+
+/// 読み直せないときの知らせ（ほかの画面と同じ見た目）。
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+        decoration: glassCard(radius: 20),
+        child: Row(
+          children: [
+            const Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontSize: 13, color: AppColors.ink),
+              ),
+            ),
+            TextButton(onPressed: onRetry, child: const Text('再読み込み')),
+          ],
+        ),
+      );
 }
