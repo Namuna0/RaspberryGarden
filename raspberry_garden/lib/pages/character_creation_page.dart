@@ -113,7 +113,11 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
 
   /// 変えたら画面を描き直し、少し待ってから端末に保存する。
   void _change(void Function() update) {
-    setState(update);
+    setState(() {
+      update();
+      // クラスやライフパスを変えて習得条件を満たさなくなったスキルは外す
+      if (_data case final data?) CreationSheet(_draft, data).pruneSkills();
+    });
     _saveTimer?.cancel();
     _saveTimer = Timer(
       const Duration(milliseconds: 400),
@@ -746,16 +750,19 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
 
   List<Widget> _classes(CreationSheet sheet) {
     final data = sheet.data;
-    final kinds = <String>{
+    // 作成のときに選べるのはランク1のクラスだけ（ランク2以上は出さない）
+    final choosable = [
       for (final c in data.classes)
-        if (c.name != generalClass) c.kind,
-    }.toList();
+        if (c.name != generalClass && c.rank == 1) c,
+    ];
+    final kinds = <String>{for (final c in choosable) c.kind}.toList();
     final rankLimit = classRankLimit(1);
-    final skillCount = _draft.classSkills.length;
+    final skillCount = sheet.classSkillCount;
     return [
       CreationSection(
         title: '習得クラス',
-        hint: '《一般》と、ランク1のクラスを$creationMaxExtraClassesつまで習得できます。長押しで説明を見られます。',
+        hint:
+            '《一般》は必ず習得します。ほかにランク1のクラス（一般クラスの《冒険者》なども）を$creationMaxExtraClassesつまで習得できます。長押しで説明を見られます。',
         trailing: CountBadge(
           count: _draft.extraClasses.length,
           max: creationMaxExtraClasses,
@@ -781,15 +788,11 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final c in data.classes.where(
-                    (c) => c.kind == kind && c.name != generalClass,
-                  ))
+                  for (final c in choosable.where((c) => c.kind == kind))
                     PetalChip(
                       label: c.name,
-                      sub: c.rank == 1 ? null : 'ランク${c.rank}',
                       selected: _draft.extraClasses.contains(c.name),
                       enabled:
-                          c.rank == 1 &&
                           _draft.extraClasses.length < creationMaxExtraClasses,
                       onTap: () => _change(() => _toggleClass(c.name)),
                       onLongPress: () => _showDetail(c.name),
@@ -832,43 +835,81 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       CreationSection(
         title: 'スキル',
         hint:
-            '習得したクラスのスキルから$creationMaxClassSkillsつまで（習得に要る決意はかかりません）。長押しで説明を見られます。',
+            '習得したクラスのスキルと、そのクラスの共通スキルから$creationMaxClassSkillsつまで。習得に要る決意はかかりません（ほかの習得条件を満たすものだけ出ます）。長押しで説明を見られます。',
         trailing: CountBadge(count: skillCount, max: creationMaxClassSkills),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final group in sheet.classSkillChoices) ...[
-              _SmallLabel('《${group.className}》のスキル'),
+              _SmallLabel(group.title),
               if (group.skills.isEmpty)
                 const Text(
-                  'スキルが見つかりません。',
+                  '選べるスキルがありません。',
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
                 )
               else
-                _chipWrap(
+                _skillWrap(
                   group.skills,
                   selected: _draft.classSkills,
-                  max: creationMaxClassSkills,
-                  onToggle: (s) => _change(
-                    () =>
-                        _toggle(_draft.classSkills, s, creationMaxClassSkills),
-                  ),
+                  full: skillCount >= creationMaxClassSkills,
+                  onToggle: (s) => _change(() {
+                    if (!_draft.classSkills.remove(s) &&
+                        skillCount < creationMaxClassSkills) {
+                      _draft.classSkills.add(s);
+                    }
+                  }),
                 ),
               const SizedBox(height: 10),
             ],
           ],
         ),
       ),
+      for (final choice in sheet.bonusSkillChoices)
+        _bonusSkills(choice, skillCount),
     ];
   }
 
+  /// クラス習得時に選んで習得するスキル（ソーサラーの〈ソーサラースキル〉など）。
+  Widget _bonusSkills(
+    ({String className, CreationBonusSkills bonus, List<String> skills}) choice,
+    int skillCount,
+  ) {
+    final picked = _draft.bonusSkills[choice.className] ?? const <String>[];
+    final full =
+        picked.length >= choice.bonus.count ||
+        !choice.bonus.outsideLimit && skillCount >= creationMaxClassSkills;
+    return CreationSection(
+      title: '《${choice.className}》習得時のスキル',
+      hint:
+          '〈${choice.bonus.category}〉から${choice.bonus.count}つまで選んで習得できます。'
+          '${choice.bonus.outsideLimit ? 'これは上のスキル$creationMaxClassSkillsつの数には入りません。' : ''}',
+      trailing: CountBadge(count: picked.length, max: choice.bonus.count),
+      child: choice.skills.isEmpty
+          ? const Text(
+              '選べるスキルがありません。',
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
+            )
+          : _skillWrap(
+              choice.skills,
+              selected: picked,
+              full: full,
+              onToggle: (s) => _change(() {
+                final list = _draft.bonusSkills.putIfAbsent(
+                  choice.className,
+                  () => [],
+                );
+                if (!list.remove(s) && !full) list.add(s);
+                if (list.isEmpty) _draft.bonusSkills.remove(choice.className);
+              }),
+            ),
+    );
+  }
+
+  /// クラスを選ぶ・外す（外したクラスのスキルは _change で外れる）。
   void _toggleClass(String name) {
     if (_draft.extraClasses.remove(name)) {
       _draft.appliedClasses.remove(name);
-      final left = {
-        for (final c in _draft.classes) ...?_data?.classNamed(c)?.skills,
-      };
-      _draft.classSkills.removeWhere((s) => !left.contains(s));
+      _draft.bonusSkills.remove(name);
       return;
     }
     if (_draft.extraClasses.length < creationMaxExtraClasses) {
@@ -891,6 +932,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       ),
       _resources(sheet),
       ?_creationEffects(sheet),
+      _startingItems(sheet),
       CreationSection(
         title: 'ステータス',
         hint: '登録すると、Bot のステータス（?show sta）がこの内容になります。',
@@ -951,6 +993,19 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       ),
     );
   }
+
+  /// 初期所有品（ルールの分と、出身地・クラスで取得するもの）。
+  Widget _startingItems(CreationSheet sheet) => CreationSection(
+    title: '初期所有品',
+    hint: 'はじめに持っているアイテムです。登録の後、所有品（?show item）に入っているか確かめてください。',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final item in sheet.startingItems)
+          _EffectLine('《${item.name}》×${item.count}'),
+      ],
+    ),
+  );
 
   Future<void> _startOver() async {
     final ok = await showDialog<bool>(
@@ -1023,6 +1078,27 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
   }
 
   // ───────── 共通の部品 ─────────
+
+  /// スキルのチップ。full なら選んでいないものは選べない（選んだものは外せる）。
+  Widget _skillWrap(
+    List<String> items, {
+    required List<String> selected,
+    required bool full,
+    required ValueChanged<String> onToggle,
+  }) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final item in items)
+        PetalChip(
+          label: item,
+          selected: selected.contains(item),
+          enabled: !full,
+          onTap: () => onToggle(item),
+          onLongPress: () => _showDetail(item),
+        ),
+    ],
+  );
 
   static void _toggle(List<String> list, String item, int max) {
     if (list.remove(item)) return;

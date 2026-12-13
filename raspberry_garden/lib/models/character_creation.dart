@@ -56,6 +56,13 @@ int classRankLimit(int level) => level <= 3
     ? 5
     : 6;
 
+/// ルール（初期所有品）：作成したキャラクターが持っているアイテム。古いサーバーで一覧が無いときに使う。
+const creationStartingItems = [
+  CreationItem('ジルダ金貨', 3),
+  CreationItem('精霊石', 20),
+  CreationItem('封じられた精霊石', 30),
+];
+
 /// 基礎能力値のダイス（40+2d20）と基礎属性値のダイス（1d100）の範囲。
 const baseAbilityRange = (min: 42, max: 80);
 const baseElementRange = (min: 1, max: 100);
@@ -139,6 +146,97 @@ class CreationRace {
   }
 }
 
+List<T> _list<T>(Object? json, T Function(Map<String, dynamic>) read) => [
+  for (final x in json is List ? json : const [])
+    if (x is Map<String, dynamic>) read(x),
+];
+
+/// アイテムと個数。
+class CreationItem {
+  const CreationItem(this.name, this.count);
+
+  factory CreationItem.fromJson(Map<String, dynamic> json) => CreationItem(
+    json['name']?.toString() ?? '',
+    (json['count'] as num?)?.toInt() ?? 1,
+  );
+
+  final String name;
+  final int count;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CreationItem && other.name == name && other.count == count;
+
+  @override
+  int get hashCode => Object.hash(name, count);
+
+  @override
+  String toString() => '《$name》×$count';
+}
+
+/// クラス習得時に〈category〉から count 個まで選んで習得できるスキル（ソーサラー）。
+/// outsideLimit ならクラススキル7個の制限に入らない。
+class CreationBonusSkills {
+  const CreationBonusSkills({
+    required this.category,
+    this.count = 0,
+    this.outsideLimit = false,
+    this.skills = const [],
+  });
+
+  factory CreationBonusSkills.fromJson(Map<String, dynamic> json) =>
+      CreationBonusSkills(
+        category: json['category']?.toString() ?? '',
+        count: (json['count'] as num?)?.toInt() ?? 0,
+        outsideLimit: json['outsideLimit'] == true,
+        skills: _strings(json['skills']),
+      );
+
+  final String category;
+  final int count;
+  final bool outsideLimit;
+  final List<String> skills;
+}
+
+/// 共通スキルの欄（〈魔術師共通スキル〉など）。この欄を持つクラスを習得していると選べる。
+class CreationSkillGroup {
+  const CreationSkillGroup({
+    required this.name,
+    this.kind = '',
+    this.skills = const [],
+  });
+
+  factory CreationSkillGroup.fromJson(Map<String, dynamic> json) =>
+      CreationSkillGroup(
+        name: json['name']?.toString() ?? '',
+        kind: json['kind']?.toString() ?? '',
+        skills: _strings(json['skills']),
+      );
+
+  final String name;
+
+  /// 魔術師クラスなど。
+  final String kind;
+  final List<String> skills;
+}
+
+/// スキルの習得条件（作成のときに確かめるもの。決意の消費は免除）。
+/// type は class・skill・lifePath・trait・race・notRace・stat。
+class CreationRequirement {
+  const CreationRequirement(this.type, this.values, [this.min = 0]);
+
+  factory CreationRequirement.fromJson(Map<String, dynamic> json) =>
+      CreationRequirement(
+        json['type']?.toString() ?? '',
+        _strings(json['values']),
+        (json['min'] as num?)?.toInt() ?? 0,
+      );
+
+  final String type;
+  final List<String> values;
+  final int min;
+}
+
 class CreationClass {
   const CreationClass({
     required this.name,
@@ -146,6 +244,9 @@ class CreationClass {
     this.rank = 1,
     this.stats = const {},
     this.skills = const [],
+    this.groups = const [],
+    this.bonusSkills = const [],
+    this.items = const [],
   });
 
   factory CreationClass.fromJson(Map<String, dynamic> json) => CreationClass(
@@ -154,7 +255,19 @@ class CreationClass {
     rank: (json['rank'] as num?)?.toInt() ?? 1,
     stats: _bonuses(json['stats']),
     skills: _strings(json['skills']),
+    groups: _strings(json['groups']),
+    bonusSkills: _list(json['bonusSkills'], CreationBonusSkills.fromJson),
+    items: _list(json['items'], CreationItem.fromJson),
   );
+
+  /// このクラスを習得していると選べる共通スキルの欄（CreationData.skillGroups の名前）。
+  final List<String> groups;
+
+  /// クラス習得時に選んで習得できるスキル。
+  final List<CreationBonusSkills> bonusSkills;
+
+  /// クラス習得時に取得するアイテム。
+  final List<CreationItem> items;
 
   final String name;
 
@@ -165,7 +278,7 @@ class CreationClass {
   /// クラス能力値。
   final Map<String, int> stats;
 
-  /// そのクラスで習得できるスキル。
+  /// そのクラス自身のスキル（〈〇〇スキル〉。共通スキルは groups）。
   final List<String> skills;
 }
 
@@ -180,6 +293,7 @@ class CreationEffects {
     this.resourceAdds = const {},
     this.resourceRates = const {},
     this.freeSkills = const [],
+    this.items = const [],
   });
 
   factory CreationEffects.fromJson(Object? json) {
@@ -195,8 +309,12 @@ class CreationEffects {
             if (e.value is num) e.key.toString(): (e.value as num).toDouble(),
       },
       freeSkills: _strings(json['freeSkills']).toList(),
+      items: _list(json['items'], CreationItem.fromJson),
     );
   }
+
+  /// 作成のときに取得するアイテム。
+  final List<CreationItem> items;
 
   /// 作成のときに得る経験値・決意。
   final int exp;
@@ -322,21 +440,43 @@ class CreationData {
     this.classes = const [],
     this.lifePaths = const [],
     this.birthPlaces = const [],
+    this.skillGroups = const [],
+    this.skillRequirements = const {},
+    this.startingItems = creationStartingItems,
   });
 
   factory CreationData.fromJson(Map<String, dynamic> json) {
-    List<T> list<T>(String key, T Function(Map<String, dynamic>) read) => [
-      for (final x in (json[key] as List?) ?? const [])
-        if (x is Map<String, dynamic>) read(x),
-    ];
+    List<T> list<T>(String key, T Function(Map<String, dynamic>) read) =>
+        _list(json[key], read);
+    final requirements = json['skillRequirements'];
+    final items = list('startingItems', CreationItem.fromJson);
     return CreationData(
       races: list('races', CreationRace.fromJson),
       commons: list('commons', CreationRace.fromJson),
       classes: list('classes', CreationClass.fromJson),
       lifePaths: list('lifePaths', CreationLifePath.fromJson),
       birthPlaces: list('birthPlaces', CreationBirthPlace.fromJson),
+      skillGroups: list('skillGroups', CreationSkillGroup.fromJson),
+      skillRequirements: {
+        if (requirements is Map)
+          for (final e in requirements.entries)
+            e.key.toString(): _list(e.value, CreationRequirement.fromJson),
+      },
+      startingItems: items.isEmpty ? creationStartingItems : items,
     );
   }
+
+  /// 共通スキルの欄（〈魔術師共通スキル〉など）。
+  final List<CreationSkillGroup> skillGroups;
+
+  /// スキルの習得条件（作成のときに確かめるもの）。無いスキルは条件なし。
+  final Map<String, List<CreationRequirement>> skillRequirements;
+
+  /// ルールの初期所有品。
+  final List<CreationItem> startingItems;
+
+  CreationSkillGroup? skillGroup(String? name) =>
+      _find(skillGroups, name, (g) => g.name);
 
   final List<CreationRace> races;
 
@@ -396,6 +536,9 @@ class CharacterDraft {
 
   /// クラスのスキル（7つまで）。
   List<String> classSkills = [];
+
+  /// クラス習得時に選んで習得するスキル（クラスの名前ごと。ソーサラーの〈ソーサラースキル〉2つなど）。
+  Map<String, List<String>> bonusSkills = {};
 
   /// 種族スキル（3つまで）。
   List<String> raceSkills = [];
@@ -471,6 +614,7 @@ class CharacterDraft {
     'extraClasses': extraClasses,
     'appliedClasses': appliedClasses,
     'classSkills': classSkills,
+    'bonusSkills': bonusSkills,
     'raceSkills': raceSkills,
     'chosenTraits': chosenTraits,
     'goddessTitle': goddessTitle,
@@ -490,6 +634,10 @@ class CharacterDraft {
       ..extraClasses = _strings(json['extraClasses']).toList()
       ..appliedClasses = _strings(json['appliedClasses']).toList()
       ..classSkills = _strings(json['classSkills']).toList()
+      ..bonusSkills = {
+        if (json['bonusSkills'] case final Map<String, dynamic> m)
+          for (final e in m.entries) e.key: _strings(e.value).toList(),
+      }
       ..raceSkills = _strings(json['raceSkills']).toList()
       ..chosenTraits = _strings(json['chosenTraits']).toList()
       ..goddessTitle = json['goddessTitle'] != false
@@ -647,12 +795,149 @@ class CreationSheet {
 
   int get appliedRank => appliedClasses.fold(0, (sum, c) => sum + c.rank);
 
-  /// 習得したクラスで習得できるスキル（クラスごと）。
-  List<({String className, List<String> skills})> get classSkillChoices => [
-    for (final name in draft.classes)
-      if (data.classNamed(name) case final c?)
-        (className: c.name, skills: c.skills),
+  List<CreationClass> get learnedClasses => [
+    for (final name in draft.classes) ?data.classNamed(name),
   ];
+
+  /// 習得したクラスで習得できるスキル。クラス自身のスキル（title は《ナイト》など）と、
+  /// 共通スキルの欄（title は〈魔術師共通スキル〉など）を別々に出す。習得条件を満たさないものは出さない。
+  List<({String title, List<String> skills})> get classSkillChoices {
+    final bonus = {for (final l in draft.bonusSkills.values) ...l};
+    List<String> usable(List<String> skills) => [
+      for (final s in skills)
+        if (!bonus.contains(s) && meets(s)) s,
+    ];
+    final groups = <String>{for (final c in learnedClasses) ...c.groups};
+    return [
+      for (final c in learnedClasses)
+        (title: '《${c.name}》のスキル', skills: usable(c.skills)),
+      for (final g in groups)
+        if (data.skillGroup(g) case final group?)
+          (title: '〈${group.name}〉', skills: usable(group.skills)),
+    ];
+  }
+
+  /// クラス習得時に選んで習得できるスキル（ソーサラーなど）。習得条件を満たさないものは出さない。
+  List<({String className, CreationBonusSkills bonus, List<String> skills})>
+  get bonusSkillChoices => [
+    for (final c in learnedClasses)
+      for (final b in c.bonusSkills)
+        (
+          className: c.name,
+          bonus: b,
+          skills: [
+            for (final s in b.skills)
+              if (!draft.classSkills.contains(s) && meets(s)) s,
+          ],
+        ),
+  ];
+
+  /// 選んだクラス習得時のスキル（選べるものだけ）。
+  List<String> get bonusSkills => [
+    for (final choice in bonusSkillChoices)
+      ...?draft.bonusSkills[choice.className]?.where(choice.skills.contains),
+  ];
+
+  /// 選んだクラスのスキル（いま選べるものだけ）。
+  List<String> get classSkills {
+    final usable = {for (final c in classSkillChoices) ...c.skills};
+    return draft.classSkills.where(usable.contains).toList();
+  }
+
+  /// クラススキル7個の数（制限に入らないクラス習得時のスキルは数えない）。
+  int get classSkillCount =>
+      classSkills.length +
+      [
+        for (final choice in bonusSkillChoices)
+          if (!choice.bonus.outsideLimit)
+            ...?draft.bonusSkills[choice.className]?.where(
+              choice.skills.contains,
+            ),
+      ].length;
+
+  /// 習得条件（決意の消費は免除）を満たすか。
+  bool meets(String skill) =>
+      (data.skillRequirements[skill] ?? const []).every(_meets);
+
+  bool _meets(CreationRequirement r) {
+    final race = this.race;
+    final raceNames = {
+      if (race != null) ...[race.name, ...race.kinds],
+      for (final c in commons) c.name,
+    };
+    return switch (r.type) {
+      'class' => r.values.any(draft.classes.contains),
+      'skill' => r.values.any(
+        {
+          ...draft.classSkills,
+          ...draft.raceSkills,
+          ...freeSkills,
+          for (final l in draft.bonusSkills.values) ...l,
+        }.contains,
+      ),
+      'lifePath' => r.values.any(draft.lifePaths.contains),
+      'trait' => r.values.any(traits.contains),
+      'race' => r.values.any(raceNames.contains),
+      'notRace' => race != null && !r.values.contains(race.name),
+      'stat' => r.values.any((name) => statTotal(name) >= r.min),
+      _ => false,
+    };
+  }
+
+  /// 能力値（「生命」など）か属性値（「火」など）の値。
+  int statTotal(String name) {
+    for (final a in abilities) {
+      if (a.name == name) return a.total;
+    }
+    for (final e in elements) {
+      if (e.name == name) return e.total;
+    }
+    return 0;
+  }
+
+  /// 選べなくなったスキル（クラスを外した・ライフパスを変えたなど）を選んだものから外す。変えたら true。
+  bool pruneSkills() {
+    var changed = false;
+    // 条件のスキルを外すと、ほかのスキルが選べなくなることがあるので、変わらなくなるまで繰り返す
+    for (var i = 0; i < 10; i++) {
+      final keepClass = classSkills;
+      final keepBonus = {
+        for (final choice in bonusSkillChoices)
+          choice.className: [
+            ...?draft.bonusSkills[choice.className]?.where(
+              choice.skills.contains,
+            ),
+          ],
+      };
+      final same =
+          keepClass.length == draft.classSkills.length &&
+          keepBonus.length == draft.bonusSkills.length &&
+          keepBonus.entries.every(
+            (e) => e.value.length == draft.bonusSkills[e.key]?.length,
+          );
+      if (same) return changed;
+      draft.classSkills = keepClass;
+      draft.bonusSkills = {
+        for (final e in keepBonus.entries)
+          if (e.value.isNotEmpty) e.key: e.value,
+      };
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// 初期所有品（ルールの分と、出身地・ライフパス・習得したクラスで取得するもの）。同じアイテムは個数を足す。
+  List<CreationItem> get startingItems {
+    final counts = <String, int>{};
+    for (final item in [
+      ...data.startingItems,
+      for (final e in _applied) ...e.items,
+      for (final c in learnedClasses) ...c.items,
+    ]) {
+      counts[item.name] = (counts[item.name] ?? 0) + item.count;
+    }
+    return [for (final e in counts.entries) CreationItem(e.key, e.value)];
+  }
 
   List<AbilityLine> get abilities => [
     for (final a in creationAbilities)
@@ -801,7 +1086,8 @@ class CreationSheet {
       CreationCheck(
         'クラス',
         draft.extraClasses.length <= creationMaxExtraClasses &&
-            draft.extraClasses.every((n) => data.classNamed(n)?.rank == 1),
+            draft.extraClasses.every((n) => data.classNamed(n)?.rank == 1) &&
+            !draft.extraClasses.contains(generalClass),
         detail: '《一般》とランク1のクラスを$creationMaxExtraClassesつまで',
       ),
       CreationCheck(
@@ -816,7 +1102,12 @@ class CreationSheet {
       ),
       CreationCheck(
         'スキル',
-        draft.classSkills.length <= creationMaxClassSkills,
+        classSkillCount <= creationMaxClassSkills &&
+            bonusSkillChoices.every(
+              (c) =>
+                  (draft.bonusSkills[c.className]?.length ?? 0) <=
+                  c.bonus.count,
+            ),
         detail: '習得したクラスから$creationMaxClassSkillsつまで',
       ),
       CreationCheck(
@@ -830,8 +1121,12 @@ class CreationSheet {
   /// 登録できるか（名前・種族・設定クラスが正しいこと）。
   bool get canRegister => checks.every((c) => c.ok || !c.blocking);
 
-  List<String> get skills =>
-      {...draft.classSkills, ...draft.raceSkills, ...freeSkills}.toList();
+  List<String> get skills => {
+    ...classSkills,
+    ...bonusSkills,
+    ...draft.raceSkills,
+    ...freeSkills,
+  }.toList();
 
   /// Bot のステータスの表示（?show sta）と同じ形の文。
   String get statusText {

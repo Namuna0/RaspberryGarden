@@ -78,6 +78,24 @@ final _dataJson = {
       },
       'skills': ['スラッシュ', 'ガードブレイク'],
     },
+    {'name': 'パラディン', 'kind': '戦士クラス', 'rank': 2, 'skills': <String>[]},
+    {
+      'name': '冒険者',
+      'kind': '一般クラス',
+      'rank': 1,
+      'skills': ['ゆびきり'],
+      'groups': ['冒険者共通スキル'],
+      'items': [
+        {'name': '冒険者ギルドの証明書-ブロンズ-', 'count': 1},
+      ],
+    },
+  ],
+  'skillGroups': [
+    {
+      'name': '冒険者共通スキル',
+      'kind': '一般クラス',
+      'skills': ['野営'],
+    },
   ],
   'lifePaths': [
     {'name': '勤勉', 'group': '性格', 'ability': <String, int>{}},
@@ -325,6 +343,25 @@ void main() {
     await _tapVisible(tester, find.text('ナイト').first);
     expect(find.text('《ナイト》のスキル'), findsNothing);
     expect(find.text('0/7'), findsOneWidget);
+
+    // ランク2のクラスは出さない。一般クラスの冒険者は選べ、共通スキルは別の欄に出る
+    expect(find.text('パラディン'), findsNothing);
+    await _tapVisible(tester, find.text('冒険者'));
+    expect(find.text('《冒険者》のスキル'), findsOneWidget);
+    expect(find.text('〈冒険者共通スキル〉'), findsOneWidget);
+    expect(find.text('野営'), findsOneWidget);
+
+    // 初期所有品は確認に出す（冒険者の証明書も）
+    await tester.tap(find.text('確認'));
+    await _settle(tester);
+    await tester.scrollUntilVisible(
+      find.text('《冒険者ギルドの証明書-ブロンズ-》×1'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('初期所有品'), findsOneWidget);
+    expect(find.text('《ジルダ金貨》×3'), findsOneWidget);
+    expect(find.text('《封じられた精霊石》×30'), findsOneWidget);
   });
 
   testWidgets('確認で登録すると、Bot に作成を送り、作りかけを消す', (tester) async {

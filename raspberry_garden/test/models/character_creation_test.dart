@@ -94,7 +94,77 @@ CreationData creationTestData() => CreationData.fromJson({
       'stats': {'生命': 20},
       'skills': <String>[],
     },
+    {
+      'name': 'ウィザード',
+      'kind': '魔術師クラス',
+      'rank': 1,
+      'skills': ['マナチャージ', 'シャドウボルト'],
+      'groups': ['魔術師共通スキル'],
+    },
+    {
+      'name': 'ソーサラー',
+      'kind': '魔術師クラス',
+      'rank': 1,
+      'skills': ['無想の魔眼'],
+      'groups': ['魔術師共通スキル'],
+      'bonusSkills': [
+        {
+          'category': 'ソーサラースキル',
+          'count': 2,
+          'outsideLimit': true,
+          'skills': ['グレアバースト', 'テレパシー', '千里眼', '無想の魔眼'],
+        },
+      ],
+    },
+    {
+      'name': '冒険者',
+      'kind': '一般クラス',
+      'rank': 1,
+      'skills': ['ゆびきり'],
+      'items': [
+        {'name': '冒険者ギルドの証明書-ブロンズ-', 'count': 1},
+      ],
+    },
   ],
+  'skillGroups': [
+    {
+      'name': '魔術師共通スキル',
+      'kind': '魔術師クラス',
+      'skills': ['アルクス・ルーキス', 'エンチャントファイア'],
+    },
+  ],
+  'skillRequirements': {
+    'シャドウボルト': [
+      {
+        'type': 'stat',
+        'values': ['闇'],
+        'min': 50,
+      },
+    ],
+    'エンチャントファイア': [
+      {
+        'type': 'stat',
+        'values': ['火'],
+        'min': 60,
+      },
+    ],
+    '無想の魔眼': [
+      {
+        'type': 'lifePath',
+        'values': ['第三の目'],
+      },
+    ],
+    'ゆびきり': [
+      {
+        'type': 'race',
+        'values': ['人間', '鳥人'],
+      },
+      {
+        'type': 'skill',
+        'values': ['マナチャージ', '応急手当'],
+      },
+    ],
+  },
   'lifePaths': [
     {'name': '勤勉', 'group': '性格', 'ability': <String, int>{}},
     {
@@ -177,6 +247,82 @@ CharacterDraft tonyDraft(CreationData data) => CharacterDraft()
   ..raceSkills = ['ハイランダー'];
 
 void main() {
+  test('クラスのスキルと共通スキルを分け、習得条件を満たすものだけ出す', () {
+    final data = creationTestData();
+    final draft = tonyDraft(data)
+      ..extraClasses = ['ウィザード', '冒険者']
+      ..appliedClasses = []
+      ..classSkills = [];
+    final sheet = CreationSheet(draft, data);
+
+    // 魔術師共通スキルはウィザードのスキルとは別の欄。火50は60に届かないので出さない。闇は0。
+    expect(sheet.classSkillChoices.map((c) => c.title), [
+      '《一般》のスキル',
+      '《ウィザード》のスキル',
+      '《冒険者》のスキル',
+      '〈魔術師共通スキル〉',
+    ]);
+    expect(sheet.classSkillChoices[1].skills, ['マナチャージ']);
+    expect(sheet.classSkillChoices[3].skills, ['アルクス・ルーキス']);
+    // ゆびきり：人間（北方人）で、マナチャージか応急手当を習得していること
+    expect(sheet.classSkillChoices[2].skills, isEmpty);
+    draft.classSkills = ['マナチャージ'];
+    expect(sheet.classSkillChoices[2].skills, ['ゆびきり']);
+    draft.classSkills.add('ゆびきり');
+
+    // 条件のスキルを外すと、それを条件にしていたスキルも外れる
+    draft.classSkills.remove('マナチャージ');
+    expect(sheet.pruneSkills(), isTrue);
+    expect(draft.classSkills, isEmpty);
+
+    // 初期所有品：ルールの分と、冒険者の証明書
+    expect(sheet.startingItems, const [
+      CreationItem('ジルダ金貨', 3),
+      CreationItem('精霊石', 20),
+      CreationItem('封じられた精霊石', 30),
+      CreationItem('冒険者ギルドの証明書-ブロンズ-', 1),
+    ]);
+  });
+
+  test('ソーサラーは〈ソーサラースキル〉を2つまで、7つの数に入れずに選べる', () {
+    final data = creationTestData();
+    final draft = tonyDraft(data)
+      ..extraClasses = ['ソーサラー']
+      ..appliedClasses = []
+      ..classSkills = ['応急手当'];
+    final sheet = CreationSheet(draft, data);
+    final bonus = sheet.bonusSkillChoices.single;
+    expect(bonus.className, 'ソーサラー');
+    expect(bonus.bonus.count, 2);
+    // 魔眼はライフパス《第三の目》が無いと出さない
+    expect(bonus.skills, ['グレアバースト', 'テレパシー', '千里眼']);
+    expect(sheet.classSkillChoices[1].skills, isEmpty);
+
+    draft.bonusSkills = {
+      'ソーサラー': ['グレアバースト', '千里眼'],
+    };
+    expect(sheet.classSkillCount, 1);
+    expect(sheet.skills, containsAll(['応急手当', 'グレアバースト', '千里眼']));
+    expect(sheet.checks.firstWhere((c) => c.label == 'スキル').ok, isTrue);
+
+    // ソーサラーをやめると、そのスキルも外れる
+    draft.extraClasses = [];
+    sheet.pruneSkills();
+    expect(draft.bonusSkills, isEmpty);
+    expect(sheet.skills, isNot(contains('グレアバースト')));
+
+    // 作りかけの保存と読み込み
+    draft.bonusSkills = {
+      'ソーサラー': ['テレパシー'],
+    };
+    final again = CharacterDraft.fromJson(
+      jsonDecode(jsonEncode(draft.toJson())) as Map<String, dynamic>,
+    );
+    expect(again.bonusSkills, {
+      'ソーサラー': ['テレパシー'],
+    });
+  });
+
   test('Bot の一覧を読む', () {
     final data = creationTestData();
     expect(data.races.map((r) => r.name), ['北方人', '人魚']);
