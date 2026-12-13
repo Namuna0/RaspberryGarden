@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../api/api_client.dart';
 import '../api/chat_api.dart';
 import '../models/discord_message.dart';
 
@@ -26,13 +27,28 @@ class ChatController extends ChangeNotifier {
 
   String channelName = '';
 
+  /// 読み直しに失敗したときの知らせ（つながらないなど）。読めたら消える。
+  String? error;
+
+  bool _active = true;
+
+  /// 表示中で、アプリが前に出ているか。隠れている間は読み直さない。表示に戻ったら、すぐ読み直す。
+  bool get active => _active;
+  set active(bool value) {
+    if (_active == value) return;
+    _active = value;
+    if (value && _timer != null) refreshMessages();
+  }
+
   List<DiscordMessage> get messages => List.unmodifiable(_messages);
 
   Future<void> initialize() async {
     await Future.wait([refreshMessages(), _fetchChannelName()]);
     // 読んでいる間に画面が閉じられていたら、読み直しの時計は動かさない。
     if (_disposed) return;
-    _timer = Timer.periodic(_pollInterval, (_) => refreshMessages());
+    _timer = Timer.periodic(_pollInterval, (_) {
+      if (_active) refreshMessages();
+    });
   }
 
   Future<void> _fetchChannelName() async {
@@ -59,15 +75,24 @@ class ChatController extends ChangeNotifier {
         _refreshAgain = false;
         final fresh = await _chat.fetchMessages(me: userId);
         if (_disposed) return;
-        if (!listEquals(_messages, fresh)) {
+        final changed = !listEquals(_messages, fresh);
+        if (changed) {
           _messages
             ..clear()
             ..addAll(fresh);
+        }
+        if (changed || error != null) {
+          error = null;
           notifyListeners();
         }
       } while (_refreshAgain);
     } catch (e) {
       debugPrint('refreshMessages error: $e');
+      final message = e is ApiException ? e.message : '通信できませんでした';
+      if (!_disposed && error != message) {
+        error = message;
+        notifyListeners();
+      }
     } finally {
       _refreshing = false;
     }

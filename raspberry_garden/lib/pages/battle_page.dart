@@ -25,9 +25,17 @@ import '../widgets/page_header.dart';
 /// 下の欄は「操作」と「ログ」だけなので、案内が出ても戦場の並びは動かない。
 /// チャットの記録は補助の機能で、「ログ」を押したときだけ開く。
 class BattlePage extends StatefulWidget {
-  const BattlePage({super.key, required this.session, this.onOpenMenu});
+  const BattlePage({
+    super.key,
+    required this.session,
+    this.active = true,
+    this.onOpenMenu,
+  });
 
   final AppSession session;
+
+  /// 表示中で、アプリが前に出ているか。隠れている間は読み直さない（通信と電池を使わない）。
+  final bool active;
 
   /// 見出しのメニューボタンで、横のメニューを開く。
   final VoidCallback? onOpenMenu;
@@ -145,8 +153,21 @@ class _BattlePageState extends State<BattlePage> {
   @override
   void initState() {
     super.initState();
-    _refresh();
-    _timer = Timer.periodic(_interval, (_) => _refresh());
+    if (widget.active) _refresh();
+    _timer = Timer.periodic(_interval, (_) {
+      if (widget.active) _refresh();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant BattlePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 表示に戻ったら、すぐ読み直す。隠れていた間の出来事はまとめて再生せず、今の状態から見せる。
+    if (widget.active && !oldWidget.active) {
+      _eventTracker.reset();
+      _floatTracker.reset();
+      _refresh();
+    }
   }
 
   @override

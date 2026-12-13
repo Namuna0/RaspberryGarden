@@ -313,4 +313,38 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('隠れている間は戦況を読み直さず、表示に戻ったらすぐ読む', (tester) async {
+    var requests = 0;
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          requests++;
+          return _json(_status());
+        }),
+      ),
+      userId: 'U1',
+    );
+    Widget page(bool active) => MaterialApp(
+      home: BattlePage(session: session, active: active),
+    );
+
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(seconds: 10));
+    expect(requests, 0);
+
+    await tester.pumpWidget(page(true));
+    await tester.pump();
+    expect(requests, 1);
+    await tester.pump(const Duration(seconds: 2));
+    expect(requests, 2);
+
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(seconds: 10));
+    expect(requests, 2);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

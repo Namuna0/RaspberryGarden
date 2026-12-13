@@ -121,4 +121,54 @@ void main() {
     expect(notified, before);
     // 読み直しの時計が動いたままなら、テストの終わりの確認（残っている時計が無いこと）で失敗する。
   });
+
+  test('読めないときは知らせを持ち、読めたら消す', () async {
+    var fail = true;
+    final chat = _controller((req) async {
+      if (fail) throw http.ClientException('つながらない');
+      return _json([_message('やあ')]);
+    });
+    addTearDown(chat.dispose);
+    var notified = 0;
+    chat.addListener(() => notified++);
+
+    await chat.refreshMessages();
+    expect(chat.error, 'サーバーに接続できませんでした。通信の状態を確かめてください。');
+    expect(notified, 1);
+
+    // 同じ失敗が続いても、何度も知らせない
+    await chat.refreshMessages();
+    expect(notified, 1);
+
+    fail = false;
+    await chat.refreshMessages();
+    expect(chat.error, isNull);
+    expect(chat.messages.single.content, 'やあ');
+    expect(notified, 2);
+  });
+
+  testWidgets('隠れている間は読み直さず、表示に戻ったらすぐ読み直す', (tester) async {
+    var requests = 0;
+    final chat = _controller((req) async {
+      if (req.url.path == '/api/discord/messages') requests++;
+      return req.url.path == '/api/discord/channel'
+          ? _json({'name': 'ホール'})
+          : _json([]);
+    });
+    await chat.initialize();
+    expect(requests, 1);
+
+    await tester.pump(const Duration(seconds: 3));
+    expect(requests, 2);
+
+    chat.active = false;
+    await tester.pump(const Duration(seconds: 10));
+    expect(requests, 2);
+
+    chat.active = true;
+    await tester.pump();
+    expect(requests, 3);
+
+    chat.dispose();
+  });
 }

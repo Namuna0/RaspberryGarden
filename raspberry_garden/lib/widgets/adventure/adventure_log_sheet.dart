@@ -6,6 +6,7 @@ import '../../api/adventure_api.dart';
 import '../../api/api_client.dart';
 import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_lifecycle.dart';
 import '../../utils/format.dart';
 import '../pill_input_bar.dart';
 
@@ -51,7 +52,10 @@ class _AdventureLogSheetState extends State<AdventureLogSheet> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(_interval, (_) => _reload());
+    _timer = Timer.periodic(_interval, (_) {
+      // アプリが裏に回っている（隠れている）間は読み直さない
+      if (appInForeground(WidgetsBinding.instance.lifecycleState)) _reload();
+    });
   }
 
   @override
