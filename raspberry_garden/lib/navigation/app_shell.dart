@@ -6,6 +6,7 @@ import '../pages/battle_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
+import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../widgets/character/character_action_sheets.dart';
 import 'app_section.dart';
@@ -96,6 +97,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           onOpenMenu: _open,
         ),
       AppSection.chat => ChatPage(session: session, onOpenMenu: _open),
+      AppSection.rules => RulesPage(onOpenMenu: _open),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
       AppSection.battle => BattlePage(session: session, onOpenMenu: _open),
       AppSection.status => CharacterTextPage(
