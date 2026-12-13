@@ -12,14 +12,14 @@ abstract final class AppColors {
     colors: [raspberryLight, raspberry],
   );
 
-  static const ink = Color(0xFFC26588);
-  static const inkSoft = Color(0xFFD78CAB);
+  static const ink = Color(0xFF6B3449);
+  static const inkSoft = Color(0xFFB07A8E);
   static const blush = Color(0xFFFFD6E3);
   static const petal = Color(0xFFFFEEF6);
-  static const cream = Color(0xFFFFFBFD);
+  static const cream = Color(0xFFFFFBFC);
   static const thread = Color(0xFFFFDCEC);
   static const gilt = Color(0xFFFFAEAA);
-  static const danger = Color(0xFFE45270);
+  static const danger = Color(0xFFC0475E);
   static const scrim = Color(0x50C59ABC);
 }
 
@@ -69,7 +69,7 @@ abstract final class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.raspberry),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.raspberry.withValues(alpha: 0.94),
+        backgroundColor: AppColors.ink.withValues(alpha: 0.92),
         contentTextStyle: const TextStyle(fontFamily: fontFamily, color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
@@ -78,11 +78,27 @@ abstract final class AppTheme {
 }
 
 /// 透明なカードと通常の紙面で、縁と影の強さをそろえる。
-BoxDecoration glassCard({double radius = 20, double opacity = 0.90}) {
+BoxDecoration glassCard({double radius = 20, double opacity = 0.90, Color color = Colors.white}) {
   return BoxDecoration(
-    color: Colors.white.withValues(alpha: opacity),
+    color: color.withValues(alpha: opacity),
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(color: const Color(0xF2FFFFFF)),
     boxShadow: const [BoxShadow(color: Color(0x22F18BB1), blurRadius: 14, offset: Offset(0, 3))],
+  );
+}
+
+/// 白い丸ボタンと入力欄。本文のカードとは別に、初期の縁幅と苺色の影を使う。
+BoxDecoration glassButton({required double radius, double opacity = 0.86}) {
+  return BoxDecoration(
+    color: AppColors.cream.withValues(alpha: opacity),
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: Colors.white, width: 1.5),
+    boxShadow: [
+      BoxShadow(
+        color: AppColors.raspberry.withValues(alpha: 0.14),
+        blurRadius: 16,
+        offset: const Offset(0, 4),
+      ),
+    ],
   );
 }

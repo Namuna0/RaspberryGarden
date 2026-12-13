@@ -25,6 +25,56 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('初期の文字色と丸いタブを使い、本文の背景を少し透かす', (tester) async {
+    await _pump(tester);
+    const ink = Color(0xFF6B3449);
+    expect(tester.widget<Text>(find.text('ルール')).style?.color, ink);
+    expect(tester.widget<Text>(find.text('基本')).style?.color, Colors.white);
+    expect(tester.widget<Text>(find.text('戦闘')).style?.color, ink);
+    final text = tester.widget<Text>(find.text('ランダムな値を決めることをダイスロールと呼びます。'));
+    expect(text.textSpan?.style?.color, ink);
+
+    for (final title in ['基本', '戦闘']) {
+      final tab = find.ancestor(
+        of: find.text(title),
+        matching: find.byType(Ink),
+      );
+      final button = tester.widget<Ink>(tab);
+      expect(tester.getSize(tab).height, 40);
+      expect(button.padding, const EdgeInsets.symmetric(horizontal: 16));
+      final decoration = button.decoration! as BoxDecoration;
+      expect(decoration.borderRadius, BorderRadius.circular(20));
+    }
+    final card = find
+        .ancestor(
+          of: find.byType(SelectionArea),
+          matching: find.byType(Container),
+        )
+        .first;
+    final paper = tester.widget<Container>(card).decoration! as BoxDecoration;
+    expect(paper.color!.a, lessThan(0.86));
+    expect(tester.widget<Image>(find.byType(Image).first).color, isNull);
+  });
+
+  testWidgets('狭い画面で文字を拡大してもタブの両端が丸く、本を切り替えられる', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester);
+    final tab = find.ancestor(of: find.text('戦闘'), matching: find.byType(Ink));
+    final height = tester.getSize(tab).height;
+    expect(height, greaterThan(40));
+    final shape = tester.widget<Ink>(tab).decoration! as BoxDecoration;
+    expect(shape.borderRadius, BorderRadius.circular(height / 2));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text('戦闘')).style?.color, Colors.white);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('タブで本を切り替えて読む', (tester) async {
     await _pump(tester);
     expect(find.text('1.1 ダイスについて'), findsOneWidget);

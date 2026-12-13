@@ -19,12 +19,12 @@ class CommandListButton extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: Ink(
-          decoration: glassCard(radius: 18, opacity: .98),
+          height: 52,
+          decoration: glassButton(radius: 28, opacity: 0.95),
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(28),
             onTap: onTap,
             child: const SizedBox(
-              height: 54,
               width: 69,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -274,7 +274,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
       key: key,
       padding: const EdgeInsets.only(top: 6),
       child: Material(
-        color: open ? AppColors.blush : Colors.white.withValues(alpha: .86),
+        color: AppColors.blush.withValues(alpha: open ? 0.55 : 0.30),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -282,7 +282,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
               ? null
               : () => _toggleCategory(category.title, key),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 11, 6, 11),
+            padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
             child: Row(
               children: [
                 Icon(_categoryIcon(category.title), size: 18, color: AppColors.raspberry),
@@ -291,7 +291,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
                   child: Text(
                     category.title,
                     style: const TextStyle(
-                      color: AppColors.ink,
+                      color: AppColors.raspberry,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
@@ -308,7 +308,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
                   child: Text(
                     '$count',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.raspberry, fontSize: 12),
+                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 4),

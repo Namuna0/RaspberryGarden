@@ -30,9 +30,9 @@ class PillInputBar extends StatelessWidget {
         builder: (context, child) => AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.fromLTRB(16, 2, 2, 2),
-          decoration: glassCard(radius: 27, opacity: .98).copyWith(
+          decoration: glassButton(radius: 28, opacity: .95).copyWith(
             border: Border.all(
-              color: focusNode.hasFocus ? AppColors.raspberryLight : AppColors.thread,
+              color: focusNode.hasFocus ? AppColors.raspberryLight : Colors.white,
             ),
           ),
           child: child,

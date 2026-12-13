@@ -47,7 +47,7 @@ class PageHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: AppColors.raspberry,
+                    color: AppColors.ink,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                     letterSpacing: .6,

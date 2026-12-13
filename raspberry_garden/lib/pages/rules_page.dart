@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -148,6 +150,7 @@ class _RulesPageState extends State<RulesPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
+      backgroundTint: null,
       header: PageHeader(
         title: 'ルール',
         icon: Icons.menu_book_rounded,
@@ -194,7 +197,7 @@ class _RulesPageState extends State<RulesPage> {
         ],
         Expanded(
           child: Container(
-            decoration: glassCard(),
+            decoration: glassCard(color: AppColors.cream, opacity: 0.82),
             clipBehavior: Clip.antiAlias,
             child: words.isEmpty
                 ? _bookView(books[_book])
@@ -273,7 +276,7 @@ class _RulesPageState extends State<RulesPage> {
           Expanded(
             child: Container(
               padding: const EdgeInsets.only(left: 16, right: 4),
-              decoration: glassCard(radius: 28, opacity: 0.95),
+              decoration: glassButton(radius: 28, opacity: 0.95),
               child: Row(
                 children: [
                   const Icon(
@@ -353,8 +356,11 @@ class _BookTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 標準では高さ40のカプセルにし、文字を拡大したときは両端の丸みも合わせて広げる。
+    final height = math.max(40.0, 16 + MediaQuery.textScalerOf(context).scale(14) * 1.5);
+    final radius = height / 2;
     return SizedBox(
-      height: 28 + MediaQuery.textScalerOf(context).scale(14) * 1.35,
+      height: height,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: titles.length,
@@ -364,16 +370,16 @@ class _BookTabs extends StatelessWidget {
           return Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(radius),
               onTap: () => onSelect(i),
               child: Ink(
-                padding: const EdgeInsets.symmetric(horizontal: 13),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: on
                     ? BoxDecoration(
                         gradient: AppColors.gradient,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(radius),
                       )
-                    : glassCard(radius: 20),
+                    : glassButton(radius: radius),
                 child: Center(
                   child: Text(
                     titles[i],

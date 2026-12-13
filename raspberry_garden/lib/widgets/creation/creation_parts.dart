@@ -376,7 +376,7 @@ class GlassPillButton extends StatelessWidget {
         color: Colors.transparent,
         child: Ink(
           height: 50,
-          decoration: glassCard(radius: 25, opacity: 0.95),
+          decoration: glassButton(radius: 25, opacity: 0.95),
           child: InkWell(
             borderRadius: BorderRadius.circular(25),
             onTap: onPressed,

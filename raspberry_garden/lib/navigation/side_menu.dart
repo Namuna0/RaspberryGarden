@@ -105,7 +105,7 @@ class _Panel extends StatelessWidget {
                             'メニュー',
                             style: TextStyle(
                               fontSize: 19,
-                              color: AppColors.raspberry,
+                              color: AppColors.inkSoft,
                               letterSpacing: 1,
                               fontWeight: FontWeight.w700,
                             ),
@@ -158,7 +158,7 @@ class _MenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(18);
+    final radius = BorderRadius.circular(22);
     return Semantics(
       button: true,
       selected: selected,
@@ -167,13 +167,14 @@ class _MenuItem extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             gradient: selected ? AppColors.gradient : null,
+            color: selected ? null : AppColors.blush.withValues(alpha: 0.35),
             borderRadius: radius,
           ),
           child: InkWell(
             borderRadius: radius,
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Row(
                 children: [
                   CircleAvatar(
