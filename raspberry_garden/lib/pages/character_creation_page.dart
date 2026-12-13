@@ -283,7 +283,10 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
             for (final name in _draft.lifePaths)
               _ChosenCard(
                 title: name,
-                sub: data.lifePath(name)?.bonusSummary ?? '',
+                sub: [
+                  data.lifePath(name)?.bonusSummary ?? '',
+                  ...?data.lifePath(name)?.effects,
+                ].where((t) => t.isNotEmpty).join('\n'),
                 onDetail: () => _showDetail(name),
                 onRemove: () => _change(() => _draft.lifePaths.remove(name)),
               ),
@@ -324,6 +327,33 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
               ),
               if (place.restricted)
                 _RestrictedNote('※ 習得条件のある出身地です：${place.conditions}'),
+              if (place.applied.freeSkills.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.only(top: 2, bottom: 6),
+                  child: Text(
+                    '決意を消費せずに習得できるスキル（タップで外せます）',
+                    style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final skill in place.applied.freeSkills)
+                      PetalChip(
+                        label: '《$skill》',
+                        icon: Icons.translate_rounded,
+                        selected: !_draft.declinedFreeSkills.contains(skill),
+                        onTap: () => _change(() {
+                          if (!_draft.declinedFreeSkills.remove(skill)) {
+                            _draft.declinedFreeSkills.add(skill);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
             ],
             if (data.birthPlaces.isNotEmpty)
               Align(
@@ -849,6 +879,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         ),
       ),
       _resources(sheet),
+      ?_creationEffects(sheet),
       CreationSection(
         title: 'ステータス',
         hint: '登録すると、Bot のステータス（?show sta）がこの内容になります。',
@@ -871,6 +902,43 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         ),
       ),
     ];
+  }
+
+  /// 選んだライフパス・出身地の効果。自動で反映するものと、そのほか（遊ぶときに使うもの）に分けて出す。
+  Widget? _creationEffects(CreationSheet sheet) {
+    final sources = <(String, List<String>, CreationEffects)>[
+      for (final l in sheet.chosenLifePaths) (l.name, l.effects, l.applied),
+      if (sheet.birthPlace case final b?) (b.name, b.effects, b.applied),
+    ];
+    if (sources.isEmpty) return null;
+    final applied = [
+      for (final (name, _, effects) in sources)
+        if (effects.summary.isNotEmpty) '《$name》${effects.summary.join('、')}',
+      for (final skill in sheet.freeSkills) '《$skill》を習得（決意消費なし）',
+    ];
+    return CreationSection(
+      title: '作成のときの効果',
+      hint: '選んだライフパスとバースプレイスの効果です。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _EffectHeading('自動で反映するもの'),
+          if (applied.isEmpty)
+            const _EffectLine('ありません')
+          else ...[
+            for (final line in applied) _EffectLine(line),
+            _EffectLine('合計：経験値${sheet.exp}・決意${sheet.det}', strong: true),
+          ],
+          const SizedBox(height: 10),
+          const _EffectHeading('そのほかの効果（登録の後・遊ぶときに使うもの）'),
+          for (final (name, effects, _) in sources)
+            if (effects.isNotEmpty) ...[
+              _EffectLine('《$name》', strong: true),
+              for (final effect in effects) _EffectLine('・$effect'),
+            ],
+        ],
+      ),
+    );
   }
 
   Future<void> _startOver() async {
@@ -1170,6 +1238,49 @@ class _StatRow extends StatelessWidget {
 }
 
 /// 選んだもの（ライフパス・種族）のカード。
+class _EffectHeading extends StatelessWidget {
+  const _EffectHeading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: AppColors.raspberry,
+          fontSize: 13,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
+
+class _EffectLine extends StatelessWidget {
+  const _EffectLine(this.text, {this.strong = false});
+
+  final String text;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: AppColors.ink,
+          fontSize: 13,
+          fontWeight: strong ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
+  }
+}
+
 /// 習得条件のあるものを選んだときの注意書き。
 class _RestrictedNote extends StatelessWidget {
   const _RestrictedNote(this.text);

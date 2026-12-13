@@ -168,12 +168,76 @@ class CreationClass {
   final List<String> skills;
 }
 
+/// HP・SP・SAN・MP（作成のときの効果で最大値が変わるもの）。
+const creationResources = ['HP', 'SP', 'SAN', 'MP'];
+
+/// 作成のときに自動で反映する効果（出身地・ライフパスのデータから読んだもの）。
+class CreationEffects {
+  const CreationEffects({
+    this.exp = 0,
+    this.det = 0,
+    this.resourceAdds = const {},
+    this.resourceRates = const {},
+    this.freeSkills = const [],
+  });
+
+  factory CreationEffects.fromJson(Object? json) {
+    if (json is! Map) return const CreationEffects();
+    final rates = json['resourceRates'];
+    return CreationEffects(
+      exp: (json['exp'] as num?)?.toInt() ?? 0,
+      det: (json['det'] as num?)?.toInt() ?? 0,
+      resourceAdds: _bonuses(json['resourceAdds']),
+      resourceRates: {
+        if (rates is Map)
+          for (final e in rates.entries)
+            if (e.value is num) e.key.toString(): (e.value as num).toDouble(),
+      },
+      freeSkills: _strings(json['freeSkills']).toList(),
+    );
+  }
+
+  /// 作成のときに得る経験値・決意。
+  final int exp;
+  final int det;
+
+  /// 最大値の加算（キーは HP・SP・SAN・MP）。
+  final Map<String, int> resourceAdds;
+
+  /// 最大値の倍率（キーは HP・SP・SAN・MP）。
+  final Map<String, double> resourceRates;
+
+  /// 決意を消費せずに習得してよいスキル（出身地の言語）。
+  final List<String> freeSkills;
+
+  /// 自動で反映するものの短い説明（「経験値+30 決意+30」「MP最大値+10」など）。
+  List<String> get summary => [
+    if (exp != 0 && exp == det)
+      '経験値と決意+$exp'
+    else ...[
+      if (exp != 0) '経験値+$exp',
+      if (det != 0) '決意+$det',
+    ],
+    for (final e in resourceAdds.entries)
+      '${e.key}最大値${e.value >= 0 ? '+' : ''}${e.value}',
+    for (final e in resourceRates.entries) '${e.key}最大値×${rateText(e.value)}',
+  ];
+}
+
+/// 倍率を Bot（float の表示）と同じ書き方にする（1 は「1」、1.1 は「1.1」）。
+String rateText(double rate) {
+  final r = (rate * 10000).round() / 10000;
+  return r == r.truncateToDouble() ? r.toInt().toString() : r.toString();
+}
+
 class CreationLifePath {
   const CreationLifePath({
     required this.name,
     this.group = '',
     this.ability = const {},
     this.restricted = false,
+    this.effects = const [],
+    this.applied = const CreationEffects(),
   });
 
   factory CreationLifePath.fromJson(Map<String, dynamic> json) =>
@@ -182,7 +246,15 @@ class CreationLifePath {
         group: json['group']?.toString() ?? '',
         ability: _bonuses(json['ability']),
         restricted: json['restricted'] == true,
+        effects: _strings(json['effects']).toList(),
+        applied: CreationEffects.fromJson(json['applied']),
       );
+
+  /// 【パッシブ効果】の文。
+  final List<String> effects;
+
+  /// そのうち、作成のときに自動で反映するもの。
+  final CreationEffects applied;
 
   /// 習得条件のあるライフパス（《お淑やか》の「通常選択不可」など）。
   final bool restricted;
@@ -208,6 +280,7 @@ class CreationBirthPlace {
     this.conditions = '',
     this.effects = const [],
     this.restricted = false,
+    this.applied = const CreationEffects(),
   });
 
   factory CreationBirthPlace.fromJson(Map<String, dynamic> json) =>
@@ -219,9 +292,13 @@ class CreationBirthPlace {
             if (e != null && e.toString().isNotEmpty) e.toString(),
         ],
         restricted: json['restricted'] == true,
+        applied: CreationEffects.fromJson(json['applied']),
       );
 
   final String name;
+
+  /// 作成のときに自動で反映する効果。
+  final CreationEffects applied;
 
   /// 【習得条件】の文（無ければ空）。
   final String conditions;
@@ -333,6 +410,9 @@ class CharacterDraft {
   /// 称号《女神ウタレアの加護》を習得する。
   bool goddessTitle = true;
 
+  /// 出身地の「決意を消費せずに習得してよい」スキルのうち、習得しないもの（ふだんは全部習得する）。
+  List<String> declinedFreeSkills = [];
+
   /// 習得クラス（《一般》と、選んだクラス）。
   List<String> get classes => [generalClass, ...extraClasses];
 
@@ -370,6 +450,7 @@ class CharacterDraft {
     'raceSkills': raceSkills,
     'chosenTraits': chosenTraits,
     'goddessTitle': goddessTitle,
+    'declinedFreeSkills': declinedFreeSkills,
   };
 
   factory CharacterDraft.fromJson(Map<String, dynamic> json) {
@@ -392,7 +473,8 @@ class CharacterDraft {
       ..classSkills = _strings(json['classSkills']).toList()
       ..raceSkills = _strings(json['raceSkills']).toList()
       ..chosenTraits = _strings(json['chosenTraits']).toList()
-      ..goddessTitle = json['goddessTitle'] != false;
+      ..goddessTitle = json['goddessTitle'] != false
+      ..declinedFreeSkills = _strings(json['declinedFreeSkills']).toList();
   }
 }
 
@@ -581,19 +663,70 @@ class CreationSheet {
 
   int _total(String name) => abilities.firstWhere((a) => a.name == name).total;
 
-  /// HP最大値 = [生命]×7 + [筋力]×3
-  int get hp => _total('生命') * 7 + _total('筋力') * 3;
+  /// 選んだ出身地（一覧に無い名前なら null）。
+  CreationBirthPlace? get birthPlace => data.birthPlace(draft.birthPlace);
 
-  /// SP最大値 = ([筋力]×7 + [敏捷]×3) × 0.1
-  int get sp =>
+  /// 選んだライフパス（一覧にあるもの）。
+  List<CreationLifePath> get chosenLifePaths => [
+    for (final name in draft.lifePaths) ?data.lifePath(name),
+  ];
+
+  /// 作成のときに自動で反映する効果（ライフパスと出身地）。
+  List<CreationEffects> get _applied => [
+    for (final l in chosenLifePaths) l.applied,
+    if (birthPlace case final b?) b.applied,
+  ];
+
+  /// 作成のときに得る経験値・決意。
+  int get exp => _applied.fold(0, (sum, e) => sum + e.exp);
+  int get det => _applied.fold(0, (sum, e) => sum + e.det);
+
+  /// リソースの最大値の倍率（ライフパスの「×1.1」などを掛け合わせる。小数4桁まで）。
+  double resourceRate(String key) =>
+      (_applied.fold(1.0, (r, e) => r * (e.resourceRates[key] ?? 1)) * 10000)
+          .round() /
+      10000;
+
+  /// リソースの最大値の加算。
+  int resourceAdd(String key) =>
+      _applied.fold(0, (sum, e) => sum + (e.resourceAdds[key] ?? 0));
+
+  /// 出身地の言語など、決意を消費せずに習得するスキル。
+  List<String> get freeSkills => [
+    for (final s in birthPlace?.applied.freeSkills ?? const <String>[])
+      if (!draft.declinedFreeSkills.contains(s)) s,
+  ];
+
+  /// HP最大値のもと = [生命]×7 + [筋力]×3
+  int get hpBase => _total('生命') * 7 + _total('筋力') * 3;
+
+  /// SP最大値のもと = ([筋力]×7 + [敏捷]×3) × 0.1
+  int get spBase =>
       _f32(_f32(0.1) * (_total('筋力') * 7 + _total('敏捷') * 3)).truncate();
 
-  /// SAN最大値 = [精神]×7 + [知力]×3
-  int get san => _total('精神') * 7 + _total('知力') * 3;
+  /// SAN最大値のもと = [精神]×7 + [知力]×3
+  int get sanBase => _total('精神') * 7 + _total('知力') * 3;
 
-  /// MP最大値 = ([魔力]×7 + [精神]×3) × 0.05
-  int get mp =>
+  /// MP最大値のもと = ([魔力]×7 + [精神]×3) × 0.05
+  int get mpBase =>
       _f32(_f32(0.05) * (_total('魔力') * 7 + _total('精神') * 3)).truncate();
+
+  int resourceBase(String key) => switch (key) {
+    'HP' => hpBase,
+    'SP' => spBase,
+    'SAN' => sanBase,
+    _ => mpBase,
+  };
+
+  /// 最大値 = もと × 倍率 + 加算（Bot と同じ float の計算で、小数は切り捨て）。
+  int resourceMax(String key) => _f32(
+    _f32(resourceBase(key) * _f32(resourceRate(key))) + resourceAdd(key),
+  ).truncate();
+
+  int get hp => resourceMax('HP');
+  int get sp => resourceMax('SP');
+  int get san => resourceMax('SAN');
+  int get mp => resourceMax('MP');
 
   int get baseAbilitySum => abilities.fold(0, (sum, a) => sum + a.base);
 
@@ -681,7 +814,7 @@ class CreationSheet {
   bool get canRegister => checks.every((c) => c.ok || !c.blocking);
 
   List<String> get skills =>
-      {...draft.classSkills, ...draft.raceSkills}.toList();
+      {...draft.classSkills, ...draft.raceSkills, ...freeSkills}.toList();
 
   /// Bot のステータスの表示（?show sta）と同じ形の文。
   String get statusText {
@@ -700,16 +833,18 @@ class CreationSheet {
     for (final e in elements) {
       b.writeln('【${e.name}属性】${e.statusText}');
     }
+    b.writeln('●リソース');
+    for (final key in creationResources) {
+      b.writeln(
+        '【$key最大値】${resourceMax(key)}'
+        '(${resourceBase(key)}×${rateText(resourceRate(key))}+${resourceAdd(key)})',
+      );
+    }
     b
-      ..writeln('●リソース')
-      ..writeln('【HP最大値】$hp($hp×1+0)')
-      ..writeln('【SP最大値】$sp($sp×1+0)')
-      ..writeln('【SAN最大値】$san($san×1+0)')
-      ..writeln('【MP最大値】$mp($mp×1+0)')
       ..writeln('●成長')
       ..writeln('【レベル】1')
-      ..writeln('【経験値】0')
-      ..writeln('【決意】0');
+      ..writeln('【経験値】$exp')
+      ..writeln('【決意】$det');
     void list(String head, List<String> items) {
       b.writeln('●$head');
       if (items.isNotEmpty) b.writeln(items.join(', '));
@@ -756,5 +891,15 @@ class CreationSheet {
     'appliedClasses': draft.appliedClasses,
     'traits': traits,
     'skills': skills,
+    'exp': exp,
+    'det': det,
+    'resourceRates': {
+      for (final key in creationResources)
+        if (resourceRate(key) != 1) key: resourceRate(key),
+    },
+    'resourceAdds': {
+      for (final key in creationResources)
+        if (resourceAdd(key) != 0) key: resourceAdd(key),
+    },
   };
 }
