@@ -41,6 +41,37 @@ void main() {
     expect(find.byType(GardenBlossom), findsNothing);
   });
 
+  testWidgets('自分の発言は初期の苺色のグラデーションに白抜きで表示する', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _screen(
+        ChatMessageList(
+          messages: [
+            DiscordMessage(user: '自分', content: '庭に行こう', time: DateTime(2026), mine: true),
+            DiscordMessage(user: 'ルシア', content: 'いいね', time: DateTime(2026), mine: false),
+          ],
+          scrollController: scroll,
+          myUserId: 'me',
+        ),
+      ),
+    );
+
+    final message = find.text('庭に行こう');
+    expect(tester.widget<Text>(message).textSpan?.style?.color, Colors.white);
+    expect(tester.widget<Text>(find.text('いいね')).textSpan?.style?.color, AppColors.ink);
+    final bubble = find.ancestor(of: message, matching: find.byType(DecoratedBox));
+    final decoration = tester.widget<DecoratedBox>(bubble.first).decoration as BoxDecoration;
+    expect(
+      decoration.gradient,
+      const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFF58FAE), Color(0xFFE2557F)],
+      ),
+    );
+  });
+
   testWidgets('小さい画面でスキルを複数選び、選んだ順に決定できる', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -69,12 +100,18 @@ void main() {
       ),
     );
     expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(tester.widget<Text>(find.text(prompt.heading)).style?.color, AppColors.raspberry);
     for (final name in ['応急手当', '月光', '決める']) {
       final label = find.text(name);
       await tester.ensureVisible(label);
       await tester.pumpAndSettle();
       await tester.tap(label);
       await tester.pumpAndSettle();
+      if (name == '応急手当') {
+        expect(tester.widget<Text>(label).style?.color, Colors.white);
+        expect(tester.widget<Text>(find.text('月光')).style?.color, AppColors.raspberry);
+        expect(tester.widget<Text>(find.text('決める')).style?.color, Colors.white);
+      }
     }
     expect(sent, ['?s 2 1']);
     expect(tester.takeException(), isNull);

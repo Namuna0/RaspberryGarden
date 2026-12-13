@@ -107,7 +107,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                         child: Text(
                           widget.title,
                           style: const TextStyle(
-                            color: AppColors.onAccent,
+                            color: AppColors.raspberry,
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                           ),

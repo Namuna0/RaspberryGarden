@@ -105,6 +105,7 @@ class _Panel extends StatelessWidget {
                             'メニュー',
                             style: TextStyle(
                               fontSize: 19,
+                              color: AppColors.raspberry,
                               letterSpacing: 1,
                               fontWeight: FontWeight.w700,
                             ),
@@ -165,7 +166,7 @@ class _MenuItem extends StatelessWidget {
         color: Colors.transparent,
         child: Ink(
           decoration: BoxDecoration(
-            gradient: selected ? AppColors.wash : null,
+            gradient: selected ? AppColors.gradient : null,
             borderRadius: radius,
           ),
           child: InkWell(
@@ -177,7 +178,9 @@ class _MenuItem extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 16,
-                    backgroundColor: selected ? Colors.white : AppColors.petal,
+                    backgroundColor: selected
+                        ? Colors.white.withValues(alpha: .22)
+                        : AppColors.petal,
                     child: Icon(
                       section.icon,
                       color: selected ? AppColors.onAccent : AppColors.raspberry,

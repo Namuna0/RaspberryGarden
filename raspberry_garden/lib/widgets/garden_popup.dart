@@ -35,7 +35,7 @@ class GardenPopup extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: const [
-          BoxShadow(color: Color(0x33794860), blurRadius: 18, blurStyle: BlurStyle.outer),
+          BoxShadow(color: Color(0x45F278A4), blurRadius: 18, blurStyle: BlurStyle.outer),
         ],
       ),
       child: BackdropFilter(
@@ -49,9 +49,9 @@ class GardenPopup extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                docked ? const Color(0xE6FBD9E7) : const Color(0xDEFFECF5),
-                const Color(0xD9FFF4F9),
-                const Color(0xD4FFFAFC),
+                docked ? const Color(0xEBFFD4E5) : const Color(0xE6FFECF5),
+                const Color(0xE3FFF1F9),
+                const Color(0xE0FFFAFE),
               ],
               stops: const [0, .36, 1],
             ),

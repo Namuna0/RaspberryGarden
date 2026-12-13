@@ -12,13 +12,13 @@ class GardenSprig extends StatelessWidget {
 
   // main.webp の左上、葉と実が二つ並ぶ範囲。画像全体に対する比率で指定する。
   static const _crop = Rect.fromLTWH(.08, .01, .505, .165);
-  // 背景の紙の白を抜き、元絵の濃淡だけをローズのインクに移す。
+  // 背景の紙の白を抜き、元絵の濃淡を残したまま苺色に染める。
   // 線の濃さは緑成分と元の透明度から求め、透明部分は透明に保つ。
   // dart format off
-  static const _ink = ColorFilter.matrix([
-    0, 0, 0, 0, 169,
-    0, 0, 0, 0, 82,
-    0, 0, 0, 0, 119,
+  static final _raspberry = ColorFilter.matrix([
+    0, 0, 0, 0, AppColors.raspberry.r * 255,
+    0, 0, 0, 0, AppColors.raspberry.g * 255,
+    0, 0, 0, 0, AppColors.raspberry.b * 255,
     0, -5.6, 0, 5.32, 0,
   ]);
   // dart format on
@@ -44,7 +44,7 @@ class GardenSprig extends StatelessWidget {
                 .storage,
           ),
           child: ColorFiltered(
-            colorFilter: _ink,
+            colorFilter: _raspberry,
             child: Stack(
               alignment: Alignment.topLeft,
               children: [

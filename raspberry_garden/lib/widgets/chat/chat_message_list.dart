@@ -102,7 +102,7 @@ class _Meta extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: AppColors.ink,
+                color: AppColors.raspberry,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -141,17 +141,17 @@ class _Bubble extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
       decoration: BoxDecoration(
         color: mine ? null : AppColors.cream.withValues(alpha: 0.97),
-        gradient: mine ? AppColors.wash : null,
+        gradient: mine ? AppColors.gradient : null,
         borderRadius: BorderRadius.only(
           topLeft: mine ? radius : tail,
           topRight: mine ? tail : radius,
           bottomLeft: radius,
           bottomRight: radius,
         ),
-        border: Border.all(color: mine ? AppColors.blush : Colors.white),
+        border: mine ? null : Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: AppColors.ink.withValues(alpha: 0.065),
+            color: AppColors.raspberry.withValues(alpha: mine ? 0.20 : 0.10),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -171,11 +171,11 @@ class _DiscordContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const textColor = AppColors.ink;
+    final textColor = mine ? AppColors.onAccent : AppColors.ink;
     final codeBackground = mine
-        ? Colors.white.withValues(alpha: 0.62)
+        ? Colors.white.withValues(alpha: 0.22)
         : AppColors.blush.withValues(alpha: 0.45);
-    const style = TextStyle(color: textColor, fontSize: 15, height: 1.52);
+    final style = TextStyle(color: textColor, fontSize: 15, height: 1.52);
     final parts = splitDiscordCodeBlocks(content);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -236,30 +236,32 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final iconUrl = message.iconUrl;
     final initial = initialOf(message.user);
-    // 同じ名前にはいつも同じ淡い色を使う。写真がない人同士も見分けやすくする。
-    const tints = [Color(0xFFF9E0EA), Color(0xFFECE4F3), Color(0xFFF8E5E3), Color(0xFFE1EFED)];
-    final tint =
-        tints[message.user.runes.fold<int>(0, (sum, char) => (sum * 31 + char) % tints.length)];
-    final fallback = ColoredBox(
-      color: tint,
-      child: Center(
-        child: Text(
-          initial,
-          style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 16),
+    final fallback = Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: AppColors.onAccent,
+          fontWeight: FontWeight.bold,
+          fontSize: 16,
         ),
       ),
     );
+
+    // 白い枠は画像の上に重ねて描く（画像を枠の内側に縮めると、枠との間に白い隙間が見えるため）
     return Container(
       width: size,
       height: size,
-      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.cream,
-        border: Border.all(color: AppColors.thread),
-        boxShadow: const [BoxShadow(color: Color(0x14614653), blurRadius: 5, offset: Offset(0, 2))],
+        gradient: AppColors.gradient,
+        boxShadow: [BoxShadow(color: AppColors.raspberry.withValues(alpha: 0.18), blurRadius: 6)],
       ),
-      child: ClipOval(
+      foregroundDecoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox.expand(
         child: iconUrl != null && iconUrl.isNotEmpty
             ? Image.network(iconUrl, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback)
             : fallback,

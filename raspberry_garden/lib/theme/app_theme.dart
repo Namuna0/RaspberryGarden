@@ -1,33 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// 背景の木苺と同じ桜色を重ね、文字と記号は彩度を抑えたローズで描く。
+/// いちご色の操作部と、白に桜色を重ねた背景・カード。
 abstract final class AppColors {
-  static const ink = Color(0xFF614653);
-  static const inkSoft = Color(0xFF866575);
-  static const raspberry = Color(0xFFA85273);
-  static const raspberryLight = Color(0xFFE5A0BA);
-  static const blush = Color(0xFFF6DCE6);
-  static const petal = Color(0xFFFCEDF4);
-  static const cream = Color(0xFFFFFBFD);
-  static const thread = Color(0xFFF0D2DF);
-  static const gilt = Color(0xFFC19C8B);
-  static const danger = Color(0xFFB44463);
-  static const scrim = Color(0x42644A5C);
-
-  /// 操作部と選択状態。文字とアイコンは onAccent を組み合わせる。
-  static const onAccent = Color(0xFF783B57);
+  // 初期のボタンと同じ配色。選択中の項目と自分の発言にも使う。
+  static const raspberry = Color(0xFFE2557F);
+  static const raspberryLight = Color(0xFFF58FAE);
+  static const onAccent = Colors.white;
   static const gradient = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFFFBE0EB), Color(0xFFF3C1D5)],
-  );
-
-  /// 広い面は白を多くし、背景の花と同じ淡さに寄せる。
-  static const wash = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFFEEEF5), Color(0xFFFADAE8)],
+    colors: [raspberryLight, raspberry],
   );
+
+  static const ink = Color(0xFFC26588);
+  static const inkSoft = Color(0xFFD78CAB);
+  static const blush = Color(0xFFFFD6E3);
+  static const petal = Color(0xFFFFEEF6);
+  static const cream = Color(0xFFFFFBFD);
+  static const thread = Color(0xFFFFDCEC);
+  static const gilt = Color(0xFFFFAEAA);
+  static const danger = Color(0xFFE45270);
+  static const scrim = Color(0x50C59ABC);
 }
 
 abstract final class AppTheme {
@@ -40,7 +33,7 @@ abstract final class AppTheme {
       surface: AppColors.cream,
       onSurface: AppColors.ink,
       onSurfaceVariant: AppColors.inkSoft,
-      onPrimary: Colors.white,
+      onPrimary: AppColors.onAccent,
       error: AppColors.danger,
     );
     return ThemeData(
@@ -56,13 +49,16 @@ abstract final class AppTheme {
       dividerTheme: const DividerThemeData(color: AppColors.blush, thickness: 1),
       bottomSheetTheme: const BottomSheetThemeData(modalBarrierColor: AppColors.scrim),
       dialogTheme: const DialogThemeData(
-        backgroundColor: Color(0xEAFFFAFD),
+        backgroundColor: Color(0xEFFFF8FC),
         surfaceTintColor: Colors.transparent,
         barrierColor: AppColors.scrim,
-        shadowColor: Color(0x3377445C),
+        shadowColor: Color(0x33F688AE),
       ),
       tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+          gradient: AppColors.gradient,
+          borderRadius: BorderRadius.circular(12),
+        ),
         textStyle: const TextStyle(fontFamily: fontFamily, color: Colors.white, fontSize: 13),
       ),
       textSelectionTheme: const TextSelectionThemeData(
@@ -73,7 +69,7 @@ abstract final class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.raspberry),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink.withValues(alpha: 0.92),
+        backgroundColor: AppColors.raspberry.withValues(alpha: 0.94),
         contentTextStyle: const TextStyle(fontFamily: fontFamily, color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
@@ -87,6 +83,6 @@ BoxDecoration glassCard({double radius = 20, double opacity = 0.90}) {
     color: Colors.white.withValues(alpha: opacity),
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(color: const Color(0xF2FFFFFF)),
-    boxShadow: const [BoxShadow(color: Color(0x15895B74), blurRadius: 12, offset: Offset(0, 3))],
+    boxShadow: const [BoxShadow(color: Color(0x22F18BB1), blurRadius: 14, offset: Offset(0, 3))],
   );
 }

@@ -127,7 +127,7 @@ class _Chip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: filled ? AppColors.blush : Colors.white,
+        color: filled ? AppColors.raspberry : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: filled ? null : Border.all(color: AppColors.blush, width: 1.5),
       ),

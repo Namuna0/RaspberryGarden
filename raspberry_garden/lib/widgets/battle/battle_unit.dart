@@ -11,12 +11,12 @@ import 'battle_floats.dart';
 
 // 戦場の色。エネミーは紫、味方は苺色、行動できる人は金色、ダメージは赤、回復は緑。
 // 資源は HP 苺・SP 琥珀・SAN 空色・MP 藤色で分ける。
-const _plum = Color(0xFF8E4A6E);
-const _plumDeep = Color(0xFF5B2A44);
+const _plum = Color(0xFFE5A1D3);
+const _plumDeep = Color(0xFFC477B6);
 const _lavender = Color(0xFFB58DD6);
-const _amber = Color(0xFFE8A33D);
+const _amber = Color(0xFFF3AA82);
 const _sky = Color(0xFF5E9BD1);
-const _gold = Color(0xFFFFD27A);
+const _gold = Color(0xFFFFE5C5);
 const _damage = Color(0xFFC8254F);
 const _heal = Color(0xFF2E9C73);
 // 攻撃を受けたときの衝撃。〈物理〉は赤、〈魔法〉は青。
@@ -423,8 +423,8 @@ class _Portrait extends StatelessWidget {
     final initial = Center(
       child: Text(
         initialOf(actor.name),
-        style: TextStyle(
-          color: enemy ? Colors.white : AppColors.onAccent,
+        style: const TextStyle(
+          color: AppColors.onAccent,
           fontSize: 21,
           fontWeight: FontWeight.bold,
         ),
@@ -523,7 +523,7 @@ class _CalloutPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
+              color: AppColors.raspberry.withValues(alpha: 0.12),
               blurRadius: 4,
               offset: const Offset(0, 1),
             ),
@@ -687,7 +687,7 @@ class _ActBadge extends StatelessWidget {
         border: Border.all(color: empty ? AppColors.blush : _amber, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
+            color: AppColors.raspberry.withValues(alpha: 0.14),
             blurRadius: 3,
             offset: const Offset(0, 1),
           ),

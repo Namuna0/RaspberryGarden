@@ -274,9 +274,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
       key: key,
       padding: const EdgeInsets.only(top: 6),
       child: Material(
-        color: open
-            ? AppColors.blush.withValues(alpha: 0.70)
-            : AppColors.petal,
+        color: open ? AppColors.blush : Colors.white.withValues(alpha: .86),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -302,12 +300,15 @@ class _CommandListSheetState extends State<CommandListSheet> {
                 const SizedBox(width: 5),
                 Container(
                   constraints: const BoxConstraints(minWidth: 27),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(
+                    color: open ? Colors.white : AppColors.petal,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                   child: Text(
                     '$count',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                    style: const TextStyle(color: AppColors.raspberry, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 4),
