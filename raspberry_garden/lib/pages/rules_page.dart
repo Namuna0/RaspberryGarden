@@ -150,7 +150,6 @@ class _RulesPageState extends State<RulesPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
-      backgroundTint: null,
       header: PageHeader(
         title: 'ルール',
         icon: Icons.menu_book_rounded,
@@ -169,7 +168,7 @@ class _RulesPageState extends State<RulesPage> {
             ? const CircularProgressIndicator()
             : Container(
                 padding: const EdgeInsets.all(16),
-                decoration: glassCard(),
+                decoration: descriptionCard(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -197,7 +196,7 @@ class _RulesPageState extends State<RulesPage> {
         ],
         Expanded(
           child: Container(
-            decoration: glassCard(color: AppColors.cream, opacity: 0.82),
+            decoration: descriptionCard(),
             clipBehavior: Clip.antiAlias,
             child: words.isEmpty
                 ? _bookView(books[_book])

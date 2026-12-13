@@ -14,11 +14,12 @@ class GardenSprig extends StatelessWidget {
   static const _crop = Rect.fromLTWH(.08, .01, .505, .165);
   // 背景の紙の白を抜き、元絵の濃淡を残したまま苺色に染める。
   // 線の濃さは緑成分と元の透明度から求め、透明部分は透明に保つ。
+  static const _berry = Color(0xFFEC437F);
   // dart format off
   static final _raspberry = ColorFilter.matrix([
-    0, 0, 0, 0, AppColors.raspberry.r * 255,
-    0, 0, 0, 0, AppColors.raspberry.g * 255,
-    0, 0, 0, 0, AppColors.raspberry.b * 255,
+    0, 0, 0, 0, _berry.r * 255,
+    0, 0, 0, 0, _berry.g * 255,
+    0, 0, 0, 0, _berry.b * 255,
     0, -5.6, 0, 5.32, 0,
   ]);
   // dart format on

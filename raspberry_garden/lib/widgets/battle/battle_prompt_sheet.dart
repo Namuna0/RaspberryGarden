@@ -128,7 +128,9 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.62),
+                        color: AppColors.cream.withValues(
+                          alpha: AppColors.descriptionOpacity,
+                        ),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: ConstrainedBox(

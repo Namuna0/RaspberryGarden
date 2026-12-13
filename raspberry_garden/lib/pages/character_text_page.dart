@@ -381,7 +381,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
         child: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-            decoration: glassCard(opacity: 0.93),
+            decoration: descriptionCard(),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -402,7 +402,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
       return Center(
         child: Container(
           padding: const EdgeInsets.all(20),
-          decoration: glassCard(opacity: 0.92),
+          decoration: descriptionCard(),
           child: Text(
             _error!,
             textAlign: TextAlign.center,
@@ -429,7 +429,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            decoration: glassCard(radius: 18, opacity: 0.93),
+            decoration: descriptionCard(radius: 18),
             child: (_results[s.path]?.text ?? '').isEmpty && _paged
                 ? const Text(
                     'このページには、まだ何もありません。',

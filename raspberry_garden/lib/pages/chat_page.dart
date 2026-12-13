@@ -179,6 +179,8 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
+      // 発言者名と時刻はカードの外にあるため、背景の線画を薄める。
+      backgroundTint: AppColors.wallpaperTint,
       onBackgroundTap: () => _openImageDialog('assets/images/dialog.webp'),
       headerGap: 0,
       header: ListenableBuilder(
@@ -244,7 +246,7 @@ class _ErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-        decoration: glassCard(radius: 20),
+        decoration: descriptionCard(),
         child: Row(
           children: [
             const Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),

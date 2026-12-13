@@ -17,7 +17,7 @@ class DataCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = Container(
-      decoration: glassCard(opacity: 0.92),
+      decoration: descriptionCard(),
       child: Stack(
         children: [
           // 文章が短いときはその高さに、長いときは上限の高さでスクロールする。

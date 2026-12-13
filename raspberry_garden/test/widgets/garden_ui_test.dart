@@ -6,9 +6,14 @@ import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
 import 'package:raspberry_garden/theme/app_theme.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
+import 'package:raspberry_garden/widgets/battle/battle_result_card.dart';
 import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
 import 'package:raspberry_garden/widgets/command_list_sheet.dart';
+import 'package:raspberry_garden/widgets/creation/creation_parts.dart';
+import 'package:raspberry_garden/widgets/data/data_card.dart';
 import 'package:raspberry_garden/widgets/garden_ornament.dart';
+import 'package:raspberry_garden/widgets/garden_page.dart';
+import 'package:raspberry_garden/widgets/info_card.dart';
 import 'package:raspberry_garden/widgets/page_header.dart';
 import 'package:raspberry_garden/widgets/pill_input_bar.dart';
 
@@ -23,6 +28,33 @@ Widget _screen(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('各画面の説明欄はルールと同じ紙面を一枚だけ重ねる', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: GardenPage(
+          header: PageHeader(title: '見出し'),
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                DataCard(text: '検索結果'),
+                CreationSection(title: '能力値', child: Text('説明')),
+                InfoCard(text: '案内'),
+                BattleResultCard(result: null),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Image>(find.byType(Image).first).color, isNull);
+    for (final type in [DataCard, CreationSection, InfoCard, BattleResultCard]) {
+      final card = find.descendant(of: find.byType(type), matching: find.byType(Container)).first;
+      final paper = tester.widget<Container>(card).decoration! as BoxDecoration;
+      expect(paper.color, AppColors.cream.withValues(alpha: 0.82), reason: '$type');
+    }
+  });
+
   testWidgets('チャットのアイコンには花を重ねず、画像のない人の頭文字を表示する', (tester) async {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);

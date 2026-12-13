@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../navigation/app_shell.dart';
 import '../session/app_session.dart';
 import '../transitions/white_fade.dart';
+import '../widgets/title/title_scene.dart';
+import '../widgets/title/title_effects.dart';
 
 /// 起動時のタイトル画面。タップすると白くフェードして本編へ進む。
 class SplashPage extends StatefulWidget {
@@ -20,6 +22,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
     duration: const Duration(milliseconds: 200),
   );
   bool _tapped = false;
+  Offset? _touch;
 
   @override
   void dispose() {
@@ -27,9 +30,12 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  Future<void> _goNext() async {
+  Future<void> _goNext([Offset? origin]) async {
     if (_tapped) return;
     _tapped = true;
+    if (origin != null && !MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _touch = origin);
+    }
 
     await whiteFadeReplace(
       context: context,
@@ -41,15 +47,22 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      body: Semantics(
+        button: true,
+        label: 'ラズベリアを始める',
         onTap: _goNext,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset('assets/images/title.webp', fit: BoxFit.cover),
-            WhiteFadeOverlay(animation: _fade, curve: Curves.easeIn),
-          ],
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (details) => _goNext(details.localPosition),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const TitleScene(),
+              if (_touch case final point?) CustomPaint(painter: StartLight(_fade, point)),
+              WhiteFadeOverlay(animation: _fade, curve: Curves.easeIn),
+            ],
+          ),
         ),
       ),
     );

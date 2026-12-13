@@ -856,7 +856,7 @@ class _EditBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-    decoration: glassCard(radius: 18),
+    decoration: descriptionCard(radius: 18),
     child: Row(
       children: [
         const Icon(
@@ -989,7 +989,7 @@ class _MessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-    decoration: glassCard(radius: 20),
+    decoration: descriptionCard(),
     child: Row(
       children: [
         const Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),

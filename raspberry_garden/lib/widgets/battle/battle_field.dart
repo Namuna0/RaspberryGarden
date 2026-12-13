@@ -79,7 +79,8 @@ class BattleField extends StatelessWidget {
         // 3体が並ぶ幅を目安に1体の幅を決める（狭い画面では小さく、広い画面では大きく）。
         final unit = ((inner - 16) / 3).clamp(88.0, 116.0).toDouble();
         return Container(
-          decoration: glassCard(radius: 24, opacity: 0),
+          // 半透明の戦場絵の下だけ、従来どおり背景の線画を薄める。
+          decoration: glassCard(radius: 24).copyWith(color: AppColors.wallpaperTint),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [

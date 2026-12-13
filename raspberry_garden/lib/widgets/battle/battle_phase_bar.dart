@@ -24,7 +24,7 @@ class BattlePhaseBar extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: glassCard(radius: 18, opacity: 0.94),
+      decoration: descriptionCard(radius: 18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

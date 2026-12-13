@@ -17,6 +17,8 @@ abstract final class AppColors {
   static const blush = Color(0xFFFFD6E3);
   static const petal = Color(0xFFFFEEF6);
   static const cream = Color(0xFFFFFBFC);
+  static const descriptionOpacity = 0.82;
+  static const wallpaperTint = Color(0x77FFFAFD);
   static const thread = Color(0xFFFFDCEC);
   static const gilt = Color(0xFFFFAEAA);
   static const danger = Color(0xFFC0475E);
@@ -86,6 +88,10 @@ BoxDecoration glassCard({double radius = 20, double opacity = 0.90, Color color 
     boxShadow: const [BoxShadow(color: Color(0x22F18BB1), blurRadius: 14, offset: Offset(0, 3))],
   );
 }
+
+/// ルールと同じ紙面。本文・案内・検索結果に使い、文字は透過させない。
+BoxDecoration descriptionCard({double radius = 20, double opacity = AppColors.descriptionOpacity}) =>
+    glassCard(radius: radius, color: AppColors.cream, opacity: opacity);
 
 /// 白い丸ボタンと入力欄。本文のカードとは別に、初期の縁幅と苺色の影を使う。
 BoxDecoration glassButton({required double radius, double opacity = 0.86}) {

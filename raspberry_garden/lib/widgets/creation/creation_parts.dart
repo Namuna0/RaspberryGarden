@@ -31,7 +31,7 @@ class CreationSection extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: glassCard(radius: 18, opacity: .94),
+      decoration: descriptionCard(radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

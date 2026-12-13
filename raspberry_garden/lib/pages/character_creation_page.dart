@@ -157,7 +157,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
           ? const CircularProgressIndicator()
           : Container(
               padding: const EdgeInsets.all(18),
-              decoration: glassCard(),
+              decoration: descriptionCard(),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -188,7 +188,11 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         const SizedBox(height: 6),
         Expanded(
           child: Container(
-            decoration: glassCard(),
+            // 各 CreationSection にだけ紙面を敷き、白い背景を二重にしない。
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white),
+            ),
             clipBehavior: Clip.antiAlias,
             child: ListView(
               key: ValueKey(_step),
@@ -1538,7 +1542,7 @@ class _StatsPanel extends StatelessWidget {
         onTap: onToggle,
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-          decoration: glassCard(radius: 20),
+          decoration: descriptionCard(),
           child: Column(
             children: [
               Row(

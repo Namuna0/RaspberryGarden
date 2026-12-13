@@ -158,7 +158,7 @@ class _MenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(22);
+    final radius = BorderRadius.circular(18);
     return Semantics(
       button: true,
       selected: selected,
@@ -167,14 +167,13 @@ class _MenuItem extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             gradient: selected ? AppColors.gradient : null,
-            color: selected ? null : AppColors.blush.withValues(alpha: 0.35),
             borderRadius: radius,
           ),
           child: InkWell(
             borderRadius: radius,
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Row(
                 children: [
                   CircleAvatar(

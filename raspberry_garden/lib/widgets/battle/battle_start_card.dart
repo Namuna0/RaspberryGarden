@@ -45,7 +45,7 @@ class _BattleStartCardState extends State<BattleStartCard> {
             child: Container(
               constraints: const BoxConstraints(maxWidth: 420),
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-              decoration: glassCard(opacity: 0.92),
+              decoration: descriptionCard(),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +132,7 @@ class BattleWaitingCard extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(maxWidth: 420),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-        decoration: glassCard(opacity: 0.92),
+        decoration: descriptionCard(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

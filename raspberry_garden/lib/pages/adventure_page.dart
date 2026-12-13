@@ -783,7 +783,7 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-    decoration: glassCard(radius: 24),
+    decoration: descriptionCard(radius: 24),
     child: child,
   );
 }

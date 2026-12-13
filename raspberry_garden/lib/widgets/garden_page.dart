@@ -12,7 +12,7 @@ class GardenPage extends StatefulWidget {
     this.headerGap = 8,
     this.footer = const [],
     this.onBackgroundTap,
-    this.backgroundTint = const Color(0x77FFFAFD),
+    this.backgroundTint,
   });
 
   /// 上の見出し（PageHeader など）。
@@ -27,7 +27,7 @@ class GardenPage extends StatefulWidget {
   /// 本文の下に並べる部品（入力欄など）。
   final List<Widget> footer;
 
-  /// 背景の絵に重ねる色。本文のカードだけで透け具合を決める画面では null。
+  /// 通常は本文のカードだけで透け具合を決める。背景に文字を直接載せる場合のみ指定。
   final Color? backgroundTint;
 
   /// 背景の絵をタップしたときの動き（無ければ何もしない）。
@@ -60,7 +60,6 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    // 中央の線画は名前や時刻と重なるので、絵の上にだけ白を薄く重ねる。
     final background = Image.asset(
       'assets/images/main.webp',
       fit: BoxFit.cover,

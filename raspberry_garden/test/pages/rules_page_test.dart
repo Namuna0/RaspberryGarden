@@ -52,7 +52,7 @@ void main() {
         )
         .first;
     final paper = tester.widget<Container>(card).decoration! as BoxDecoration;
-    expect(paper.color!.a, lessThan(0.86));
+    expect(paper.color!.a, closeTo(0.82, 0.001));
     expect(tester.widget<Image>(find.byType(Image).first).color, isNull);
   });
 

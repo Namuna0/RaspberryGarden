@@ -170,7 +170,7 @@ class _EmptyHint extends StatelessWidget {
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-        decoration: glassCard(opacity: 0.94),
+        decoration: descriptionCard(),
         child: const Column(
           mainAxisSize: MainAxisSize.min,
           children: [

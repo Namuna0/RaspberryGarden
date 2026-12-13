@@ -24,7 +24,7 @@ class BattleResultCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      decoration: glassCard(radius: 24, opacity: 0.94),
+      decoration: descriptionCard(radius: 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
