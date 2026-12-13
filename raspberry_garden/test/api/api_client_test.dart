@@ -77,6 +77,23 @@ void main() {
     );
   });
 
+  test('キー違い・窓口が無い・サーバー停止は、何を確かめればよいかを伝える', () async {
+    for (final (status, head) in [
+      (401, '接続のキーが合いません（401）'),
+      (404, 'サーバーがこの機能に対応していません（404）'),
+      (502, 'サーバーが動いていないか、起動中です（502）'),
+      (503, 'サーバーが動いていないか、起動中です（503）'),
+    ]) {
+      final api = clientWith(MockClient((_) async => http.Response('Unauthorized', status)));
+      await expectLater(
+        api.get('/api/battle/status'),
+        throwsA(isA<ApiException>()
+            .having((e) => e.message, 'message', startsWith(head))
+            .having((e) => e.statusCode, 'statusCode', status)),
+      );
+    }
+  });
+
   test('返事が来ないときは、待ち続けずに失敗として知らせる', () async {
     final api = ApiClient(
       baseUrl: 'https://example.test',
