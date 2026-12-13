@@ -98,6 +98,47 @@ CreationData creationTestData() => CreationData.fromJson({
       'name': 'お淑やか',
       'group': '性格',
       'ability': {'生命': -5, '精神': 5, '魅力': 5, '敏捷': -5, '幸運': 5},
+      'restricted': true,
+      'effects': ['〈唄詠〉及び〈詠唱〉による行為判定を行う際、達成値は×1.1倍される。', 'MP最大値+10'],
+      'applied': {
+        'exp': 0,
+        'det': 0,
+        'resourceAdds': {'MP': 10},
+        'resourceRates': <String, double>{},
+        'freeSkills': <String>[],
+      },
+    },
+    {
+      'name': '楽天家',
+      'group': '性格',
+      'ability': <String, int>{},
+      'effects': ['SAN最大値×1.1'],
+      'applied': {
+        'resourceRates': {'SAN': 1.1},
+      },
+    },
+  ],
+  'birthPlaces': [
+    {
+      'name': 'マーゼランド王国',
+      'conditions': '',
+      'effects': ['経験値と決意を30獲得する。'],
+      'restricted': false,
+      'applied': {'exp': 30, 'det': 30},
+    },
+    {
+      'name': 'サンザルデ連邦',
+      'effects': ['経験値を30獲得する。', '《南ロリア語》を決意消費無しで習得しても良い。'],
+      'applied': {
+        'exp': 30,
+        'freeSkills': ['南ロリア語'],
+      },
+    },
+    {
+      'name': '天界',
+      'conditions': '自身の種族が《天使》であること',
+      'effects': ['〈神聖術〉の習得に必要な消費決意が-6される。'],
+      'restricted': true,
     },
   ],
 });
@@ -141,6 +182,22 @@ void main() {
     expect(data.race('人魚')!.bonusSummary, '精神+20% 魔力+10% 敏捷-10% 水属性+200%');
     expect(data.classNamed('ナイト')!.stats['生命'], 16);
     expect(data.lifePath('お淑やか')!.bonusSummary, '生命-5 精神+5 魅力+5 敏捷-5 幸運+5');
+    expect(data.lifePath('お淑やか')!.restricted, isTrue);
+    expect(data.lifePath('勤勉')!.restricted, isFalse);
+
+    // 出身地は前後の空白を除いた名前で探す
+    expect(data.birthPlaces.map((b) => b.name), ['マーゼランド王国', 'サンザルデ連邦', '天界']);
+    expect(data.birthPlace(' マーゼランド王国 ')!.summary, '経験値と決意を30獲得する。');
+    final heaven = data.birthPlace('天界')!;
+    expect(heaven.restricted, isTrue);
+    expect(heaven.conditions, '自身の種族が《天使》であること');
+    expect(data.birthPlace('どこかの村'), isNull);
+  });
+
+  test('古いサーバーの一覧（出身地が無い）も読める', () {
+    final data = CreationData.fromJson({'races': [], 'lifePaths': []});
+    expect(data.birthPlaces, isEmpty);
+    expect(data.birthPlace('マーゼランド王国'), isNull);
   });
 
   test('能力値は（基礎＋成長＋ライフパス＋クラス＋称号）×種族を切り捨てる', () {
@@ -169,7 +226,8 @@ void main() {
     expect(sheet.hp, t('生命') * 7 + t('筋力') * 3);
     expect(sheet.san, t('精神') * 7 + t('知力') * 3);
     expect(sheet.sp, ((t('筋力') * 7 + t('敏捷') * 3) / 10).floor());
-    expect(sheet.mp, ((t('魔力') * 7 + t('精神') * 3) * 5 / 100).floor());
+    expect(sheet.mpBase, ((t('魔力') * 7 + t('精神') * 3) * 5 / 100).floor());
+    expect(sheet.mp, sheet.mpBase + 10); // お淑やかの MP最大値+10
   });
 
   test('属性値は Bot の float の計算と同じ（0.9×50 は 45）', () {
@@ -267,6 +325,52 @@ void main() {
       'racePercent': 110,
     });
     expect(((req['elements'] as Map)['dark'] as Map)['base'], 0);
+  });
+
+  test('ライフパスと出身地の効果を、経験値・決意・リソースの最大値・スキルに反映する', () {
+    final data = creationTestData();
+    expect(data.lifePath('お淑やか')!.applied.summary, ['MP最大値+10']);
+    expect(data.lifePath('楽天家')!.applied.summary, ['SAN最大値×1.1']);
+    expect(data.birthPlace('マーゼランド王国')!.applied.summary, ['経験値と決意+30']);
+    expect(data.birthPlace('サンザルデ連邦')!.applied.summary, ['経験値+30']);
+
+    // トニー（お淑やか・マーゼランド王国）：MP最大値+10、経験値と決意+30
+    final tony = CreationSheet(tonyDraft(data), data);
+    expect((tony.mpBase, tony.mp), (39, 49));
+    expect((tony.exp, tony.det), (30, 30));
+    final text = tony.statusText;
+    expect(text, contains('【HP最大値】1044(1044×1+0)\n'));
+    expect(text, contains('【MP最大値】49(39×1+10)\n'));
+    expect(text, contains('【経験値】30\n【決意】30\n'));
+    final req = tony.request('app-user');
+    expect((req['exp'], req['det']), (30, 30));
+    expect(req['resourceAdds'], {'MP': 10});
+    expect(req['resourceRates'], <String, double>{});
+
+    // 楽天家：SAN最大値×1.1（Bot の float の計算：832×1.1 = 915）。サンザルデ連邦：経験値+30 と南ロリア語
+    final draft = tonyDraft(data)
+      ..lifePaths = ['お淑やか', '楽天家']
+      ..birthPlace = 'サンザルデ連邦';
+    final sheet = CreationSheet(draft, data);
+    expect((sheet.sanBase, sheet.san), (832, 915));
+    expect(sheet.statusText, contains('【SAN最大値】915(832×1.1+0)\n'));
+    expect((sheet.exp, sheet.det), (30, 0));
+    expect(sheet.skills, contains('南ロリア語'));
+    expect(sheet.request('app-user')['resourceRates'], {'SAN': 1.1});
+
+    // 言語は外せる（外したものは作りかけに残る）
+    draft.declinedFreeSkills = ['南ロリア語'];
+    expect(CreationSheet(draft, data).skills, isNot(contains('南ロリア語')));
+    expect(CharacterDraft.fromJson(draft.toJson()).declinedFreeSkills, [
+      '南ロリア語',
+    ]);
+
+    // 一覧に無い出身地を手で書いたときは、効果なし
+    draft.birthPlace = 'どこかの村';
+    expect(
+      (CreationSheet(draft, data).exp, CreationSheet(draft, data).det),
+      (0, 0),
+    );
   });
 
   test('作りかけは JSON にして戻せる', () {

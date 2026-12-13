@@ -86,6 +86,34 @@ final _dataJson = {
       'name': 'お淑やか',
       'group': '性格',
       'ability': {'生命': -5, '精神': 5, '魅力': 5, '敏捷': -5, '幸運': 5},
+      'restricted': true,
+      'effects': ['MP最大値+10'],
+      'applied': {
+        'resourceAdds': {'MP': 10},
+      },
+    },
+  ],
+  'birthPlaces': [
+    {
+      'name': 'マーゼランド王国',
+      'conditions': '',
+      'effects': ['経験値と決意を30獲得する。'],
+      'restricted': false,
+      'applied': {'exp': 30, 'det': 30},
+    },
+    {
+      'name': 'サンザルデ連邦',
+      'effects': ['経験値を30獲得する。', '《南ロリア語》を決意消費無しで習得しても良い。'],
+      'applied': {
+        'exp': 30,
+        'freeSkills': ['南ロリア語'],
+      },
+    },
+    {
+      'name': '天界',
+      'conditions': '自身の種族が《天使》であること',
+      'effects': ['〈神聖術〉の習得に必要な消費決意が-6される。'],
+      'restricted': true,
     },
   ],
 };
@@ -179,14 +207,25 @@ void main() {
     await tester.tap(find.text('ライフパスを選ぶ'));
     await _settle(tester);
     expect(find.byType(LifePathPickerSheet), findsOneWidget);
+    expect(find.text('条件あり'), findsOneWidget);
     await tester.tap(find.text('お淑やか'));
     await tester.pump();
     await tester.tap(find.text('決める'));
     await _settle(tester);
     expect(find.text('お淑やか'), findsOneWidget);
-    expect(find.text('生命-5 精神+5 魅力+5 敏捷-5 幸運+5'), findsOneWidget);
+    expect(find.text('生命-5 精神+5 魅力+5 敏捷-5 幸運+5\nMP最大値+10'), findsOneWidget);
+    expect(find.textContaining('習得条件のある（通常は選べない）ライフパス'), findsOneWidget);
 
-    await _tapVisible(tester, find.text('マーゼランド王国'));
+    // バースプレイスも窓から選ぶ（条件のあるものは分けて並ぶ）。選ぶと効果が出る
+    await _tapVisible(tester, find.text('バースプレイスを選ぶ'));
+    await _settle(tester);
+    expect(find.byType(BirthPlacePickerSheet), findsOneWidget);
+    expect(find.text('条件のある出身地'), findsOneWidget);
+    await tester.tap(find.text('マーゼランド王国'));
+    await _settle(tester);
+    expect(find.byType(BirthPlacePickerSheet), findsNothing);
+    expect(find.text('経験値と決意を30獲得する。'), findsOneWidget);
+    expect(find.text('バースプレイスを選び直す'), findsOneWidget);
 
     // 種族
     await _next(tester);
@@ -231,6 +270,7 @@ void main() {
     expect(saved['gender'], '女性');
     expect(saved['race'], '北方人');
     expect(saved['lifePaths'], ['お淑やか']);
+    expect(saved['birthPlace'], 'マーゼランド王国');
     expect(saved['raceSkills'], ['ハイランダー']);
     expect((saved['abilityBase'] as Map)['vit'], 60);
   });
@@ -273,6 +313,15 @@ void main() {
     await tester.tap(find.text('確認'));
     await _settle(tester);
     expect(find.textContaining('【種族】'), findsNothing); // 見出しと値に分けて出す
+    // 作成のときの効果：自動で反映するものと、そのほかの効果
+    await tester.scrollUntilVisible(
+      find.text('合計：経験値30・決意30'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('《お淑やか》MP最大値+10'), findsOneWidget);
+    expect(find.text('《マーゼランド王国》経験値と決意+30'), findsOneWidget);
+    expect(find.text('・経験値と決意を30獲得する。'), findsOneWidget);
     // ステータスの文（下のほう）
     await tester.scrollUntilVisible(
       find.textContaining('冒険者トニー', findRichText: true),
@@ -286,6 +335,9 @@ void main() {
     expect(server.created.single['name'], '冒険者トニー');
     expect(server.created.single['appUserId'], 'U1');
     expect(server.created.single['classes'], ['一般', 'ナイト', 'ソルジャー']);
+    expect(server.created.single['exp'], 30);
+    expect(server.created.single['det'], 30);
+    expect(server.created.single['resourceAdds'], {'MP': 10});
     expect(find.text('《冒険者トニー》を登録しました'), findsOneWidget);
     await tester.tap(find.text('とじる'));
     await _settle(tester);
@@ -293,6 +345,30 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('character_creation_draft'), isNull);
+  });
+
+  testWidgets('出身地の言語は、ふだんは習得し、押すと外せる', (tester) async {
+    final data = creationTestData();
+    SharedPreferences.setMockInitialValues({
+      'character_creation_draft': jsonEncode(
+        (tonyDraft(data)..birthPlace = 'サンザルデ連邦').toJson(),
+      ),
+    });
+    await _open(tester, _Server());
+    final chip = find.text('《南ロリア語》');
+    await tester.scrollUntilVisible(
+      chip,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('経験値を30獲得する。\n《南ロリア語》を決意消費無しで習得しても良い。'), findsOneWidget);
+    await _tapVisible(tester, chip);
+    await tester.pump(const Duration(milliseconds: 500)); // 保存を待つ
+    final prefs = await SharedPreferences.getInstance();
+    final saved =
+        jsonDecode(prefs.getString('character_creation_draft')!)
+            as Map<String, dynamic>;
+    expect(saved['declinedFreeSkills'], ['南ロリア語']);
   });
 
   testWidgets('同じ名前がもういるときは、Bot の理由を出して作りかけを残す', (tester) async {
