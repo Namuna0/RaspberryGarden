@@ -87,3 +87,45 @@ workflows:
 
     artifacts:
       - build/ios/ipa/*.ipa
+
+  ios-unsigned:
+    name: iOS Unsigned Build (AltStore)
+    max_build_duration: 60
+    instance_type: mac_mini_m1
+
+    environment:
+      flutter: stable
+      xcode: latest
+      groups:
+        - iOS
+
+    working_directory: raspberry_garden
+
+    scripts:
+      - flutter pub get
+
+      - name: Check API Key
+        script: |
+          if [ -z "$APP_API_KEY" ]; then
+            echo "APP_API_KEY is missing."
+            exit 1
+          fi
+
+      - name: Build unsigned iOS app
+        script: |
+          flutter build ios --release --no-codesign \
+            --dart-define="APP_API_KEY=$APP_API_KEY" \
+            --build-number="$PROJECT_BUILD_NUMBER"
+
+      - name: Package IPA
+        script: |
+          set -e
+          mkdir -p build/ios/ipa
+          mkdir -p build/ios/unsigned/Payload
+          ditto build/ios/iphoneos/Runner.app \
+            build/ios/unsigned/Payload/Runner.app
+          cd build/ios/unsigned
+          zip -qry ../ipa/raspberry_garden_unsigned.ipa Payload
+
+    artifacts:
+      - build/ios/ipa/*.ipa
