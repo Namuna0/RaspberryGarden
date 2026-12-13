@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/character_creation.dart';
 import '../../theme/app_theme.dart';
+import '../garden_popup.dart';
 import 'creation_parts.dart';
 
 /// 下から出す選択の窓の外枠（見出し・検索欄・中身・下のボタン）。
@@ -23,10 +24,9 @@ class _PickerShell extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
-        child: Container(
+        child: GardenPopup(
           height: MediaQuery.of(context).size.height * 0.8,
           margin: const EdgeInsets.all(8),
-          decoration: glassCard(radius: 24, opacity: 0.97),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

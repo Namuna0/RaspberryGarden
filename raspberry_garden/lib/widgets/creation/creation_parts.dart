@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../garden_popup.dart';
 import '../data/data_text_view.dart';
 import '../garden_ornament.dart';
 
@@ -128,7 +129,7 @@ class PetalChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected
-        ? Colors.white
+        ? AppColors.onAccent
         : (enabled ? AppColors.ink : AppColors.inkSoft.withValues(alpha: 0.7));
     return Opacity(
       opacity: enabled || selected ? 1 : 0.55,
@@ -149,7 +150,7 @@ class PetalChip extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.raspberry.withValues(alpha: 0.25),
+                        color: AppColors.raspberry.withValues(alpha: 0.12),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -188,7 +189,7 @@ class PetalChip extends StatelessWidget {
                     sub,
                     style: TextStyle(
                       color: selected
-                          ? Colors.white.withValues(alpha: 0.9)
+                          ? AppColors.onAccent
                           : AppColors.inkSoft,
                       fontSize: 11.5,
                     ),
@@ -258,13 +259,12 @@ Future<void> showCreationDetail(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) => SafeArea(
-      child: Container(
+      child: GardenPopup(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
         ),
         margin: const EdgeInsets.all(8),
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-        decoration: glassCard(radius: 24, opacity: 0.97),
         child: FutureBuilder<String?>(
           future: load(name),
           builder: (context, snap) {
@@ -319,7 +319,7 @@ class GradientPillButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(25),
             boxShadow: [
               BoxShadow(
-                color: AppColors.raspberry.withValues(alpha: 0.3),
+                color: AppColors.raspberry.withValues(alpha: 0.14),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -333,13 +333,13 @@ class GradientPillButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, color: Colors.white, size: 20),
+                    Icon(icon, color: AppColors.onAccent, size: 20),
                     const SizedBox(width: 6),
                   ],
                   Text(
                     label,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: AppColors.onAccent,
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.5,

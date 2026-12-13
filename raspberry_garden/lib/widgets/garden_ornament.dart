@@ -1,107 +1,67 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// 木苺と五弁花。絵文字や端末のフォントに依存しない共通の飾り。
+/// 背景の左上にある木苺を、そのまま見出しの小さな挿絵に使う。
 class GardenSprig extends StatelessWidget {
   const GardenSprig({super.key, this.width = 60});
-
   final double width;
 
+  // main.webp の左上、葉と実が二つ並ぶ範囲。画像全体に対する比率で指定する。
+  static const _crop = Rect.fromLTWH(.08, .01, .505, .165);
+  // 背景の紙の白を抜き、元絵の濃淡だけをローズのインクに移す。
+  // 線の濃さは緑成分と元の透明度から求め、透明部分は透明に保つ。
+  // dart format off
+  static const _ink = ColorFilter.matrix([
+    0, 0, 0, 0, 169,
+    0, 0, 0, 0, 82,
+    0, 0, 0, 0, 119,
+    0, -5.6, 0, 5.32, 0,
+  ]);
+  // dart format on
+
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: CustomPaint(size: Size(width, width * .68), painter: const _SprigPainter()),
-  );
-}
-
-class _SprigPainter extends CustomPainter {
-  const _SprigPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 100);
-    final pen = Paint()..strokeCap = StrokeCap.round;
-
-    void leaf(double x, double y, double angle, double length) {
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      canvas.scale(length / 30);
-      final leaf = Path()
-        ..moveTo(0, 0)
-        ..quadraticBezierTo(8, -16, 30, 0)
-        ..quadraticBezierTo(11, 14, 0, 0);
-      canvas.drawPath(leaf, Paint()..color = const Color(0xFF74936F));
-      canvas.drawPath(
-        Path()
-          ..quadraticBezierTo(8, -16, 30, 0)
-          ..quadraticBezierTo(12, -2, 0, 0),
-        Paint()..color = const Color(0xFFB5C38A),
-      );
-      canvas.drawLine(
-        Offset.zero,
-        const Offset(24, -.5),
-        pen
-          ..color = const Color(0xFFEDF0B9)
-          ..strokeWidth = 1,
-      );
-      canvas.restore();
-    }
-
-    void fruit(double x, double y, double angle, double scale) {
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      canvas.scale(scale);
-      const skin = RadialGradient(
-        center: Alignment(-.4, -.55),
-        radius: .84,
-        colors: [Color(0xFFFF97A4), Color(0xFFE34268), Color(0xFFA1264B)],
-      );
-      for (final (i, count) in [3, 4, 3, 2].indexed) {
-        for (var j = 0; j < count; j++) {
-          final c = Offset((j - (count - 1) / 2) * 7.8, i * 7.3);
-          final rect = Rect.fromCircle(center: c, radius: 5.25);
-          canvas.drawCircle(c, 5.25, Paint()..shader = skin.createShader(rect));
-          canvas.drawCircle(
-            c - const Offset(1.7, 1.9),
-            .94,
-            Paint()..color = const Color(0xBAFFF5EF),
-          );
-        }
-      }
-      leaf(0, -5, 2.82, 15);
-      leaf(0, -5, .30, 15);
-      leaf(0, -5, 1.55, 10);
-      canvas.restore();
-    }
-
-    canvas.drawPath(
-      Path()
-        ..moveTo(22, 30)
-        ..quadraticBezierTo(48, 6, 80, 28),
-      pen
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.7
-        ..color = AppColors.gilt,
+  Widget build(BuildContext context) {
+    final height = width * .70;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => ui.Gradient.radial(
+            Offset.zero,
+            1,
+            const [Colors.white, Colors.white, Colors.transparent],
+            const [0, .56, 1],
+            TileMode.clamp,
+            (Matrix4.identity()
+                  ..translateByDouble(bounds.width * .48, bounds.height * .52, 0, 1)
+                  ..scaleByDouble(bounds.width * .48, bounds.height * .51, 1, 1))
+                .storage,
+          ),
+          child: ColorFiltered(
+            colorFilter: _ink,
+            child: Stack(
+              alignment: Alignment.topLeft,
+              children: [
+                Positioned(
+                  left: -width * _crop.left / _crop.width,
+                  top: -height * _crop.top / _crop.height,
+                  width: width / _crop.width,
+                  height: height / _crop.height,
+                  child: Image.asset('assets/images/main.webp', fit: BoxFit.fill),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
-    leaf(33, 28, 3.35, 31);
-    leaf(39, 23, 4.03, 25);
-    leaf(47, 24, 5.01, 23);
-    leaf(65, 25, 5.8, 31);
-    leaf(67, 30, .21, 31);
-    leaf(69, 39, .88, 23);
-    fruit(31, 31, .28, 1.1);
-    fruit(56, 34, -.22, 1.1);
-    _flower(canvas, const Offset(48, 23), 13);
-    _flower(canvas, const Offset(79, 41), 9);
-    _flower(canvas, const Offset(12, 39), 7);
   }
-
-  @override
-  bool shouldRepaint(_SprigPainter oldDelegate) => false;
 }
 
 void _flower(Canvas canvas, Offset center, double radius) {
@@ -111,16 +71,16 @@ void _flower(Canvas canvas, Offset center, double radius) {
   final rim = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = .8
-    ..color = const Color(0xFFE79899);
-  final fill = Paint()..color = const Color(0xFFFFF7F2);
+    ..color = AppColors.raspberryLight;
+  final fill = Paint()..color = AppColors.cream;
   final petal = Rect.fromCenter(center: const Offset(0, -5.4), width: 7.6, height: 9.2);
   for (var i = 0; i < 5; i++) {
     canvas.drawOval(petal, fill);
     canvas.drawOval(petal, rim);
     canvas.rotate(math.pi * 2 / 5);
   }
-  canvas.drawCircle(Offset.zero, 3, Paint()..color = const Color(0xFFE9A758));
-  canvas.drawCircle(const Offset(-.6, -.6), 1.35, Paint()..color = const Color(0xFFFFE5A2));
+  canvas.drawCircle(Offset.zero, 3, Paint()..color = AppColors.gilt);
+  canvas.drawCircle(const Offset(-.6, -.6), 1.35, Paint()..color = AppColors.blush);
   canvas.restore();
 }
 

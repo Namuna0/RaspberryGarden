@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../garden_popup.dart';
 
 /// 操作の窓の外枠（白いガラスの窓、見出し、中身）。キーボードが出ても隠れないよう、下に余白を取る。
 class SheetShell extends StatelessWidget {
@@ -13,10 +14,9 @@ class SheetShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
+      child: GardenPopup(
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-        decoration: glassCard(radius: 24, opacity: 0.97),
         child: SafeArea(
           top: false,
           child: SingleChildScrollView(

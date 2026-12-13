@@ -1202,7 +1202,7 @@ class _StepBar extends StatelessWidget {
                         step.icon,
                         size: 18,
                         color: step == current
-                            ? Colors.white
+                            ? AppColors.onAccent
                             : AppColors.raspberry,
                       ),
                     ),
@@ -1739,7 +1739,7 @@ class _BaseChip extends StatelessWidget {
                 Text(
                   value?.toString() ?? '—',
                   style: TextStyle(
-                    color: selected ? Colors.white : AppColors.ink,
+                    color: selected ? AppColors.onAccent : AppColors.ink,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                   ),

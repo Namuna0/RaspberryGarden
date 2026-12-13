@@ -5,7 +5,6 @@ import '../../theme/app_theme.dart';
 import '../../utils/clipboard.dart';
 import '../../utils/discord_text.dart';
 import '../../utils/format.dart';
-import '../garden_ornament.dart';
 
 /// Discord の絵文字の名前を、表示できる絵文字に置き換える。
 String normalizeDiscordText(String text) {
@@ -73,13 +72,7 @@ class _MessageRow extends StatelessWidget {
           children: mine
               ? [Flexible(child: column)]
               : [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      _Avatar(message: message, size: _avatarSize),
-                      const Positioned(right: -2, bottom: -1, child: GardenBlossom(size: 15)),
-                    ],
-                  ),
+                  _Avatar(message: message, size: _avatarSize),
                   const SizedBox(width: 8),
                   Flexible(child: column),
                 ],
@@ -148,17 +141,17 @@ class _Bubble extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
       decoration: BoxDecoration(
         color: mine ? null : AppColors.cream.withValues(alpha: 0.97),
-        gradient: mine ? AppColors.gradient : null,
+        gradient: mine ? AppColors.wash : null,
         borderRadius: BorderRadius.only(
           topLeft: mine ? radius : tail,
           topRight: mine ? tail : radius,
           bottomLeft: radius,
           bottomRight: radius,
         ),
-        border: Border.all(color: mine ? const Color(0xFFA92C52) : const Color(0xFFEDC3CB)),
+        border: Border.all(color: mine ? AppColors.blush : Colors.white),
         boxShadow: [
           BoxShadow(
-            color: AppColors.ink.withValues(alpha: mine ? 0.15 : 0.09),
+            color: AppColors.ink.withValues(alpha: 0.065),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -178,11 +171,11 @@ class _DiscordContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = mine ? Colors.white : AppColors.ink;
+    const textColor = AppColors.ink;
     final codeBackground = mine
-        ? Colors.white.withValues(alpha: 0.22)
+        ? Colors.white.withValues(alpha: 0.62)
         : AppColors.blush.withValues(alpha: 0.45);
-    final style = TextStyle(color: textColor, fontSize: 15, height: 1.52);
+    const style = TextStyle(color: textColor, fontSize: 15, height: 1.52);
     final parts = splitDiscordCodeBlocks(content);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -244,7 +237,7 @@ class _Avatar extends StatelessWidget {
     final iconUrl = message.iconUrl;
     final initial = initialOf(message.user);
     // 同じ名前にはいつも同じ淡い色を使う。写真がない人同士も見分けやすくする。
-    const tints = [Color(0xFFFFDAE0), Color(0xFFE9DFF7), Color(0xFFFFE2C6), Color(0xFFDCEEE0)];
+    const tints = [Color(0xFFF9E0EA), Color(0xFFECE4F3), Color(0xFFF8E5E3), Color(0xFFE1EFED)];
     final tint =
         tints[message.user.runes.fold<int>(0, (sum, char) => (sum * 31 + char) % tints.length)];
     final fallback = ColoredBox(
@@ -264,7 +257,7 @@ class _Avatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: AppColors.cream,
         border: Border.all(color: AppColors.thread),
-        boxShadow: const [BoxShadow(color: Color(0x16572F40), blurRadius: 5, offset: Offset(0, 2))],
+        boxShadow: const [BoxShadow(color: Color(0x14614653), blurRadius: 5, offset: Offset(0, 2))],
       ),
       child: ClipOval(
         child: iconUrl != null && iconUrl.isNotEmpty

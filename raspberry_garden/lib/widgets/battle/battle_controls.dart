@@ -19,7 +19,7 @@ class BattleLogButton extends StatelessWidget {
       style: TextButton.styleFrom(
         foregroundColor: AppColors.inkSoft,
         visualDensity: VisualDensity.compact,
-        textStyle: const TextStyle(fontSize: 12),
+        textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
       ),
     );
   }
@@ -41,7 +41,7 @@ class BattleEmergencyClose extends StatelessWidget {
       style: TextButton.styleFrom(
         foregroundColor: AppColors.inkSoft,
         visualDensity: VisualDensity.compact,
-        textStyle: const TextStyle(fontSize: 12),
+        textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
       ),
     );
   }
@@ -90,7 +90,7 @@ class _BattleChoicePanelState extends State<BattleChoicePanel> {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(8),
-      decoration: glassCard(radius: 16, opacity: 0.94),
+      decoration: glassCard(radius: 16, opacity: 0.54),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,7 +165,7 @@ class _ChoiceChip extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  color: selected ? Colors.white : AppColors.raspberry,
+                  color: selected ? AppColors.onAccent : AppColors.raspberry,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -219,7 +219,7 @@ class BattlePillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = _filled
-        ? Colors.white
+        ? AppColors.onAccent
         : _danger
             ? AppColors.danger
             : AppColors.raspberry;

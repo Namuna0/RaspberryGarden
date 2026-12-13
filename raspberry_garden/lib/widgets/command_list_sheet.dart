@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/command_catalog.dart';
 import '../theme/app_theme.dart';
+import 'garden_popup.dart';
 import 'battle/battle_controls.dart';
 import 'garden_ornament.dart';
 
@@ -142,11 +143,10 @@ class _CommandListSheetState extends State<CommandListSheet> {
                     .toList(),
         ),
     ].where((c) => c.entries.isNotEmpty).toList();
-    return Container(
+    return GardenPopup(
       height: height,
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      decoration: glassCard(radius: 24, opacity: 0.97),
       child: Column(
         children: [
           Row(

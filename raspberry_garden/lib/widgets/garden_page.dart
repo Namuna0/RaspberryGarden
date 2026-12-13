@@ -60,7 +60,7 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
     final background = Image.asset(
       'assets/images/main.webp',
       fit: BoxFit.cover,
-      color: const Color(0x54FFFCFA),
+      color: const Color(0x77FFFAFD),
       colorBlendMode: BlendMode.srcOver,
       excludeFromSemantics: true,
     );

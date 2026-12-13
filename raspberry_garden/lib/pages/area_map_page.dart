@@ -7,6 +7,7 @@ import '../api/api_client.dart';
 import '../models/area_map.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/garden_popup.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -522,10 +523,9 @@ class AreaGroupSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Container(
+    child: GardenPopup(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      decoration: glassCard(radius: 24, opacity: 0.97),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -658,11 +658,10 @@ class _AreaListSheetState extends State<AreaListSheet> {
     final groups = _all ? status.groups : status.occupied;
     final countries = status.byCountry(groups);
     return SafeArea(
-      child: Container(
+      child: GardenPopup(
         height: MediaQuery.sizeOf(context).height * 0.75,
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        decoration: glassCard(radius: 24, opacity: 0.97),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

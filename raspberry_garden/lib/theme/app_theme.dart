@@ -1,38 +1,32 @@
 import 'package:flutter/material.dart';
 
-/// ラズベリーガーデンの色と形。背景のパステルピンクに合わせた、白い半透明のカードと苺色のアクセント。
+/// 背景の木苺と同じ桜色を重ね、文字と記号は彩度を抑えたローズで描く。
 abstract final class AppColors {
-  /// 苺色（ボタン・見出し・自分の吹き出し）。
-  static const raspberry = Color(0xFFB42D5B);
+  static const ink = Color(0xFF614653);
+  static const inkSoft = Color(0xFF866575);
+  static const raspberry = Color(0xFFA85273);
+  static const raspberryLight = Color(0xFFE5A0BA);
+  static const blush = Color(0xFFF6DCE6);
+  static const petal = Color(0xFFFCEDF4);
+  static const cream = Color(0xFFFFFBFD);
+  static const thread = Color(0xFFF0D2DF);
+  static const gilt = Color(0xFFC19C8B);
+  static const danger = Color(0xFFB44463);
+  static const scrim = Color(0x42644A5C);
 
-  /// 明るい苺色（装飾・区切り線）。
-  static const raspberryLight = Color(0xFFE17891);
-
-  /// 濃いローズ（本文の文字色）。
-  static const ink = Color(0xFF572F40);
-
-  /// 薄いローズ（時刻・補足の文字色）。
-  static const inkSoft = Color(0xFF855469);
-
-  /// 淡いピンク（チップ・枠線）。
-  static const blush = Color(0xFFF7D1D9);
-
-  /// カードの白（少し桃色がかった白）。
-  static const cream = Color(0xFFFFFCF9);
-
-  /// 戻せない操作の印（戦闘を閉じるなど）。苺色より暗い赤。
-  static const danger = Color(0xFFAD293C);
-
-  /// 花びらと、飾り枠の淡い金色。
-  static const petal = Color(0xFFFFEEF1);
-  static const gilt = Color(0xFFC58D59);
-  static const thread = Color(0xFFE9B8B3);
-
-  // 白文字の操作部。明るい端でも文字の濃淡が保てる色を使う。
+  /// 操作部と選択状態。文字とアイコンは onAccent を組み合わせる。
+  static const onAccent = Color(0xFF783B57);
   static const gradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFFBE0EB), Color(0xFFF3C1D5)],
+  );
+
+  /// 広い面は白を多くし、背景の花と同じ淡さに寄せる。
+  static const wash = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFC83B6C), raspberry, Color(0xFFAC2B53)],
+    colors: [Color(0xFFFEEEF5), Color(0xFFFADAE8)],
   );
 }
 
@@ -60,6 +54,13 @@ abstract final class AppTheme {
         fontFamily: fontFamily,
       ),
       dividerTheme: const DividerThemeData(color: AppColors.blush, thickness: 1),
+      bottomSheetTheme: const BottomSheetThemeData(modalBarrierColor: AppColors.scrim),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: Color(0xEAFFFAFD),
+        surfaceTintColor: Colors.transparent,
+        barrierColor: AppColors.scrim,
+        shadowColor: Color(0x3377445C),
+      ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontFamily: fontFamily, color: Colors.white, fontSize: 13),
@@ -80,22 +81,12 @@ abstract final class AppTheme {
   }
 }
 
-/// 乳白色の紙面。ごく薄い縁取りと影で背景の線画から分ける。
+/// 透明なカードと通常の紙面で、縁と影の強さをそろえる。
 BoxDecoration glassCard({double radius = 20, double opacity = 0.90}) {
   return BoxDecoration(
-    gradient: LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        Colors.white.withValues(alpha: opacity),
-        AppColors.cream.withValues(alpha: opacity),
-      ],
-    ),
+    color: Colors.white.withValues(alpha: opacity),
     borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: const Color(0xFFF0C6CE), width: 1),
-    boxShadow: const [
-      BoxShadow(color: Color(0x12A3556C), blurRadius: 12, offset: Offset(0, 4)),
-      BoxShadow(color: Color(0x12A3556C), offset: Offset(0, 1.5)),
-    ],
+    border: Border.all(color: const Color(0xF2FFFFFF)),
+    boxShadow: const [BoxShadow(color: Color(0x15895B74), blurRadius: 12, offset: Offset(0, 3))],
   );
 }

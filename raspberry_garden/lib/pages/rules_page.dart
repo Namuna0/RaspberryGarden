@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/rulebook.dart';
 import '../theme/app_theme.dart';
+import '../widgets/garden_popup.dart';
 import '../widgets/garden_ornament.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
@@ -328,7 +329,7 @@ class _RulesPageState extends State<RulesPage> {
               onTap: _books == null ? null : _showContents,
               child: const Tooltip(
                 message: '目次',
-                child: Icon(Icons.toc_rounded, color: Colors.white, size: 24),
+                child: Icon(Icons.toc_rounded, color: AppColors.onAccent, size: 24),
               ),
             ),
           ),
@@ -377,7 +378,7 @@ class _BookTabs extends StatelessWidget {
                   child: Text(
                     titles[i],
                     style: TextStyle(
-                      color: on ? Colors.white : AppColors.ink,
+                      color: on ? AppColors.onAccent : AppColors.ink,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                     ),
@@ -576,10 +577,9 @@ class RuleContentsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final height = MediaQuery.of(context).size.height * 0.7;
     return SafeArea(
-      child: Container(
+      child: GardenPopup(
         height: height,
         margin: const EdgeInsets.all(8),
-        decoration: glassCard(radius: 24, opacity: 0.97),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

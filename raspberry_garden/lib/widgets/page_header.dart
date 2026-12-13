@@ -22,16 +22,20 @@ class PageHeader extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.only(left: 6),
         decoration: BoxDecoration(
-          border: Border.all(color: AppColors.blush),
+          border: Border.all(color: AppColors.petal),
           borderRadius: BorderRadius.circular(21),
         ),
         child: Row(
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(gradient: AppColors.gradient, shape: BoxShape.circle),
+              decoration: const BoxDecoration(color: AppColors.petal, shape: BoxShape.circle),
               child: Padding(
                 padding: const EdgeInsets.all(9),
-                child: Icon(icon ?? Icons.local_florist_rounded, size: 18, color: Colors.white),
+                child: Icon(
+                  icon ?? Icons.local_florist_rounded,
+                  size: 18,
+                  color: AppColors.raspberry,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -54,7 +58,7 @@ class PageHeader extends StatelessWidget {
             if (!compact && title.length <= 10)
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6),
-                child: GardenSprig(width: 51),
+                child: GardenSprig(width: 59),
               ),
             if (onMenu != null) ...[
               const SizedBox(height: 20, child: VerticalDivider(width: 1, color: AppColors.thread)),

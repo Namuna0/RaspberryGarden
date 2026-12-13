@@ -9,6 +9,7 @@ import '../models/battle_status.dart';
 import '../models/discord_message.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/garden_popup.dart';
 import '../utils/discord_text.dart';
 import '../widgets/adventure/adventure_log_sheet.dart';
 import '../widgets/battle/battle_controls.dart';
@@ -746,7 +747,7 @@ class _HeroChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = filled ? Colors.white : AppColors.raspberry;
+    final color = filled ? AppColors.onAccent : AppColors.raspberry;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -765,7 +766,7 @@ class _HeroChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: filled ? Colors.white : AppColors.ink,
+              color: filled ? AppColors.onAccent : AppColors.ink,
             ),
           ),
         ],
@@ -854,7 +855,7 @@ class _GradientButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(27),
           boxShadow: [
             BoxShadow(
-              color: AppColors.raspberry.withValues(alpha: 0.35),
+              color: AppColors.raspberry.withValues(alpha: 0.14),
               blurRadius: 14,
               offset: const Offset(0, 5),
             ),
@@ -872,18 +873,18 @@ class _GradientButton extends StatelessWidget {
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
-                        color: Colors.white,
+                        color: AppColors.onAccent,
                       ),
                     )
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(icon, color: Colors.white, size: 20),
+                        Icon(icon, color: AppColors.onAccent, size: 20),
                         const SizedBox(width: 8),
                         Text(
                           label,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppColors.onAccent,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
@@ -1518,7 +1519,7 @@ class _FacilityTile extends StatelessWidget {
               child: Icon(
                 facilityIcon(facility.name),
                 size: 15,
-                color: Colors.white,
+                color: AppColors.onAccent,
               ),
             ),
             const SizedBox(width: 8),
@@ -1643,13 +1644,12 @@ class _FacilityChoiceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Container(
+    child: GardenPopup(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.7,
       ),
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: glassCard(radius: 24, opacity: 0.97),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

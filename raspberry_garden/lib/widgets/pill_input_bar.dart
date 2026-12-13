@@ -67,7 +67,7 @@ class PillInputBar extends StatelessWidget {
                 ),
                 child: SizedBox.square(
                   dimension: 42,
-                  child: Icon(buttonIcon, color: Colors.white, size: 20),
+                  child: Icon(buttonIcon, color: AppColors.onAccent, size: 20),
                 ),
               ),
             ),

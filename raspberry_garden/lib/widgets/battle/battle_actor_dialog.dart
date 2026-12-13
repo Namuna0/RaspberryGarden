@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
+import '../garden_popup.dart';
 import '../../utils/format.dart';
 
 /// 状態の名前から、その効果の文章を読む。見つからなければ null。
@@ -69,10 +70,9 @@ class BattleActorDialog extends StatelessWidget {
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-      child: Container(
+      child: GardenPopup(
         constraints: const BoxConstraints(maxWidth: 360),
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-        decoration: glassCard(radius: 24, opacity: 0.97),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -213,10 +213,9 @@ class StateEffectDialog extends StatelessWidget {
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-      child: Container(
+      child: GardenPopup(
         constraints: const BoxConstraints(maxWidth: 380, maxHeight: 520),
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-        decoration: glassCard(radius: 24, opacity: 0.98),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

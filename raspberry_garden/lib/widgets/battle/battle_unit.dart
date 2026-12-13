@@ -423,8 +423,8 @@ class _Portrait extends StatelessWidget {
     final initial = Center(
       child: Text(
         initialOf(actor.name),
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: enemy ? Colors.white : AppColors.onAccent,
           fontSize: 21,
           fontWeight: FontWeight.bold,
         ),

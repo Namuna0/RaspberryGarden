@@ -4,6 +4,7 @@ import '../../api/api_client.dart';
 import '../../api/chat_api.dart';
 import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
+import '../garden_popup.dart';
 import '../../utils/format.dart';
 import '../pill_input_bar.dart';
 
@@ -97,11 +98,10 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
 
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
-      child: Container(
+      child: GardenPopup(
         height: height,
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        decoration: glassCard(radius: 24, opacity: 0.97),
         child: Column(
           children: [
             Row(

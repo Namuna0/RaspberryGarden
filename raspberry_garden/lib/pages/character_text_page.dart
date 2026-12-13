@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../models/character.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/garden_popup.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/character/character_text_view.dart';
@@ -466,10 +467,9 @@ class _PageChooser extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GardenPopup(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: glassCard(radius: 24, opacity: 0.97),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

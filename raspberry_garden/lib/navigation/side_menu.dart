@@ -40,7 +40,7 @@ class SideMenu extends StatelessWidget {
             ModalBarrier(
               onDismiss: onClose,
               semanticsLabel: 'メニューを閉じる',
-              color: AppColors.ink.withValues(alpha: .32 * animation.value),
+              color: AppColors.scrim.withValues(alpha: AppColors.scrim.a * animation.value),
             ),
             Positioned(
               top: 0,
@@ -75,7 +75,7 @@ class _Panel extends StatelessWidget {
           image: DecorationImage(
             image: AssetImage('assets/images/main.webp'),
             fit: BoxFit.cover,
-            opacity: .31,
+            opacity: .18,
           ),
         ),
         child: SafeArea(
@@ -125,7 +125,7 @@ class _Panel extends StatelessWidget {
                 for (final section in AppSection.values) ...[
                   if (section == AppSection.status ||
                       section == AppSection.battle ||
-                      section == AppSection.creation)
+                      section == AppSection.rules)
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
                       child: Divider(height: 1),
@@ -165,7 +165,7 @@ class _MenuItem extends StatelessWidget {
         color: Colors.transparent,
         child: Ink(
           decoration: BoxDecoration(
-            gradient: selected ? AppColors.gradient : null,
+            gradient: selected ? AppColors.wash : null,
             borderRadius: radius,
           ),
           child: InkWell(
@@ -177,10 +177,10 @@ class _MenuItem extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 16,
-                    backgroundColor: selected ? Colors.white24 : AppColors.petal,
+                    backgroundColor: selected ? Colors.white : AppColors.petal,
                     child: Icon(
                       section.icon,
-                      color: selected ? Colors.white : AppColors.raspberry,
+                      color: selected ? AppColors.onAccent : AppColors.raspberry,
                       size: 18,
                     ),
                   ),
@@ -189,7 +189,7 @@ class _MenuItem extends StatelessWidget {
                     child: Text(
                       section.label,
                       style: TextStyle(
-                        color: selected ? Colors.white : AppColors.ink,
+                        color: selected ? AppColors.onAccent : AppColors.ink,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
@@ -198,7 +198,7 @@ class _MenuItem extends StatelessWidget {
                   const SizedBox(width: 4),
                   Icon(
                     selected ? Icons.check_rounded : Icons.chevron_right_rounded,
-                    color: selected ? Colors.white : AppColors.inkSoft,
+                    color: selected ? AppColors.onAccent : AppColors.inkSoft,
                     size: 18,
                   ),
                 ],

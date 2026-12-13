@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
+import '../garden_popup.dart';
 import '../data/data_card.dart';
 import '../pill_input_bar.dart';
 import 'battle_controls.dart';
@@ -69,11 +70,8 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
     final prompt = widget.prompt;
     final size = MediaQuery.sizeOf(context);
     final textMax = size.height * 0.4;
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    return GardenPopup(
+      docked: true,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -96,7 +94,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: AppColors.blush,
+                        color: AppColors.raspberryLight,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -109,8 +107,8 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                         child: Text(
                           widget.title,
                           style: const TextStyle(
-                            color: AppColors.raspberry,
-                            fontSize: 13,
+                            color: AppColors.onAccent,
+                            fontSize: 14,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -130,7 +128,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.blush.withValues(alpha: 0.35),
+                        color: Colors.white.withValues(alpha: 0.62),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: ConstrainedBox(

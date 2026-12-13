@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/models/discord_message.dart';
 import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
 import 'package:raspberry_garden/theme/app_theme.dart';
+import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
+import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
 import 'package:raspberry_garden/widgets/command_list_sheet.dart';
 import 'package:raspberry_garden/widgets/garden_ornament.dart';
 import 'package:raspberry_garden/widgets/page_header.dart';
@@ -19,6 +23,63 @@ Widget _screen(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('チャットのアイコンには花を重ねず、画像のない人の頭文字を表示する', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      _screen(
+        ChatMessageList(
+          messages: [
+            DiscordMessage(user: 'ルシア', content: 'こんにちは', time: DateTime(2026), mine: false),
+          ],
+          scrollController: scroll,
+          myUserId: 'me',
+        ),
+      ),
+    );
+    expect(find.text('ル'), findsOneWidget);
+    expect(find.byType(GardenBlossom), findsNothing);
+  });
+
+  testWidgets('小さい画面でスキルを複数選び、選んだ順に決定できる', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final sent = <String>[];
+    const prompt = BattlePrompt(
+      text: '使用するスキルを選択してください。',
+      choices: [
+        BattleChoice(value: '1', label: '月光'),
+        BattleChoice(value: '2', label: '応急手当'),
+        BattleChoice(value: '3', label: 'とても長い名前のスキルも画面の幅に合わせる'),
+      ],
+      maxSelections: 2,
+    );
+    await tester.pumpWidget(
+      _screen(
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: BattlePromptSheet(
+            prompt: prompt,
+            title: prompt.heading,
+            onAnswer: sent.add,
+            onSendText: sent.add,
+            onEmergencyClose: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    for (final name in ['応急手当', '月光', '決める']) {
+      final label = find.text(name);
+      await tester.ensureVisible(label);
+      await tester.pumpAndSettle();
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+    }
+    expect(sent, ['?s 2 1']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('狭い画面で文字を大きくしても長い部屋名と左右の操作が重ならない', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -65,7 +126,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('小さい画面のメニューでも閉じる操作と末尾の項目に届く', (tester) async {
+  testWidgets('小さい画面のメニューでも閉じる操作とキャラクター作成、末尾の項目に届く', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     AppSection? picked;
@@ -74,7 +135,7 @@ void main() {
       _screen(
         SideMenu(
           animation: const AlwaysStoppedAnimation(1),
-          selected: AppSection.creation,
+          selected: AppSection.equipment,
           onSelect: (s) => picked = s,
           onClose: () => closed = true,
         ),
@@ -82,6 +143,11 @@ void main() {
     );
     await tester.tap(find.byTooltip('閉じる'));
     expect(closed, isTrue);
+    final creation = find.text('キャラクター作成');
+    await tester.ensureVisible(creation);
+    await tester.pumpAndSettle();
+    await tester.tap(creation);
+    expect(picked, AppSection.creation);
     final last = find.text('ルール');
     await tester.ensureVisible(last);
     await tester.pumpAndSettle();
