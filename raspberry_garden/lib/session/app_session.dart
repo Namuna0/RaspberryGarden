@@ -3,6 +3,7 @@ import '../api/api_client.dart';
 import '../api/area_map_api.dart';
 import '../api/battle_api.dart';
 import '../api/character_api.dart';
+import '../api/character_creation_api.dart';
 import '../api/chat_api.dart';
 import '../api/database_api.dart';
 
@@ -14,7 +15,8 @@ class AppSession {
         battle = BattleApi(api),
         character = CharacterApi(api),
         adventure = AdventureApi(api),
-        areaMap = AreaMapApi(api);
+        areaMap = AreaMapApi(api),
+        creation = CharacterCreationApi(api);
 
   final ApiClient api;
 
@@ -27,4 +29,5 @@ class AppSession {
   final CharacterApi character;
   final AdventureApi adventure;
   final AreaMapApi areaMap;
+  final CharacterCreationApi creation;
 }

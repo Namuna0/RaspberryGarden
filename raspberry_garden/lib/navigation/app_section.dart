@@ -10,6 +10,7 @@ enum AppSection {
   battle('バトル', Icons.shield_rounded),
   adventure('冒険', Icons.explore_rounded),
   areaMap('エリア情報', Icons.map_rounded),
+  creation('キャラクター作成', Icons.person_add_alt_1_rounded),
   rules('ルール', Icons.menu_book_rounded);
 
   const AppSection(this.label, this.icon);

@@ -92,15 +92,25 @@ class _Panel extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
             child: Text('メニュー', style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
           ),
-          for (final section in AppSection.values) ...[
-            if (section != AppSection.values.first) const SizedBox(height: 6),
-            _MenuItem(
-              icon: section.icon,
-              label: section.label,
-              selected: section == selected,
-              onTap: () => onSelect(section),
+          // 画面が増えても低い端末で溢れないよう、項目の並びはスクロールできるようにする
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final section in AppSection.values) ...[
+                    if (section != AppSection.values.first) const SizedBox(height: 6),
+                    _MenuItem(
+                      icon: section.icon,
+                      label: section.label,
+                      selected: section == selected,
+                      onTap: () => onSelect(section),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
+          ),
         ],
       ),
     );

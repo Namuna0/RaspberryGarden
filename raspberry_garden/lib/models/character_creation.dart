@@ -1,0 +1,725 @@
+/// キャラクター作成の画面で使うデータと計算。
+/// 計算は Bot のステータス表示（?show sta）と同じにする（能力値は切り捨て、属性値・SP・MP は Bot と同じ float の計算）。
+library;
+
+import 'dart:typed_data';
+
+/// 能力値（Bot の列の名前と、表示の名前）。
+const creationAbilities = [
+  (code: 'vit', name: '生命'),
+  (code: 'pow', name: '精神'),
+  (code: 'str', name: '筋力'),
+  (code: 'int', name: '知力'),
+  (code: 'mag', name: '魔力'),
+  (code: 'dex', name: '器用'),
+  (code: 'agi', name: '敏捷'),
+  (code: 'sns', name: '感知'),
+  (code: 'app', name: '魅力'),
+  (code: 'luk', name: '幸運'),
+];
+
+/// 属性値。光と闇は作成のときのダイスロールでは決めない（初めは0）。
+const creationElements = [
+  (code: 'fire', name: '火', rolled: true),
+  (code: 'water', name: '水', rolled: true),
+  (code: 'wind', name: '風', rolled: true),
+  (code: 'electric', name: '電', rolled: true),
+  (code: 'cold', name: '冷', rolled: true),
+  (code: 'soil', name: '土', rolled: true),
+  (code: 'light', name: '光', rolled: false),
+  (code: 'dark', name: '闇', rolled: false),
+];
+
+/// 性別の候補（ルール：基本は5種類、自由に書いてもよい）。
+const creationGenders = ['男性', '女性', '中性', '無性', '不明'];
+
+/// バースプレイスの候補（国）。
+const creationCountries = [
+  'マーゼランド王国',
+  'シャナルヴァーナ神権帝国',
+  'サンザルデ連邦',
+  'ルルマ',
+  '灵莱',
+  '穂焔',
+  'アルヴァンディア',
+  'フラヴィニ',
+];
+
+/// 作成のときに習得する称号。
+const creationTitle = '女神ウタレアの加護';
+
+/// 必ず習得するクラス。
+const generalClass = '一般';
+
+/// 作成のときの上限（ルール：キャラクター作成）。
+const creationMaxLifePaths = 2;
+const creationMaxRaceSkills = 3;
+const creationMaxClassSkills = 7;
+const creationMaxExtraClasses = 2;
+const creationMaxAppliedClasses = 3;
+
+/// レベルごとの設定クラスの合計ランク（作成のときはレベル1）。
+int classRankLimit(int level) => level <= 3
+    ? 3
+    : level <= 6
+    ? 4
+    : level <= 9
+    ? 5
+    : 6;
+
+/// 基礎能力値のダイス（40+2d20）と基礎属性値のダイス（1d100）の範囲。
+const baseAbilityRange = (min: 42, max: 80);
+const baseElementRange = (min: 1, max: 100);
+
+Map<String, int> _bonuses(Object? json) {
+  if (json is! Map) return const {};
+  return {
+    for (final e in json.entries)
+      if (e.value is num) e.key.toString(): (e.value as num).toInt(),
+  };
+}
+
+List<String> _strings(Object? json) =>
+    json is List ? [for (final x in json) x.toString()] : const [];
+
+class CreationRace {
+  const CreationRace({
+    required this.name,
+    this.kinds = const [],
+    this.ability = const {},
+    this.element = const {},
+    this.skills = const [],
+    this.traits = const [],
+    this.traitChoices = 0,
+    this.prohibited = const [],
+    this.restricted = false,
+  });
+
+  factory CreationRace.fromJson(Map<String, dynamic> json) => CreationRace(
+    name: json['name']?.toString() ?? '',
+    kinds: _strings(json['kinds']),
+    ability: _bonuses(json['ability']),
+    element: _bonuses(json['element']),
+    skills: _strings(json['skills']),
+    traits: _strings(json['traits']),
+    traitChoices: (json['traitChoices'] as num?)?.toInt() ?? 0,
+    prohibited: _strings(json['prohibited']),
+    restricted: json['restricted'] == true,
+  );
+
+  final String name;
+
+  /// 人間・獣人・魔法生物など（「種族」は除く）。
+  final List<String> kinds;
+
+  /// 能力値のボーナス（%）。
+  final Map<String, int> ability;
+
+  /// 属性値のボーナス（%）。
+  final Map<String, int> element;
+  final List<String> skills;
+  final List<String> traits;
+
+  /// traits から必ず選ぶ数（0 なら全部を習得する）。
+  final int traitChoices;
+
+  /// 選べない特性（共通の種族の特性のうち、この種族では選べないもの）。
+  final List<String> prohibited;
+
+  /// 通常は選べない（習得条件のある）種族。
+  final bool restricted;
+
+  /// 一覧の分け方（人間・獣人・魔法生物・精神体・非生物・神族・その他）。
+  String get group {
+    for (final k in const ['人間', '獣人', '魔法生物', '精神体', '非生物', '神族']) {
+      if (kinds.contains(k)) return k;
+    }
+    return 'その他';
+  }
+
+  /// 「生命+10% 筋力+10%」のような短い説明。
+  String get bonusSummary {
+    String part(Map<String, int> m, String suffix) => [
+      for (final e in m.entries)
+        '${e.key}$suffix${e.value >= 0 ? '+' : ''}${e.value}%',
+    ].join(' ');
+    return [
+      part(ability, ''),
+      part(element, '属性'),
+    ].where((s) => s.isNotEmpty).join(' ');
+  }
+}
+
+class CreationClass {
+  const CreationClass({
+    required this.name,
+    this.kind = '',
+    this.rank = 1,
+    this.stats = const {},
+    this.skills = const [],
+  });
+
+  factory CreationClass.fromJson(Map<String, dynamic> json) => CreationClass(
+    name: json['name']?.toString() ?? '',
+    kind: json['kind']?.toString() ?? '',
+    rank: (json['rank'] as num?)?.toInt() ?? 1,
+    stats: _bonuses(json['stats']),
+    skills: _strings(json['skills']),
+  );
+
+  final String name;
+
+  /// 戦士クラス・魔術師クラスなど。
+  final String kind;
+  final int rank;
+
+  /// クラス能力値。
+  final Map<String, int> stats;
+
+  /// そのクラスで習得できるスキル。
+  final List<String> skills;
+}
+
+class CreationLifePath {
+  const CreationLifePath({
+    required this.name,
+    this.group = '',
+    this.ability = const {},
+  });
+
+  factory CreationLifePath.fromJson(Map<String, dynamic> json) =>
+      CreationLifePath(
+        name: json['name']?.toString() ?? '',
+        group: json['group']?.toString() ?? '',
+        ability: _bonuses(json['ability']),
+      );
+
+  final String name;
+
+  /// 性格・経歴・心身・出自など。
+  final String group;
+
+  /// 能力値の補正（ライフパス能力値）。
+  final Map<String, int> ability;
+
+  String get bonusSummary => [
+    for (final e in ability.entries)
+      '${e.key}${e.value >= 0 ? '+' : ''}${e.value}',
+  ].join(' ');
+}
+
+/// 作成の画面に出す一覧（Bot の /api/character/creation-data）。
+class CreationData {
+  const CreationData({
+    this.races = const [],
+    this.commons = const [],
+    this.classes = const [],
+    this.lifePaths = const [],
+  });
+
+  factory CreationData.fromJson(Map<String, dynamic> json) {
+    List<T> list<T>(String key, T Function(Map<String, dynamic>) read) => [
+      for (final x in (json[key] as List?) ?? const [])
+        if (x is Map<String, dynamic>) read(x),
+    ];
+    return CreationData(
+      races: list('races', CreationRace.fromJson),
+      commons: list('commons', CreationRace.fromJson),
+      classes: list('classes', CreationClass.fromJson),
+      lifePaths: list('lifePaths', CreationLifePath.fromJson),
+    );
+  }
+
+  final List<CreationRace> races;
+
+  /// 獣人共通などの、種族のまとまりごとの共通の分（name は「獣人」など）。
+  final List<CreationRace> commons;
+  final List<CreationClass> classes;
+  final List<CreationLifePath> lifePaths;
+
+  CreationRace? race(String? name) => _find(races, name, (r) => r.name);
+  CreationClass? classNamed(String? name) =>
+      _find(classes, name, (c) => c.name);
+  CreationLifePath? lifePath(String? name) =>
+      _find(lifePaths, name, (l) => l.name);
+
+  /// 種族が属する共通の分（獣人なら獣人共通）。
+  List<CreationRace> commonsOf(CreationRace race) => [
+    for (final c in commons)
+      if (race.kinds.contains(c.name)) c,
+  ];
+
+  static T? _find<T>(List<T> list, String? name, String Function(T) key) {
+    if (name == null) return null;
+    for (final x in list) {
+      if (key(x) == name) return x;
+    }
+    return null;
+  }
+}
+
+/// 作りかけのキャラクター。端末に保存して、続きから作れるようにする。
+class CharacterDraft {
+  CharacterDraft();
+
+  String name = '';
+  String gender = '';
+  String? race;
+  List<String> lifePaths = [];
+  String birthPlace = '';
+
+  /// 能力値の手で入れる値（code ごと）。
+  Map<String, int> abilityBase = {};
+  Map<String, int> abilityGrowth = {};
+  Map<String, int> abilityTitle = {};
+
+  /// 能力値の種族ボーナス（%）。種族を選ぶと種族の値になる。手で直してもよい。
+  Map<String, int> abilityRace = {};
+
+  Map<String, int> elementBase = {};
+  Map<String, int> elementTitle = {};
+  Map<String, int> elementRace = {};
+
+  /// 《一般》のほかに習得するクラス（2つまで）。
+  List<String> extraClasses = [];
+
+  /// 設定クラス（3つまで）。
+  List<String> appliedClasses = [];
+
+  /// クラスのスキル（7つまで）。
+  List<String> classSkills = [];
+
+  /// 種族スキル（3つまで）。
+  List<String> raceSkills = [];
+
+  /// 共通の種族の特性から選んだもの。
+  List<String> chosenTraits = [];
+
+  /// 称号《女神ウタレアの加護》を習得する。
+  bool goddessTitle = true;
+
+  /// 習得クラス（《一般》と、選んだクラス）。
+  List<String> get classes => [generalClass, ...extraClasses];
+
+  /// 種族を選ぶ。種族ボーナスを種族の値に戻し、種族スキル・特性の選択をやり直す。
+  void chooseRace(CreationRace race) {
+    this.race = race.name;
+    abilityRace = {
+      for (final a in creationAbilities)
+        a.code: 100 + (race.ability[a.name] ?? 0),
+    };
+    elementRace = {
+      for (final e in creationElements)
+        e.code: 100 + (race.element[e.name] ?? 0),
+    };
+    raceSkills = [];
+    chosenTraits = [];
+  }
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'gender': gender,
+    'race': race,
+    'lifePaths': lifePaths,
+    'birthPlace': birthPlace,
+    'abilityBase': abilityBase,
+    'abilityGrowth': abilityGrowth,
+    'abilityTitle': abilityTitle,
+    'abilityRace': abilityRace,
+    'elementBase': elementBase,
+    'elementTitle': elementTitle,
+    'elementRace': elementRace,
+    'extraClasses': extraClasses,
+    'appliedClasses': appliedClasses,
+    'classSkills': classSkills,
+    'raceSkills': raceSkills,
+    'chosenTraits': chosenTraits,
+    'goddessTitle': goddessTitle,
+  };
+
+  factory CharacterDraft.fromJson(Map<String, dynamic> json) {
+    Map<String, int> ints(String key) => _bonuses(json[key]);
+    return CharacterDraft()
+      ..name = json['name']?.toString() ?? ''
+      ..gender = json['gender']?.toString() ?? ''
+      ..race = json['race']?.toString()
+      ..lifePaths = _strings(json['lifePaths']).toList()
+      ..birthPlace = json['birthPlace']?.toString() ?? ''
+      ..abilityBase = ints('abilityBase')
+      ..abilityGrowth = ints('abilityGrowth')
+      ..abilityTitle = ints('abilityTitle')
+      ..abilityRace = ints('abilityRace')
+      ..elementBase = ints('elementBase')
+      ..elementTitle = ints('elementTitle')
+      ..elementRace = ints('elementRace')
+      ..extraClasses = _strings(json['extraClasses']).toList()
+      ..appliedClasses = _strings(json['appliedClasses']).toList()
+      ..classSkills = _strings(json['classSkills']).toList()
+      ..raceSkills = _strings(json['raceSkills']).toList()
+      ..chosenTraits = _strings(json['chosenTraits']).toList()
+      ..goddessTitle = json['goddessTitle'] != false;
+  }
+}
+
+/// float（32ビット）に丸める。Bot の float の計算と同じ結果にするため。
+double _f32(double value) => (Float32List(1)..[0] = value)[0];
+
+/// 能力値1つ分の内訳。
+class AbilityLine {
+  const AbilityLine({
+    required this.name,
+    required this.base,
+    required this.growth,
+    required this.life,
+    required this.classValue,
+    required this.title,
+    required this.racePercent,
+  });
+
+  final String name;
+  final int base;
+  final int growth;
+  final int life;
+  final int classValue;
+  final int title;
+  final int racePercent;
+
+  int get sum => base + growth + life + classValue + title;
+
+  /// （基礎+成長+ライフパス+クラス+称号）×種族（切り捨て）。
+  int get total => sum * racePercent ~/ 100;
+
+  /// 種族の倍率の表示（110 なら 1.1）。
+  String get raceText => percentText(racePercent);
+
+  /// Bot の表示と同じ形。
+  String get statusText =>
+      '$total((基礎$base+成長$growth+ライフパス$life+クラス$classValue+称号$title)×種族$raceText)';
+}
+
+class ElementLine {
+  const ElementLine({
+    required this.name,
+    required this.base,
+    required this.title,
+    required this.racePercent,
+  });
+
+  final String name;
+  final int base;
+  final int title;
+  final int racePercent;
+
+  /// Bot と同じ float の計算（種族の倍率 × (基礎+称号)）の切り捨て。
+  int get total => _f32(_f32(racePercent / 100) * (base + title)).truncate();
+
+  String get raceText => percentText(racePercent);
+
+  String get statusText => '$total((基礎$base+称号$title)×種族$raceText)';
+}
+
+/// 110 → 「1.1」、100 → 「1」、125 → 「1.25」。
+String percentText(int percent) {
+  final whole = percent ~/ 100;
+  final rest = (percent % 100).abs();
+  if (rest == 0) return '${percent < 0 && whole == 0 ? '-' : ''}$whole';
+  final fraction = rest
+      .toString()
+      .padLeft(2, '0')
+      .replaceAll(RegExp(r'0+$'), '');
+  return '${percent < 0 && whole == 0 ? '-' : ''}$whole.$fraction';
+}
+
+/// 確認の項目。ok が false なら登録の前に直したほうがよいもの。blocking なら登録できない。
+class CreationCheck {
+  const CreationCheck(
+    this.label,
+    this.ok, {
+    this.blocking = false,
+    this.detail = '',
+  });
+
+  final String label;
+  final bool ok;
+  final bool blocking;
+  final String detail;
+}
+
+/// 作りかけのキャラクターから計算したシート。
+class CreationSheet {
+  CreationSheet(this.draft, this.data);
+
+  final CharacterDraft draft;
+  final CreationData data;
+
+  CreationRace? get race => data.race(draft.race);
+
+  List<CreationRace> get commons {
+    final r = race;
+    return r == null ? const [] : data.commonsOf(r);
+  }
+
+  /// 種族スキルの候補（種族のスキルと、共通の分のスキル）。
+  List<String> get raceSkillChoices =>
+      {...?race?.skills, for (final c in commons) ...c.skills}.toList();
+
+  /// 種族の特性（選ばずに習得するもの）。
+  List<String> get fixedTraits => [
+    ...?race?.traits.where((_) => (race?.traitChoices ?? 0) == 0),
+  ];
+
+  /// 選んで習得する特性の候補と、選ぶ数（種族と共通の分）。
+  List<({String from, List<String> choices, int count})> get traitChoices {
+    final r = race;
+    if (r == null) return const [];
+    return [
+      if (r.traitChoices > 0)
+        (from: r.name, choices: r.traits, count: r.traitChoices),
+      for (final c in commons)
+        if (c.traits.isNotEmpty)
+          (
+            from: '${c.name}共通',
+            choices: c.traits.where((t) => !r.prohibited.contains(t)).toList(),
+            count: c.traitChoices == 0
+                ? c.traits.where((t) => !r.prohibited.contains(t)).length
+                : c.traitChoices,
+          ),
+    ];
+  }
+
+  /// 習得する特性（決まっている分と、選んだ分）。
+  List<String> get traits {
+    final choices = {for (final c in traitChoices) ...c.choices};
+    final common = [
+      for (final c in traitChoices)
+        if (c.count >= c.choices.length) ...c.choices,
+    ];
+    return {
+      ...fixedTraits,
+      ...common,
+      ...draft.chosenTraits.where(choices.contains),
+    }.toList();
+  }
+
+  List<CreationLifePath> get lifePaths => [
+    for (final name in draft.lifePaths) ?data.lifePath(name),
+  ];
+
+  List<CreationClass> get appliedClasses => [
+    for (final name in draft.appliedClasses) ?data.classNamed(name),
+  ];
+
+  int get appliedRank => appliedClasses.fold(0, (sum, c) => sum + c.rank);
+
+  /// 習得したクラスで習得できるスキル（クラスごと）。
+  List<({String className, List<String> skills})> get classSkillChoices => [
+    for (final name in draft.classes)
+      if (data.classNamed(name) case final c?)
+        (className: c.name, skills: c.skills),
+  ];
+
+  List<AbilityLine> get abilities => [
+    for (final a in creationAbilities)
+      AbilityLine(
+        name: a.name,
+        base: draft.abilityBase[a.code] ?? 0,
+        growth: draft.abilityGrowth[a.code] ?? 0,
+        life: lifePaths.fold(0, (sum, l) => sum + (l.ability[a.name] ?? 0)),
+        classValue: appliedClasses.fold(
+          0,
+          (sum, c) => sum + (c.stats[a.name] ?? 0),
+        ),
+        title: draft.abilityTitle[a.code] ?? 0,
+        racePercent: draft.abilityRace[a.code] ?? 100,
+      ),
+  ];
+
+  List<ElementLine> get elements => [
+    for (final e in creationElements)
+      ElementLine(
+        name: e.name,
+        base: draft.elementBase[e.code] ?? 0,
+        title: draft.elementTitle[e.code] ?? 0,
+        racePercent: draft.elementRace[e.code] ?? 100,
+      ),
+  ];
+
+  int _total(String name) => abilities.firstWhere((a) => a.name == name).total;
+
+  /// HP最大値 = [生命]×7 + [筋力]×3
+  int get hp => _total('生命') * 7 + _total('筋力') * 3;
+
+  /// SP最大値 = ([筋力]×7 + [敏捷]×3) × 0.1
+  int get sp =>
+      _f32(_f32(0.1) * (_total('筋力') * 7 + _total('敏捷') * 3)).truncate();
+
+  /// SAN最大値 = [精神]×7 + [知力]×3
+  int get san => _total('精神') * 7 + _total('知力') * 3;
+
+  /// MP最大値 = ([魔力]×7 + [精神]×3) × 0.05
+  int get mp =>
+      _f32(_f32(0.05) * (_total('魔力') * 7 + _total('精神') * 3)).truncate();
+
+  int get baseAbilitySum => abilities.fold(0, (sum, a) => sum + a.base);
+
+  List<String> get titles => [if (draft.goddessTitle) creationTitle];
+
+  List<CreationCheck> get checks {
+    final name = draft.name.trim();
+    final r = race;
+    final bases = [
+      for (final a in creationAbilities) draft.abilityBase[a.code],
+    ];
+    final elementBases = [
+      for (final e in creationElements)
+        if (e.rolled) draft.elementBase[e.code],
+    ];
+    bool inRange(int? v, ({int min, int max}) range) =>
+        v != null && v >= range.min && v <= range.max;
+    final traitsOk = traitChoices.every((c) {
+      final picked = draft.chosenTraits.where(c.choices.contains).length;
+      return c.count >= c.choices.length || picked == c.count;
+    });
+    final rankLimit = classRankLimit(1);
+    return [
+      CreationCheck(
+        '名前',
+        name.isNotEmpty && name.length <= 50 && !name.contains(RegExp(r'\s')),
+        blocking: true,
+        detail: '空白は使えません（50文字まで）',
+      ),
+      CreationCheck('種族', r != null, blocking: true, detail: '種族を選んでください'),
+      CreationCheck(
+        '基礎能力値',
+        bases.every((v) => inRange(v, baseAbilityRange)),
+        detail:
+            '10個とも ${baseAbilityRange.min}〜${baseAbilityRange.max}（40+2d20）で入れてください',
+      ),
+      CreationCheck(
+        '基礎属性値',
+        elementBases.every((v) => inRange(v, baseElementRange)),
+        detail:
+            '火〜土の6つを ${baseElementRange.min}〜${baseElementRange.max}（1d100）で入れてください',
+      ),
+      CreationCheck(
+        '種族スキル',
+        draft.raceSkills.length <= creationMaxRaceSkills,
+        detail: '$creationMaxRaceSkillsつまで選べます',
+      ),
+      CreationCheck('種族特性', traitsOk, detail: '選ぶ特性の数を合わせてください'),
+      CreationCheck(
+        'ライフパス',
+        draft.lifePaths.length <= creationMaxLifePaths &&
+            draft.lifePaths.isNotEmpty,
+        detail: '$creationMaxLifePathsつまで選べます',
+      ),
+      CreationCheck(
+        'クラス',
+        draft.extraClasses.length <= creationMaxExtraClasses &&
+            draft.extraClasses.every((n) => data.classNamed(n)?.rank == 1),
+        detail: '《一般》とランク1のクラスを$creationMaxExtraClassesつまで',
+      ),
+      CreationCheck(
+        '設定クラス',
+        draft.appliedClasses.length <= creationMaxAppliedClasses &&
+            draft.appliedClasses.every(draft.classes.contains) &&
+            appliedRank <= rankLimit,
+        blocking:
+            draft.appliedClasses.length > creationMaxAppliedClasses ||
+            !draft.appliedClasses.every(draft.classes.contains),
+        detail: '$creationMaxAppliedClassesつまで・合計ランク$rankLimitまで',
+      ),
+      CreationCheck(
+        'スキル',
+        draft.classSkills.length <= creationMaxClassSkills,
+        detail: '習得したクラスから$creationMaxClassSkillsつまで',
+      ),
+      CreationCheck(
+        'バースプレイス',
+        draft.birthPlace.trim().isNotEmpty,
+        detail: '出身地を選んでください',
+      ),
+    ];
+  }
+
+  /// 登録できるか（名前・種族・設定クラスが正しいこと）。
+  bool get canRegister => checks.every((c) => c.ok || !c.blocking);
+
+  List<String> get skills =>
+      {...draft.classSkills, ...draft.raceSkills}.toList();
+
+  /// Bot のステータスの表示（?show sta）と同じ形の文。
+  String get statusText {
+    final b = StringBuffer()
+      ..writeln('●基本')
+      ..writeln('【名前】${draft.name.trim()}')
+      ..writeln('【種族】${draft.race ?? ''}')
+      ..writeln('【性別】${draft.gender.trim()}')
+      ..writeln('【ライフパス】${draft.lifePaths.join(', ')}')
+      ..writeln('【バースプレイス】${draft.birthPlace.trim()}')
+      ..writeln('●能力値');
+    for (final a in abilities) {
+      b.writeln('【${a.name}】${a.statusText}');
+    }
+    b.writeln('●属性値');
+    for (final e in elements) {
+      b.writeln('【${e.name}属性】${e.statusText}');
+    }
+    b
+      ..writeln('●リソース')
+      ..writeln('【HP最大値】$hp($hp×1+0)')
+      ..writeln('【SP最大値】$sp($sp×1+0)')
+      ..writeln('【SAN最大値】$san($san×1+0)')
+      ..writeln('【MP最大値】$mp($mp×1+0)')
+      ..writeln('●成長')
+      ..writeln('【レベル】1')
+      ..writeln('【経験値】0')
+      ..writeln('【決意】0');
+    void list(String head, List<String> items) {
+      b.writeln('●$head');
+      if (items.isNotEmpty) b.writeln(items.join(', '));
+    }
+
+    list('習得称号', titles);
+    list('習得クラス', draft.classes);
+    list('設定クラス', draft.appliedClasses);
+    list('習得特性', traits);
+    list('習得スキル', skills);
+    b.write('●ディスティニースパイク');
+    return b.toString();
+  }
+
+  /// 登録の要求（Bot の /api/character/create）。
+  Map<String, Object?> request(String appUserId) => {
+    'appUserId': appUserId,
+    'name': draft.name.trim(),
+    'race': draft.race ?? '',
+    'gender': draft.gender.trim(),
+    'lifePaths': draft.lifePaths,
+    'birthPlace': draft.birthPlace.trim(),
+    'abilities': {
+      for (final (i, a) in creationAbilities.indexed)
+        a.code: {
+          'base': abilities[i].base,
+          'growth': abilities[i].growth,
+          'life': abilities[i].life,
+          'class': abilities[i].classValue,
+          'title': abilities[i].title,
+          'racePercent': abilities[i].racePercent,
+        },
+    },
+    'elements': {
+      for (final (i, e) in creationElements.indexed)
+        e.code: {
+          'base': elements[i].base,
+          'title': elements[i].title,
+          'racePercent': elements[i].racePercent,
+        },
+    },
+    'titles': titles,
+    'classes': draft.classes,
+    'appliedClasses': draft.appliedClasses,
+    'traits': traits,
+    'skills': skills,
+  };
+}
