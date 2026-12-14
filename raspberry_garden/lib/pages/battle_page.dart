@@ -128,6 +128,34 @@ class _BattlePageState extends State<BattlePage> {
   /// キャラクターごとの最後の発動ロール。カウンターを選んでいる間は、起点の行動をした人の達成値を残す。
   final Map<String, BattleCallout> _lastRolls = {};
 
+  /// カウンターを選んでいる間に見せる、起点の行動の達成値。
+  /// Bot が今の値を送ってくれば、それを使う（覚えていたロールが前の行動のものでも、ずれない）。
+  BattleCallout? _counterRootRoll() {
+    final id = _status.counterRoot;
+    if (id.isEmpty) return null;
+    final kept = _lastRolls[id];
+    final now = _status.counterRoll;
+    if (now == null) return kept;
+    // 覚えていたロールと同じなら、そのまま（サイコロを転がし直さない）
+    if (kept != null && kept.roll == now.roll && kept.rollTarget == now.target) {
+      return kept;
+    }
+    // 今のロールの演出がまだ再生されていない（これから出る）間は、前の値を出さずに待つ
+    if (_playTimer?.isActive ?? false) return null;
+    return BattleCallout(
+      id: -1 - now.roll.round() * 1000 - now.target.round(),
+      text: '',
+      tone: switch (now.ok) {
+        true => BattleTone.success,
+        false => BattleTone.failure,
+        null => BattleTone.neutral,
+      },
+      actorId: id,
+      roll: now.roll,
+      rollTarget: now.target,
+    );
+  }
+
   /// 出来事の演出（数字・知らせ）が再生し終わる時刻。これより前は、新しい案内の窓を出さない。
   DateTime _playingUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -664,8 +692,7 @@ class _BattlePageState extends State<BattlePage> {
         notes: _notes,
         // 達成値を残すのは、その後にカウンターを選ぶときだけ（起点の行動をした人の分）
         lastRolls: {
-          if (_lastRolls[_status.counterRoot] case final roll?)
-            _status.counterRoot: roll,
+          if (_counterRootRoll() case final roll?) _status.counterRoot: roll,
         },
         describeState: (name) =>
             widget.session.database.text(name, kind: 'state'),
