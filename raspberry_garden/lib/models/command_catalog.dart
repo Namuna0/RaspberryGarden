@@ -155,6 +155,12 @@ final chatCommandCatalog = <CommandCategory>[
     _typed('ログイン', '?login', 'キャラクター名でログインする', '?login [キャラクター名]'),
     _plain('ステータスを表示', '?show sta', 'キャラクターのステータスを表示する'),
     _typed(
+      '顔アイコンを設定',
+      '?set icon',
+      '発言に付ける顔アイコンを決める（URL を書かなければ消す）',
+      '?set icon [画像のURL]',
+    ),
+    _typed(
       '基本情報を設定',
       '?set sta',
       'ステータスの基本情報を設定する',
