@@ -154,6 +154,8 @@ class BattleField extends StatelessWidget {
       children: [
         for (final actor in actors)
           BattleUnit(
+            // 並びが変わっても、同じ人の肖像（アイコンの画像）を使い回す
+            key: ValueKey(actor.id),
             actor: actor,
             width: unit,
             active: status.actionable.contains(actor.name),
