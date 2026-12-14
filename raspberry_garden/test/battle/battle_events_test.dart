@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/widgets/battle/battle_cue.dart';
 import 'package:raspberry_garden/widgets/battle/battle_events.dart';
 
 BattleStatus _status({
@@ -353,6 +354,58 @@ void main() {
         ],
       ),
     );
-    expect(out.map((c) => c.reaction), [BattleReaction.dodge, BattleReaction.guard, null, null]);
+    // カテゴリーを送らない古い Bot でも、〈回避〉〈防御〉の演出は出る。失敗は肩を落とす。
+    expect(out.map((c) => c.cue?.motion), [
+      BattleCueMotion.dodge,
+      BattleCueMotion.guard,
+      BattleCueMotion.slump,
+      BattleCueMotion.none,
+    ]);
+  });
+
+  test('スキルの演出は、カテゴリーから表で決まる（スキルの名前は見ない）', () {
+    BattleCue cue(String kind, List<String> tags, {bool? ok = true, String text = ''}) => BattleCue.forEvent(
+      BattleEvent.fromJson({'seq': 1, 'kind': kind, 'actorId': 'a', 'ok': ok, 'text': text, 'tags': tags}),
+    )!;
+
+    expect(cue('skill', ['攻撃', '物理', '剣術']).motion, BattleCueMotion.lunge);
+    expect(cue('skill', ['攻撃', '物理', '弓術']).motion, BattleCueMotion.shoot);
+    expect(cue('skill', ['攻撃', '魔法', '火精']).motion, BattleCueMotion.cast);
+    expect(cue('skill', ['攻撃', '魔法', '火精']).shape, BattleCueShape.circle);
+    expect(cue('skill', ['回避']).motion, BattleCueMotion.dodge);
+    expect(cue('skill', ['防御', '盾']).shape, BattleCueShape.shield);
+    // 知らないカテゴリーだけのスキルも、広がる輪は出る
+    expect(cue('skill', ['なぞの新カテゴリー']).shape, BattleCueShape.ring);
+    // 失敗は、カテゴリーに関わらず同じ
+    expect(cue('skill', ['攻撃', '魔法'], ok: false).motion, BattleCueMotion.slump);
+    // 色は属性から。同じ魔法でも火と水で違い、受けた側の光も同じ色になる
+    expect(cue('skill', ['魔法', '火精']).color, isNot(cue('skill', ['魔法', '水精']).color));
+    expect(cue('hit', ['魔法', '火精'], text: '魔法').color, cue('skill', ['魔法', '火精']).color);
+  });
+
+  test('回復・状態・戦闘不能は、受けた人の演出になり、ロールがあればサイコロの後に出る', () {
+    final tracker = BattleEventTracker()..update(_status(seq: 1));
+    final out = tracker.update(
+      _status(
+        seq: 6,
+        events: [
+          {..._event(2, 'roll', actorId: 'a', ok: true, text: '成功'), 'roll': 20, 'target': 60},
+          {..._event(3, 'skill', actorId: 'a', ok: true, text: '《ヒール》成功'), 'tags': ['魔法', '回復']},
+          {..._event(4, 'heal', actorId: 'b'), 'amount': 8},
+          _event(5, 'state', actorId: 'b', ok: true, text: '加護'),
+          _event(6, 'down', actorId: 'c'),
+        ],
+      ),
+    );
+    final got = out.where((c) => c.isOutcome).toList();
+    expect(got.map((c) => c.actorId), ['b', 'b', 'c']);
+    expect(got.map((c) => c.text), ['', '', '']);
+    expect(got[1].cue!.label, '加護');
+    expect(got[2].cue!.motion, BattleCueMotion.collapse);
+    const gap = Duration(milliseconds: 1600);
+    const after = Duration(milliseconds: 900);
+    final delays = playbackDelays(out, stepGap: gap, afterRoll: after);
+    final used = out.indexWhere((c) => !c.isOutcome);
+    expect(delays[out.indexOf(got.first)] - delays[used], after);
   });
 }

@@ -156,6 +156,7 @@ class BattleEvent {
     this.target,
     this.amount,
     this.reaction,
+    this.tags = const [],
   });
 
   factory BattleEvent.fromJson(Map<String, dynamic> json) => BattleEvent(
@@ -170,7 +171,14 @@ class BattleEvent {
     target: (json['target'] as num?)?.toDouble(),
     amount: (json['amount'] as num?)?.toDouble(),
     reaction: json['reaction']?.toString(),
+    tags: [
+      if (json['tags'] case final List<dynamic> list)
+        for (final t in list) t.toString(),
+    ],
   );
+
+  /// スキルのカテゴリー（〈攻撃〉〈魔法〉〈火精〉など）。演出の形と色を決める。古い Bot では空。
+  final List<String> tags;
 
   /// 失敗しなかった〈回避〉〈防御〉のスキルで「回避」か「防御」（それ以外は null）。
   final String? reaction;

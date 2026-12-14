@@ -1,13 +1,11 @@
 import '../../models/battle_status.dart';
+import 'battle_cue.dart';
 
 /// 出来事の見え方（成功は緑、失敗は赤、遭遇とドロップは金、それ以外は白）。
 enum BattleTone { neutral, success, failure, alert }
 
 /// 攻撃を受けたときの衝撃の種類（〈物理〉は赤、〈魔法〉は青）。
 enum BattleImpact { physical, magic }
-
-/// 身を守ったときのキャラクターの演出（〈回避〉はひらりとかわす、〈防御〉は盾で受け止める）。
-enum BattleReaction { dodge, guard }
 
 /// 画面に一時的に出す出来事。actorId があれば、そのキャラクターの上に出す。無ければ戦場の上の知らせ。
 /// impact があるものは、文字ではなく、アイコンの上の衝撃の演出として出す。
@@ -22,11 +20,15 @@ class BattleCallout {
     this.roll,
     this.rollTarget,
     this.amount,
-    this.reaction,
+    this.cue,
   });
 
-  /// 〈回避〉〈防御〉を成功させたときの演出（スキルの出来事。無ければ null）。
-  final BattleReaction? reaction;
+  /// キャラクターの演出（動き・光の形・色）。出来事の種類とスキルのカテゴリーから決まる。無ければ null。
+  final BattleCue? cue;
+
+  /// 行動の結果として受けた人に出るもの（攻撃を受けた・回復・状態・戦闘不能）。
+  /// 発動ロールのある行動では、サイコロが止まってから出す。
+  bool get isOutcome => impact != null || (cue?.outcome ?? false);
 
   final int id;
   final String text;
@@ -92,6 +94,23 @@ class BattleEventTracker {
             impact: e.text == '魔法' ? BattleImpact.magic : BattleImpact.physical,
             step: step,
             amount: e.amount,
+            cue: BattleCue.forEvent(e),
+          ),
+        );
+        continue;
+      }
+      // 回復・付いた状態・戦闘不能は、受けた人の上に演出だけを出す（文字の知らせにはしない）。
+      if (e.kind == 'heal' || e.kind == 'state' || e.kind == 'down') {
+        final cue = BattleCue.forEvent(e);
+        if (e.actorId.isEmpty || cue == null) continue;
+        out.add(
+          BattleCallout(
+            id: ++_id,
+            text: '',
+            tone: BattleTone.neutral,
+            actorId: e.actorId,
+            step: step,
+            cue: cue,
           ),
         );
         continue;
@@ -109,13 +128,7 @@ class BattleEventTracker {
           step: step,
           roll: e.kind == 'skill' || e.kind == 'roll' ? e.roll : null,
           rollTarget: e.kind == 'skill' || e.kind == 'roll' ? e.target : null,
-          reaction: e.kind != 'skill' || !onActor
-              ? null
-              : switch (e.reaction) {
-                  '回避' => BattleReaction.dodge,
-                  '防御' => BattleReaction.guard,
-                  _ => null,
-                },
+          cue: e.kind == 'skill' && onActor ? BattleCue.forEvent(e) : null,
         ),
       );
     }
@@ -144,7 +157,7 @@ List<Duration> playbackDelays(
   return [
     for (final c in fresh)
       start[c.step]! +
-          (c.impact != null && rolled.contains(c.step)
+          (c.isOutcome && rolled.contains(c.step)
               ? afterRoll
               : Duration.zero),
   ];
@@ -176,7 +189,7 @@ Duration resultDelay(
   };
   final hit = {
     for (final c in fresh)
-      if (c.impact != null) c.step,
+      if (c.isOutcome) c.step,
   };
   final start = <int, Duration>{};
   var at = Duration.zero;
