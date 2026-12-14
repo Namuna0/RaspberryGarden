@@ -16,6 +16,8 @@ void main() {
   test('頭文字：空なら ?、名前があれば先頭の1文字', () {
     expect(initialOf('  '), '?');
     expect(initialOf(' ミルフィ '), 'ミ');
+    expect(initialOf('【Raspberry Garden】ゾルファ'), 'ゾ');
+    expect(initialOf('【Raspberry Garden】'), '【');
   });
 
   test('Discord の絵文字の名前を表示できる絵文字に直す', () {

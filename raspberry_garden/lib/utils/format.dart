@@ -11,6 +11,7 @@ String formatClock(DateTime time) {
 
 /// 名前の先頭の1文字（丸いアイコンの代わりに使う）。空なら「?」。
 String initialOf(String name) {
-  final trimmed = name.trim();
+  // 「【Raspberry Garden】ゾルファ」のような、頭の【…】の印は飛ばして名前の頭文字にする
+  final trimmed = name.trim().replaceFirst(RegExp(r'^【[^】]*】\s*(?=\S)'), '');
   return trimmed.isEmpty ? '?' : trimmed.characters.first;
 }

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/chat_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 日本語を含む JSON を、UTF-8 の本文として返す（実際の Bot と同じ形）。
 http.Response _json(Object data, [int status = 200]) => http.Response.bytes(
@@ -39,6 +40,8 @@ String _inputText(WidgetTester tester) =>
     tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('送れたときは、入力欄を空にする', (tester) async {
     final posts = <http.Request>[];
     await tester.pumpWidget(
@@ -102,6 +105,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ChatPage(session: session)));
     await tester.pump();
     await tester.pump();
+    await tester.pump();
 
     expect(find.text('サーバーに接続できませんでした。通信の状態を確かめてください。'), findsOneWidget);
     expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
@@ -128,6 +132,69 @@ void main() {
     await tester.tap(find.text('生命ボーナス'));
     await tester.pumpAndSettle();
     expect(_inputText(tester), '?r 1d100*[生命B]');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('発言の場所を「今いるエリア」にすると、エリアのチャンネルを読み、そこに発言する。選んだ場所は覚える', (tester) async {
+    final gets = <String>[];
+    final posts = <http.Request>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.method == 'POST') {
+            posts.add(req);
+            return _json({'ok': true});
+          }
+          gets.add(req.url.path);
+          return switch (req.url.path) {
+            '/api/discord/channel' => _json({'name': 'ホール'}),
+            '/api/adventure/log' => _json({
+              'channel': '王都の広場',
+              'messages': [
+                {'user': '【Raspberry Garden】ゾルファ', 'content': '広場に着いた', 'time': '2026-12-10T09:00:00Z', 'fromApp': true, 'mine': true},
+              ],
+            }),
+            _ => _json([]),
+          };
+        }),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: ChatPage(session: session)));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('ホール'), findsOneWidget);
+    expect(gets, isNot(contains('/api/adventure/log')));
+
+    await tester.tap(find.text('今いるエリア'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('王都の広場'), findsOneWidget);
+    expect(find.text('広場に着いた'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'こんにちは');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(posts.single.url.path, '/api/adventure/send');
+    expect(jsonDecode(posts.single.body), {'message': 'こんにちは', 'appUserId': 'U1'});
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('chat_target'), 'area');
+
+    // Bot の部屋に戻すと、Bot の部屋に発言する
+    await tester.tap(find.text('Botの部屋'));
+    await tester.pump();
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'ただいま');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(posts.last.url.path, '/api/discord/send');
+    expect(find.text('ホール'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
   });
 }
