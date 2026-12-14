@@ -80,6 +80,13 @@ class BattleUnit extends StatelessWidget {
     // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
     final pills = callouts.where((c) => c.impact == null).toList();
     final impacts = callouts.where((c) => c.impact != null).toList();
+    // 〈回避〉〈防御〉を成功させた演出（新しいものを1つ）。
+    final reactions = pills.where((c) => c.reaction != null).toList();
+    final reaction = reactions.isEmpty ? null : reactions.last;
+    // サイコロを転がす行動は、止まって成功が分かってから動く。
+    final reactionDelay = reaction?.roll == null
+        ? Duration.zero
+        : BattleReactionMotion.afterRoll;
     // 前は戦場の中央の側。エネミー（上の列）は下へ、味方（下の列）は上へ出る。
     final forward = actor.approached;
     final lift = enemy
@@ -110,13 +117,36 @@ class BattleUnit extends StatelessWidget {
                       children: [
                         Opacity(
                           opacity: defeated ? 0.4 : 1,
-                          child: hits.isEmpty
-                              ? portrait
-                              : _Shake(
+                          // 受けたダメージがあれば揺れを優先する（防御しても通った分）。
+                          child: hits.isNotEmpty
+                              ? _Shake(
                                   key: ValueKey(hits.last),
+                                  child: portrait,
+                                )
+                              : reaction == null
+                              ? portrait
+                              : BattleReactionMotion(
+                                  key: ValueKey('react${reaction.id}'),
+                                  reaction: reaction.reaction!,
+                                  delay: reactionDelay,
+                                  // かわす向き：戦場の中央から離れる側へ
+                                  away: enemy ? -1 : 1,
                                   child: portrait,
                                 ),
                         ),
+                        if (reaction != null)
+                          Positioned(
+                            left: -_ImpactBurst.overhang,
+                            top: -_ImpactBurst.overhang,
+                            right: -_ImpactBurst.overhang,
+                            bottom: -_ImpactBurst.overhang,
+                            child: BattleReactionEffect(
+                              key: ValueKey('reactFx${reaction.id}'),
+                              reaction: reaction.reaction!,
+                              delay: reactionDelay,
+                              away: enemy ? -1 : 1,
+                            ),
+                          ),
                         // ACT（行動に使う大事な値）は、アイコンのすぐ下に付ける。アイコンと一緒に前へ出る。
                         Positioned(
                           left: -24,
@@ -759,6 +789,245 @@ class _FloatText extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 演出の進み具合（0〜1）。delay の間は 0 のまま待つ。
+double _afterDelay(double t, Duration delay, Duration length) {
+  final total = (delay + length).inMilliseconds;
+  final start = delay.inMilliseconds / total;
+  return ((t - start) / (1 - start)).clamp(0.0, 1.0).toDouble();
+}
+
+/// 〈回避〉〈防御〉を成功させたときの、肖像の動き。
+/// 回避：横へひらりと跳んでかわし、元の位置へ戻る。防御：ぐっと身構えて受け止め、押し返す。
+class BattleReactionMotion extends StatelessWidget {
+  const BattleReactionMotion({
+    super.key,
+    required this.reaction,
+    required this.child,
+    this.delay = Duration.zero,
+    this.away = 1,
+  });
+
+  /// サイコロが止まるまでの待ち（発動ロールのある行動）。
+  static const afterRoll = Duration(milliseconds: 750);
+
+  /// 動きの長さ。
+  static const length = Duration(milliseconds: 800);
+
+  final BattleReaction reaction;
+  final Widget child;
+  final Duration delay;
+
+  /// 戦場の中央から離れる向き（下の列は 1、上の列は -1）。
+  final double away;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: delay + length,
+      child: child,
+      builder: (context, value, inner) {
+        final t = _afterDelay(value, delay, length);
+        if (t <= 0 || t >= 1) return inner!;
+        if (reaction == BattleReaction.dodge) {
+          // すばやく横へ跳び（少し浮いて傾く）、ゆっくり戻る
+          final out = t < .3
+              ? Curves.easeOutCubic.transform(t / .3)
+              : 1 - Curves.easeInOutCubic.transform((t - .3) / .7);
+          final hop = math.sin(math.pi * (t / .6).clamp(0.0, 1.0));
+          return Transform.translate(
+            offset: Offset(30 * out, -away * 7 * hop),
+            child: Transform.rotate(angle: .22 * out, child: inner),
+          );
+        }
+        // 身構えて縮み（中央の側から押される）、押し返して少し大きくなってから戻る
+        final brace = t < .25
+            ? Curves.easeOut.transform(t / .25)
+            : 1 - Curves.easeOutBack.transform((t - .25) / .75);
+        final jolt = math.sin(t * math.pi * 6) * 2.5 * (1 - t);
+        return Transform.translate(
+          offset: Offset(jolt, away * 5 * brace),
+          child: Transform.scale(scale: 1 - .1 * brace, child: inner),
+        );
+      },
+    );
+  }
+}
+
+/// 〈回避〉〈防御〉を成功させたときの、肖像の上の光。
+/// 回避：元の位置に残る残像と、横へ流れる風の線。防御：盾の光と、はじかれる火花。
+class BattleReactionEffect extends StatelessWidget {
+  const BattleReactionEffect({
+    super.key,
+    required this.reaction,
+    this.delay = Duration.zero,
+    this.away = 1,
+  });
+
+  final BattleReaction reaction;
+  final Duration delay;
+  final double away;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: delay + BattleReactionMotion.length,
+        builder: (context, value, _) => CustomPaint(
+          size: const Size.square(_Portrait._size + _ImpactBurst.overhang * 2),
+          painter: _ReactionPainter(
+            t: _afterDelay(value, delay, BattleReactionMotion.length),
+            reaction: reaction,
+            away: away,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReactionPainter extends CustomPainter {
+  const _ReactionPainter({
+    required this.t,
+    required this.reaction,
+    required this.away,
+  });
+
+  final double t;
+  final BattleReaction reaction;
+  final double away;
+
+  static const _wind = Color(0xFF5EC8E8);
+  static const _shield = Color(0xFFF2B63C);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0 || t >= 1) return;
+    final center = size.center(Offset.zero);
+    const r = _Portrait._size / 2;
+    final fade = (1 - t).clamp(0.0, 1.0).toDouble();
+    if (reaction == BattleReaction.dodge) {
+      // 元の位置に残る残像（薄い輪が2つ、遅れて消える）
+      for (final (i, lag) in const [0.0, .12].indexed) {
+        final life = (1 - (t - lag) / .55).clamp(0.0, 1.0).toDouble();
+        if (t < lag || life <= 0) continue;
+        canvas.drawCircle(
+          center + Offset(9.0 * i, 0),
+          r,
+          Paint()..color = Colors.white.withValues(alpha: .38 * life),
+        );
+        canvas.drawCircle(
+          center + Offset(9.0 * i, 0),
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = _wind.withValues(alpha: .8 * life),
+        );
+      }
+      // 横へ流れる風の線
+      final line = Paint()
+        ..strokeCap = StrokeCap.round
+        ..color = _wind.withValues(alpha: .9 * fade);
+      final sweep = Curves.easeOutCubic.transform((t / .5).clamp(0.0, 1.0));
+      for (final (i, dy) in const [-16.0, -4.0, 9.0, 19.0].indexed) {
+        final length = (i.isEven ? 30.0 : 20.0) * (1 - t * .5);
+        final x = center.dx - r - 6 + (r * 2 + 18) * sweep - i * 5;
+        line.strokeWidth = (i.isEven ? 3 : 2) * fade + .5;
+        canvas.drawLine(
+          Offset(x - length, center.dy + dy),
+          Offset(x, center.dy + dy),
+          line,
+        );
+      }
+      return;
+    }
+
+    // 盾：攻撃の来る側（戦場の中央の側）に出て、強く光ってから消える
+    final pop = Curves.easeOutBack.transform((t / .3).clamp(0.0, 1.0));
+    final shieldCenter = center + Offset(0, -away * 4);
+    final flash = (1 - t / .4).clamp(0.0, 1.0).toDouble();
+    canvas.drawCircle(
+      center,
+      r + 5 + 4 * pop,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4 * fade + 1
+        ..color = _shield.withValues(alpha: .95 * fade),
+    );
+    if (flash > 0) {
+      canvas.drawCircle(
+        center,
+        r + 2,
+        Paint()..color = Colors.white.withValues(alpha: .5 * flash),
+      );
+    }
+    final w = 30.0 * pop, h = 36.0 * pop;
+    if (w > 1) {
+      final path = Path()
+        ..moveTo(shieldCenter.dx, shieldCenter.dy - h / 2)
+        ..quadraticBezierTo(
+          shieldCenter.dx + w * .35,
+          shieldCenter.dy - h * .38,
+          shieldCenter.dx + w / 2,
+          shieldCenter.dy - h * .36,
+        )
+        ..quadraticBezierTo(
+          shieldCenter.dx + w * .52,
+          shieldCenter.dy + h * .2,
+          shieldCenter.dx,
+          shieldCenter.dy + h / 2,
+        )
+        ..quadraticBezierTo(
+          shieldCenter.dx - w * .52,
+          shieldCenter.dy + h * .2,
+          shieldCenter.dx - w / 2,
+          shieldCenter.dy - h * .36,
+        )
+        ..quadraticBezierTo(
+          shieldCenter.dx - w * .35,
+          shieldCenter.dy - h * .38,
+          shieldCenter.dx,
+          shieldCenter.dy - h / 2,
+        )
+        ..close();
+      canvas.drawPath(
+        path,
+        Paint()..color = _shield.withValues(alpha: .78 * fade),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeJoin = StrokeJoin.round
+          ..color = Colors.white.withValues(alpha: fade),
+      );
+    }
+    // はじかれる火花（中央の側へ散る）
+    final spark = Paint()
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: fade);
+    final grow = Curves.easeOutCubic.transform(t);
+    for (var i = 0; i < 5; i++) {
+      final angle = -away * math.pi / 2 + (i - 2) * .42;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      spark.strokeWidth = (i.isEven ? 3.5 : 2.5) * fade + .5;
+      canvas.drawLine(
+        center + direction * (r + 4 + 16 * grow),
+        center + direction * (r + 10 + 26 * grow),
+        spark,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ReactionPainter old) =>
+      old.t != t || old.reaction != reaction || old.away != away;
 }
 
 /// ダメージを受けたときに、肖像を左右に短く揺らす。

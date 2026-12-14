@@ -6,6 +6,9 @@ enum BattleTone { neutral, success, failure, alert }
 /// 攻撃を受けたときの衝撃の種類（〈物理〉は赤、〈魔法〉は青）。
 enum BattleImpact { physical, magic }
 
+/// 身を守ったときのキャラクターの演出（〈回避〉はひらりとかわす、〈防御〉は盾で受け止める）。
+enum BattleReaction { dodge, guard }
+
 /// 画面に一時的に出す出来事。actorId があれば、そのキャラクターの上に出す。無ければ戦場の上の知らせ。
 /// impact があるものは、文字ではなく、アイコンの上の衝撃の演出として出す。
 class BattleCallout {
@@ -19,7 +22,11 @@ class BattleCallout {
     this.roll,
     this.rollTarget,
     this.amount,
+    this.reaction,
   });
+
+  /// 〈回避〉〈防御〉を成功させたときの演出（スキルの出来事。無ければ null）。
+  final BattleReaction? reaction;
 
   final int id;
   final String text;
@@ -102,6 +109,13 @@ class BattleEventTracker {
           step: step,
           roll: e.kind == 'skill' || e.kind == 'roll' ? e.roll : null,
           rollTarget: e.kind == 'skill' || e.kind == 'roll' ? e.target : null,
+          reaction: e.kind != 'skill' || !onActor
+              ? null
+              : switch (e.reaction) {
+                  '回避' => BattleReaction.dodge,
+                  '防御' => BattleReaction.guard,
+                  _ => null,
+                },
         ),
       );
     }

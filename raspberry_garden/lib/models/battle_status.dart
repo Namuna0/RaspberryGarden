@@ -155,6 +155,7 @@ class BattleEvent {
     this.roll,
     this.target,
     this.amount,
+    this.reaction,
   });
 
   factory BattleEvent.fromJson(Map<String, dynamic> json) => BattleEvent(
@@ -168,7 +169,11 @@ class BattleEvent {
     roll: (json['roll'] as num?)?.toDouble(),
     target: (json['target'] as num?)?.toDouble(),
     amount: (json['amount'] as num?)?.toDouble(),
+    reaction: json['reaction']?.toString(),
   );
+
+  /// 失敗しなかった〈回避〉〈防御〉のスキルで「回避」か「防御」（それ以外は null）。
+  final String? reaction;
 
   /// 発動ロールの達成値と目標値（スキル。ロールが無ければ null）。
   final double? roll;

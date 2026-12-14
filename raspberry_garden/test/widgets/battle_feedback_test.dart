@@ -30,6 +30,68 @@ const _milfy = BattleActor(
 );
 
 void main() {
+  testWidgets('〈回避〉〈防御〉を成功させると、肖像が動いて光が出る（ダメージがあれば揺れを優先）', (tester) async {
+    for (final reaction in BattleReaction.values) {
+      await tester.pumpWidget(
+        _host(
+          BattleUnit(
+            actor: _milfy,
+            callouts: [
+              BattleCallout(
+                id: 7 + reaction.index,
+                text: 'カウンター成功',
+                tone: BattleTone.success,
+                actorId: 'p1',
+                roll: 60,
+                rollTarget: 30,
+                reaction: reaction,
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.byType(BattleReactionMotion), findsOneWidget);
+      expect(find.byType(BattleReactionEffect), findsOneWidget);
+      // サイコロが止まるまでは動かず、その後に動いて、元の位置へ戻る
+      final rest = tester.getCenter(find.text('ミ'));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.getCenter(find.text('ミ')), rest);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.getCenter(find.text('ミ')), isNot(rest));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('ミ')), rest);
+    }
+
+    // 防御しても通ったダメージがあるときは、揺れを出す（盾の光は出す）
+    await tester.pumpWidget(
+      _host(
+        const BattleUnit(
+          actor: _milfy,
+          callouts: [
+            BattleCallout(
+              id: 20,
+              text: 'カウンター成功',
+              tone: BattleTone.success,
+              actorId: 'p1',
+              reaction: BattleReaction.guard,
+            ),
+            BattleCallout(
+              id: 21,
+              text: '',
+              tone: BattleTone.neutral,
+              actorId: 'p1',
+              impact: BattleImpact.physical,
+              amount: 5,
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.byType(BattleReactionMotion), findsNothing);
+    expect(find.byType(BattleReactionEffect), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('資源の並びは HP・SAN ／ SP・MP（Bot の返す順が違っても）', (tester) async {
     await tester.pumpWidget(_host(const BattleUnit(actor: _milfy)));
 

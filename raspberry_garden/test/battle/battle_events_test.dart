@@ -339,4 +339,20 @@ void main() {
     // ロールの無い行動は待たない
     expect(resultDelay([c(1, 0), c(2, 0, hit: true)], stepGap: gap, afterRoll: after), Duration.zero);
   });
+
+  test('失敗しなかった〈回避〉〈防御〉のスキルは、キャラクターの演出を持つ', () {
+    final tracker = BattleEventTracker()..update(_status(seq: 1));
+    final out = tracker.update(
+      _status(
+        seq: 5,
+        events: [
+          {..._event(2, 'skill', actorId: 'a', ok: true, text: 'カウンター《サイドステップ》成功'), 'reaction': '回避'},
+          {..._event(3, 'skill', actorId: 'b', ok: true, text: 'カウンター《ガード》成功'), 'reaction': '防御'},
+          _event(4, 'skill', actorId: 'c', ok: false, text: 'カウンター《ガード》失敗'),
+          {..._event(5, 'hit', actorId: 'c', text: '物理'), 'amount': 10},
+        ],
+      ),
+    );
+    expect(out.map((c) => c.reaction), [BattleReaction.dodge, BattleReaction.guard, null, null]);
+  });
 }
