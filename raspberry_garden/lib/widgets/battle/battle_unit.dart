@@ -528,6 +528,8 @@ class _Portrait extends StatelessWidget {
                   child: Image.network(
                     iconUrl,
                     fit: BoxFit.cover,
+                    // Web 版：外部の画像が読み込みを許可していなくても、<img> で出す
+                    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                     errorBuilder: (context, error, stackTrace) => initial,
                   ),
                 ),

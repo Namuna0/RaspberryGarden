@@ -65,12 +65,17 @@ class _MessageRow extends StatelessWidget {
     return GestureDetector(
       onLongPress: () => copyToClipboard(context, plainDiscordText(content)),
       child: Padding(
-        padding: EdgeInsets.only(top: 8, bottom: 8, left: mine ? 42 : 1, right: mine ? 1 : 27),
+        padding: EdgeInsets.only(top: 8, bottom: 8, left: mine ? 27 : 1, right: mine ? 1 : 27),
         child: Row(
           mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
+          // 自分の発言も、顔アイコンを右に出す（設定した顔アイコンが見えるように）
           children: mine
-              ? [Flexible(child: column)]
+              ? [
+                  Flexible(child: column),
+                  const SizedBox(width: 8),
+                  _Avatar(message: message, size: _avatarSize),
+                ]
               : [
                   _Avatar(message: message, size: _avatarSize),
                   const SizedBox(width: 8),
@@ -263,7 +268,13 @@ class _Avatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: SizedBox.expand(
         child: iconUrl != null && iconUrl.isNotEmpty
-            ? Image.network(iconUrl, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback)
+            ? Image.network(
+                iconUrl,
+                fit: BoxFit.cover,
+                // Web 版：外部の画像（Gyazo など）が読み込みを許可していなくても、<img> で出す
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                errorBuilder: (_, _, _) => fallback,
+              )
             : fallback,
       ),
     );
