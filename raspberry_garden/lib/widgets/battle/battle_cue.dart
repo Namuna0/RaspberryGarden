@@ -304,47 +304,130 @@ abstract final class BattleCueTiming {
   static const length = Duration(milliseconds: 800);
 }
 
-/// 肖像の動き。終わると元の位置に戻る。
-class BattleCueMotionView extends StatelessWidget {
-  const BattleCueMotionView({
+/// 肖像の動き（攻撃を受けた揺れと、演出の動き）。
+///
+/// 動きが始まっても終わっても、肖像の上の部品の並びは変えない（並びが変わると肖像の画像が
+/// 作り直され、Web 版ではアイコンが一瞬消えてチラつくため）。動きは番号（[shakeId]・[cueId]）が
+/// 変わったときに、最初から流し直す。揺れがあれば揺れを優先する。
+class BattlePortraitMotion extends StatefulWidget {
+  const BattlePortraitMotion({
     super.key,
-    required this.motion,
     required this.child,
+    this.shakeId,
+    this.cueId,
+    this.motion = BattleCueMotion.none,
     this.delay = Duration.zero,
     this.away = 1,
   });
 
-  final BattleCueMotion motion;
   final Widget child;
+
+  /// 攻撃を受けた揺れの番号（新しい揺れほど変わる）。無ければ null。
+  final int? shakeId;
+
+  /// 演出の動きの番号と、その動き。
+  final int? cueId;
+  final BattleCueMotion motion;
+
+  /// 動き始めるまでの待ち（サイコロが止まるまで）。
   final Duration delay;
 
   /// 戦場の中央から離れる向き（下の列は 1、上の列は -1）。
   final double away;
 
+  /// 攻撃を受けた揺れの長さ。
+  static const shakeLength = Duration(milliseconds: 600);
+
   @override
-  Widget build(BuildContext context) {
-    if (motion == BattleCueMotion.none ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return child;
+  State<BattlePortraitMotion> createState() => _BattlePortraitMotionState();
+}
+
+class _BattlePortraitMotionState extends State<BattlePortraitMotion>
+    with TickerProviderStateMixin {
+  late final _shake = AnimationController(
+    vsync: this,
+    duration: BattlePortraitMotion.shakeLength,
+    value: 1,
+  );
+  late final _cue = AnimationController(vsync: this, value: 1);
+  late final _both = Listenable.merge([_shake, _cue]);
+
+  var _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 最初の1回だけ、出来たときの動きを始める（画面の設定は initState では読めない）
+    if (!_started) {
+      _started = true;
+      _restart(null);
     }
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: delay + BattleCueTiming.length,
-      child: child,
-      builder: (context, value, inner) {
-        final t = _afterDelay(value, delay, BattleCueTiming.length);
-        if (t <= 0 || t >= 1) return inner!;
-        final (offset, angle, scale) = battleCuePose(motion, t, away);
-        return Transform.translate(
-          offset: offset,
-          child: Transform.rotate(
-            angle: angle,
-            child: Transform.scale(scale: scale, child: inner),
-          ),
-        );
-      },
-    );
   }
+
+  @override
+  void didUpdateWidget(BattlePortraitMotion old) {
+    super.didUpdateWidget(old);
+    _restart(old);
+  }
+
+  void _restart(BattlePortraitMotion? old) {
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (widget.shakeId != null && widget.shakeId != old?.shakeId && !calm) {
+      _shake.forward(from: 0);
+    }
+    // 揺れているあいだは、演出の動きは出さない（揺れを優先する）
+    if (widget.shakeId == null &&
+        widget.cueId != null &&
+        widget.cueId != old?.cueId &&
+        widget.motion != BattleCueMotion.none &&
+        !calm) {
+      _cue.duration = widget.delay + BattleCueTiming.length;
+      _cue.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _shake.dispose();
+    _cue.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _both,
+    child: widget.child,
+    builder: (context, child) {
+      var matrix = Matrix4.identity();
+      if (_shake.isAnimating) {
+        // 攻撃を受けたと分かるよう、大きく揺らす（少し縦にも揺れる）
+        final t = _shake.value;
+        matrix = Matrix4.translationValues(
+          math.sin(t * math.pi * 7) * 11 * (1 - t),
+          math.cos(t * math.pi * 9) * 3 * (1 - t),
+          0,
+        );
+      } else if (_cue.isAnimating) {
+        final t = _afterDelay(_cue.value, widget.delay, BattleCueTiming.length);
+        if (t > 0 && t < 1) {
+          final (offset, angle, scale) = battleCuePose(
+            widget.motion,
+            t,
+            widget.away,
+          );
+          matrix = Matrix4.translationValues(offset.dx, offset.dy, 0)
+            ..rotateZ(angle)
+            ..scaleByDouble(scale, scale, 1, 1);
+        }
+      }
+      // 動いていないときも同じ Transform を通す（部品の並びを変えない）
+      return Transform(
+        transform: matrix,
+        alignment: Alignment.center,
+        child: child,
+      );
+    },
+  );
 }
 
 /// 動きの途中（t は 0〜1）の、位置・傾き・大きさ。

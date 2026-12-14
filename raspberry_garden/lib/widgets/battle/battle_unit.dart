@@ -129,20 +129,17 @@ class BattleUnit extends StatelessWidget {
                         Opacity(
                           opacity: defeated ? 0.4 : 1,
                           // 受けたダメージがあれば揺れを優先する（防御しても通った分）。
-                          child: hits.isNotEmpty
-                              ? _Shake(
-                                  key: ValueKey(hits.last),
-                                  child: portrait,
-                                )
-                              : moving == null
-                              ? portrait
-                              : BattleCueMotionView(
-                                  key: ValueKey('cueMove${moving.id}'),
-                                  motion: moving.cue!.motion,
-                                  delay: delayOf(moving),
-                                  away: away,
-                                  child: portrait,
-                                ),
+                          // 動きの有無で部品の並びを変えない（アイコンの画像が作り直されてチラつかないように）
+                          child: BattlePortraitMotion(
+                            shakeId: hits.isEmpty ? null : hits.last,
+                            cueId: moving?.id,
+                            motion: moving?.cue?.motion ?? BattleCueMotion.none,
+                            delay: moving == null
+                                ? Duration.zero
+                                : delayOf(moving),
+                            away: away,
+                            child: portrait,
+                          ),
                         ),
                         for (final c in [?actCue, ?gotCue])
                           if (c.cue!.shape != BattleCueShape.none)
@@ -836,26 +833,3 @@ class _FloatText extends StatelessWidget {
   }
 }
 
-/// ダメージを受けたときに、肖像を左右に短く揺らす。
-class _Shake extends StatelessWidget {
-  const _Shake({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 600),
-      builder: (context, t, inner) => Transform.translate(
-        // 攻撃を受けたと分かるよう、大きく揺らす（少し縦にも揺れる）
-        offset: Offset(
-          math.sin(t * math.pi * 7) * 11 * (1 - t),
-          math.cos(t * math.pi * 9) * 3 * (1 - t),
-        ),
-        child: inner,
-      ),
-      child: child,
-    );
-  }
-}

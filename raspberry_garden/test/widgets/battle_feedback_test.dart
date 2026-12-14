@@ -59,7 +59,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(BattleCueMotionView), findsOneWidget);
+      expect(find.byType(BattlePortraitMotion), findsOneWidget);
       expect(find.byType(BattleCueOverlay), findsOneWidget);
       // サイコロが止まるまでは動かず、その後に動いて、元の位置へ戻る
       final rest = tester.getRect(find.text('ミ'));
@@ -99,7 +99,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(BattleCueMotionView), findsNothing);
+    expect(tester.widget<BattlePortraitMotion>(find.byType(BattlePortraitMotion)).shakeId, isNotNull);
     expect(find.byType(BattleCueOverlay), findsOneWidget);
     await tester.pumpAndSettle();
   });
@@ -132,12 +132,53 @@ void main() {
       );
       expect(cue.outcome, isTrue);
       expect(find.byType(BattleCueOverlay), findsOneWidget);
-      expect(find.byType(BattleCueMotionView), findsOneWidget);
+      expect(find.byType(BattlePortraitMotion), findsOneWidget);
       // 状態の名前は小さく浮かぶ
       if (cue.label.isNotEmpty) expect(find.text(cue.label), findsWidgets);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('揺れや演出の動きが始まっても終わっても、アイコンの画像は作り直さない（チラつかない）', (tester) async {
+    const withIcon = BattleActor(
+      id: 'p1',
+      name: 'ミルフィ',
+      team: '味方',
+      isNpc: false,
+      mine: true,
+      state: '行動前',
+      act: 4,
+      resources: [BattleResource(name: 'HP', value: 22, max: 30)],
+      buffs: [],
+      iconUrl: 'https://example.com/face.png',
+    );
+    Future<void> show(List<BattleCallout> callouts) =>
+        tester.pumpWidget(_host(BattleUnit(actor: withIcon, callouts: callouts)));
+    await show(const []);
+    final image = tester.state(find.byType(Image));
+    // 攻撃を受けて揺れる
+    await show(const [
+      BattleCallout(id: 1, text: '', tone: BattleTone.neutral, actorId: 'p1', impact: BattleImpact.physical, amount: 5),
+    ]);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.state(find.byType(Image)), same(image));
+    // 揺れが終わり、演出の動きに変わる
+    await show(const [
+      BattleCallout(
+        id: 2,
+        text: '《ガード》',
+        tone: BattleTone.success,
+        actorId: 'p1',
+        cue: BattleCue(motion: BattleCueMotion.guard, shape: BattleCueShape.shield),
+      ),
+    ]);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.state(find.byType(Image)), same(image));
+    // 演出が終わって元に戻る
+    await show(const []);
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(Image)), same(image));
   });
 
   testWidgets('資源の並びは HP・SAN ／ SP・MP（Bot の返す順が違っても）', (tester) async {
