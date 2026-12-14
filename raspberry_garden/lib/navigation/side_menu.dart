@@ -66,16 +66,18 @@ class _Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const edge = BorderRadius.horizontal(left: Radius.circular(28));
+    // 後ろの画面がうっすら透ける。動かしながら描くので、ぼかしは使わない。
     return Material(
-      color: AppColors.cream,
+      color: AppColors.cream.withValues(alpha: .84),
       borderRadius: edge,
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
         decoration: const BoxDecoration(
+          border: Border(left: BorderSide(color: Color(0xF2FFFFFF), width: 1.25)),
           image: DecorationImage(
             image: AssetImage('assets/images/main.webp'),
             fit: BoxFit.cover,
-            opacity: .18,
+            opacity: .14,
           ),
         ),
         child: SafeArea(

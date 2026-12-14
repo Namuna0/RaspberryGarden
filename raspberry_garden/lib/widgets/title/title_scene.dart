@@ -10,10 +10,10 @@ import 'title_effects.dart';
 class TitleScene extends StatefulWidget {
   const TitleScene({super.key});
 
-  static const garden = 'assets/images/title_garden.png';
-  static const emblem = 'assets/images/title_emblem.png';
-  static const utarea = 'assets/images/title_utarea.png';
-  static const logo = 'assets/images/title_logo.png';
+  static const garden = 'assets/images/title_garden.webp';
+  static const emblem = 'assets/images/title_emblem.webp';
+  static const utarea = 'assets/images/title_utarea.webp';
+  static const logo = 'assets/images/title_logo.webp';
   static const artwork = [garden, emblem, utarea, logo];
 
   @override
@@ -26,6 +26,9 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
 
   /// 全ての層が登場し終えた時刻（動きを減らす設定ではここで止める）。
   static const _settled = 4.5;
+
+  /// ウタレアは庭と紋章が透けて見える濃さにする。
+  static const _figureOpacity = .52;
 
   final _time = ValueNotifier<double>(_lead);
   late final Ticker _ticker;
@@ -59,6 +62,8 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
       await Future.wait([
         for (final path in TitleScene.artwork) precacheImage(AssetImage(path), context),
       ]);
+      // 本編の背景も先に読んでおく（タップ後の切り替えで待たせない）。
+      if (mounted) precacheImage(const AssetImage('assets/images/main.webp'), context).ignore();
       if (!mounted) return;
       _figureStream = const AssetImage(TitleScene.utarea).resolve(createLocalImageConfiguration(context))
         ..addListener(_figureListener);
@@ -267,9 +272,9 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
               ? RawImage(
                   image: baked,
                   fit: BoxFit.fill,
-                  opacity: AlwaysStoppedAnimation(.94 * enter),
+                  opacity: AlwaysStoppedAnimation(_figureOpacity * enter),
                 )
-              : Opacity(opacity: .94 * enter, child: fallback),
+              : Opacity(opacity: _figureOpacity * enter, child: fallback),
         );
       },
     );
