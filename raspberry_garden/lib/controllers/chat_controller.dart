@@ -2,17 +2,43 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../api/chat_api.dart';
 import '../models/discord_message.dart';
 
+/// チャットで発言する場所。Bot の部屋（仮置きのチャンネル）か、キャラクターが今いるエリアのチャンネル。
+enum ChatTarget { bot, area }
+
 /// チャット画面の状態。3秒ごとに読み直し、発言を送る。
 class ChatController extends ChangeNotifier {
-  ChatController({required ChatApi chat, required this.userId}) : _chat = chat;
+  ChatController({
+    required ChatApi chat,
+    required this.userId,
+    AdventureApi? adventure,
+  }) : _chat = chat,
+       _adventure = adventure;
 
   static const _pollInterval = Duration(seconds: 3);
 
+  /// 選んだ発言の場所を覚えておく鍵（次に開いたときも同じ場所にする）。
+  static const targetKey = 'chat_target';
+
   final ChatApi _chat;
+  final AdventureApi? _adventure;
+
+  /// 今いるエリアを選べるか（エリアの API を渡されたときだけ）。
+  bool get canUseArea => _adventure != null;
+
+  ChatTarget _target = ChatTarget.bot;
+
+  /// 今の発言の場所。
+  ChatTarget get target => _target;
+
+  /// 場所を切り替えるたびに増やす（切り替える前に頼んだ読み直しの返事は捨てる）。
+  int _generation = 0;
 
   /// この端末の利用者 ID（自分の発言の判定に使う）。
   final String userId;
@@ -25,7 +51,11 @@ class ChatController extends ChangeNotifier {
   bool _refreshing = false;
   bool _refreshAgain = false;
 
-  String channelName = '';
+  String _botChannel = '';
+  String _areaChannel = '';
+
+  /// 今の場所のチャンネル名（まだ分からなければ空）。
+  String get channelName => _target == ChatTarget.bot ? _botChannel : _areaChannel;
 
   /// 読み直しに失敗したときの知らせ（つながらないなど）。読めたら消える。
   String? error;
@@ -43,6 +73,15 @@ class ChatController extends ChangeNotifier {
   List<DiscordMessage> get messages => List.unmodifiable(_messages);
 
   Future<void> initialize() async {
+    if (canUseArea) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getString(targetKey) == ChatTarget.area.name) _target = ChatTarget.area;
+      } catch (e) {
+        debugPrint('chat target error: $e');
+      }
+      if (_disposed) return;
+    }
     await Future.wait([refreshMessages(), _fetchChannelName()]);
     // 読んでいる間に画面が閉じられていたら、読み直しの時計は動かさない。
     if (_disposed) return;
@@ -55,11 +94,33 @@ class ChatController extends ChangeNotifier {
     try {
       final name = await _chat.fetchChannelName();
       if (_disposed) return;
-      channelName = name;
+      _botChannel = name;
       notifyListeners();
     } catch (e) {
       debugPrint('fetchChannelName error: $e');
     }
+  }
+
+  /// 発言の場所を切り替える。今の一覧を消して、新しい場所の発言を読み直す。選んだ場所は覚えておく。
+  Future<void> selectTarget(ChatTarget value) async {
+    if (value == _target || (value == ChatTarget.area && !canUseArea)) return;
+    _target = value;
+    _generation++;
+    _messages.clear();
+    error = null;
+    notifyListeners();
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.setString(targetKey, value.name))
+        .ignore();
+    await refreshMessages();
+  }
+
+  /// 今の場所の発言を読む（エリアのときは、チャンネル名も覚える）。
+  Future<List<DiscordMessage>> _fetch() async {
+    if (_target == ChatTarget.bot) return _chat.fetchMessages(me: userId);
+    final log = await _adventure!.log(me: userId);
+    _areaChannel = log.channel;
+    return log.messages;
   }
 
   /// 発言を読み直す。変わったときだけ画面に知らせる。
@@ -73,9 +134,26 @@ class ChatController extends ChangeNotifier {
     try {
       do {
         _refreshAgain = false;
-        final fresh = await _chat.fetchMessages(me: userId);
+        final generation = _generation;
+        final areaBefore = _areaChannel;
+        final List<DiscordMessage> fresh;
+        try {
+          fresh = await _fetch();
+        } catch (_) {
+          // 読んでいる間に場所を切り替えていたら、前の場所の失敗は知らせずに読み直す
+          if (generation != _generation) {
+            _refreshAgain = true;
+            continue;
+          }
+          rethrow;
+        }
         if (_disposed) return;
-        final changed = !listEquals(_messages, fresh);
+        // 読んでいる間に場所を切り替えていたら、この返事は捨てて読み直す
+        if (generation != _generation) {
+          _refreshAgain = true;
+          continue;
+        }
+        final changed = !listEquals(_messages, fresh) || areaBefore != _areaChannel;
         if (changed) {
           _messages
             ..clear()
@@ -100,7 +178,11 @@ class ChatController extends ChangeNotifier {
 
   /// 発言を送る。失敗したときは例外を投げるので、呼び出し側で知らせる。
   Future<void> sendMessage(String text) async {
-    await _chat.send(message: text, appUserId: userId);
+    if (_target == ChatTarget.area) {
+      await _adventure!.send(message: text, appUserId: userId);
+    } else {
+      await _chat.send(message: text, appUserId: userId);
+    }
     await refreshMessages();
   }
 

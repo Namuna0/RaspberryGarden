@@ -6,12 +6,14 @@ import '../models/command_catalog.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chat/chat_message_list.dart';
+import '../widgets/chat/chat_target_switch.dart';
 import '../widgets/command_list_sheet.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pill_input_bar.dart';
 
 /// チャット画面。Discord の部屋の発言を読み、ここから発言できる。
+/// 発言する場所は、Bot の部屋（仮置きのチャンネル）と今いるエリアのチャンネルから選べる。
 class ChatPage extends StatefulWidget {
   const ChatPage({
     super.key,
@@ -36,6 +38,7 @@ class _ChatPageState extends State<ChatPage> {
   late final ChatController _chat = ChatController(
     chat: widget.session.chat,
     userId: widget.session.userId,
+    adventure: widget.session.adventure,
   )
     ..active = widget.active
     ..addListener(_scrollToEnd);
@@ -196,6 +199,16 @@ class _ChatPageState extends State<ChatPage> {
         builder: (context, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: ChatTargetSwitch(
+                target: _chat.target,
+                onChanged: (value) {
+                  _chat.selectTarget(value);
+                  _focusNode.requestFocus();
+                },
+              ),
+            ),
             // 読み直せないとき（つながらないなど）は、ほかの画面と同じく上に知らせを出す
             if (_chat.error case final error?)
               Padding(
@@ -221,12 +234,18 @@ class _ChatPageState extends State<ChatPage> {
             CommandListButton(onTap: _openCommands),
             const SizedBox(width: 8),
             Expanded(
-              child: PillInputBar(
-                controller: _textCtrl,
-                focusNode: _focusNode,
-                hintText: 'メッセージを入力',
-                buttonIcon: Icons.send_rounded,
-                onSubmit: _send,
+              // 入力欄の案内に、今の発言の場所を出す
+              child: ListenableBuilder(
+                listenable: _chat,
+                builder: (context, _) => PillInputBar(
+                  controller: _textCtrl,
+                  focusNode: _focusNode,
+                  hintText: _chat.target == ChatTarget.area
+                      ? '今いるエリアに発言'
+                      : 'Botの部屋に発言',
+                  buttonIcon: Icons.send_rounded,
+                  onSubmit: _send,
+                ),
               ),
             ),
           ],
