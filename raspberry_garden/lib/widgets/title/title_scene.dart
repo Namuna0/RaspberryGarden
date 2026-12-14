@@ -147,8 +147,13 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                   fit: BoxFit.cover,
                   alignment: const Alignment(.54, -.06),
                 ),
-                // 登場のときに少し寄ったところから戻るだけで、その後は動かさない。
-                (t, art) => Transform.scale(scale: 1.0 + .03 * (1 - reveal(t, 0, 3.0)), child: art),
+                (t, art) => Transform.translate(
+                  offset: Offset(w * .012 * math.sin(t * .34), h * .006 * math.cos(t * .29)),
+                  child: Transform.scale(
+                    scale: 1.045 + .07 * (1 - reveal(t, 0, 4.2)) + .012 * math.sin(t * .277),
+                    child: art,
+                  ),
+                ),
               ),
               CustomPaint(painter: MorningLight(_time, sealCenter, sealD, logoCenter, logoW)),
               Positioned.fromRect(
@@ -183,12 +188,15 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                 rect: Rect.fromCenter(center: logoCenter, width: logoW, height: logoW * 482 / 1179),
                 child: _animate(_art(TitleScene.logo), (t, art) {
                   final enter = reveal(t, 1.5, 2.9);
-                  // 少し下から浮かび上がるだけ（揺れや光の筋は付けない）。
                   return Opacity(
                     opacity: enter,
                     child: Transform.translate(
-                      offset: Offset(0, logoW * .02 * (1 - enter)),
-                      child: art,
+                      offset: Offset(0, logoW * (.004 * math.sin(t * .9) - .035 * (1 - enter))),
+                      child: Transform.scale(
+                        scale: .96 + .04 * enter,
+                        // 最初の光は、ロゴが出そろった直後に一度流す。
+                        child: _shine(art, (t - 3.0) % 6.6 / 1.7),
+                      ),
                     ),
                   );
                 }),
@@ -245,7 +253,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
     );
   }
 
-  /// ウタレア。下からゆっくり現れ、その後は動かさない。
+  /// ウタレア。下からゆっくり現れ、その後は小さく揺れる。
   Widget _figureLayer(double figureW, {required bool featherLeft}) {
     final baked = _bakedFigure(featherLeft);
     final fallback = baked == null ? RepaintBoundary(child: _figure(featherLeft: featherLeft)) : null;
@@ -254,7 +262,10 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
       builder: (_, t, _) {
         final enter = reveal(t, .8, 2.8);
         return Transform.translate(
-          offset: Offset(0, figureW * .04 * (1 - enter)),
+          offset: Offset(
+            figureW * (.018 * (1 - enter) + .006 * math.sin(t * .62)),
+            figureW * (.07 * (1 - enter) + .008 * math.cos(t * .8)),
+          ),
           child: baked != null
               ? RawImage(
                   image: baked,
@@ -329,5 +340,19 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
       );
     }
     return image;
+  }
+
+  Widget _shine(Widget art, double phase) {
+    if (phase >= 1) return art;
+    final x = -1.6 + 3.2 * phase;
+    return ShaderMask(
+      blendMode: BlendMode.srcATop,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment(x - .25, -.24),
+        end: Alignment(x + .25, .24),
+        colors: const [Color(0x00FFFCE5), Color(0xC2FFFCE5), Color(0x00FFFCE5)],
+      ).createShader(bounds),
+      child: art,
+    );
   }
 }
