@@ -130,8 +130,9 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
           final logoW = wide ? math.min(sw * .48, sh * 1.06) : math.min(sw * .84, sh * .58);
           final logoCenter =
               safe.topLeft + Offset(sw * (wide ? .276 : .5), sh * (wide ? .40 : .193));
-          final sealD = wide ? math.min(sh * .83, sw * .57) : math.min(w * .96, sh * .52);
-          final sealCenter = wide ? Offset(w * .727, h * .468) : Offset(w / 2, h * .406);
+          // 魔法陣は縦でも横でも画面の中央に置き、画面いっぱいに近い大きさにする。
+          final sealD = wide ? math.min(sh * 1.0, sw * .8) : math.min(w * 1.14, sh * .6);
+          final sealCenter = wide ? Offset(w / 2, h * .5) : Offset(w / 2, h * .42);
           final figureW = wide
               ? math.min(h * .856, w * .697)
               : math.min(math.max(w * 1.042, h * .526), h * .668);
@@ -146,13 +147,8 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                   fit: BoxFit.cover,
                   alignment: const Alignment(.54, -.06),
                 ),
-                (t, art) => Transform.translate(
-                  offset: Offset(w * .012 * math.sin(t * .34), h * .006 * math.cos(t * .29)),
-                  child: Transform.scale(
-                    scale: 1.045 + .07 * (1 - reveal(t, 0, 4.2)) + .012 * math.sin(t * .277),
-                    child: art,
-                  ),
-                ),
+                // 登場のときに少し寄ったところから戻るだけで、その後は動かさない。
+                (t, art) => Transform.scale(scale: 1.0 + .03 * (1 - reveal(t, 0, 3.0)), child: art),
               ),
               CustomPaint(painter: MorningLight(_time, sealCenter, sealD, logoCenter, logoW)),
               Positioned.fromRect(
@@ -161,17 +157,14 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                   valueListenable: _time,
                   builder: (_, t, _) {
                     final enter = reveal(t, .3, 2.3);
-                    // 透明度は絵に直接かける（重ね描き用の層を作らない）。
+                    // ゆっくり回るだけにする。透明度は絵に直接かける（重ね描き用の層を作らない）。
                     return Transform.rotate(
-                      angle: t * .055 - (1 - enter) * .32,
-                      child: Transform.scale(
-                        scale: .86 + .14 * enter,
-                        child: Image.asset(
-                          TitleScene.emblem,
-                          fit: BoxFit.fill,
-                          excludeFromSemantics: true,
-                          opacity: AlwaysStoppedAnimation(enter * (.39 + .04 * math.sin(t * .7))),
-                        ),
+                      angle: t * .02,
+                      child: Image.asset(
+                        TitleScene.emblem,
+                        fit: BoxFit.fill,
+                        excludeFromSemantics: true,
+                        opacity: AlwaysStoppedAnimation(enter * .42),
                       ),
                     );
                   },
@@ -190,15 +183,12 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                 rect: Rect.fromCenter(center: logoCenter, width: logoW, height: logoW * 482 / 1179),
                 child: _animate(_art(TitleScene.logo), (t, art) {
                   final enter = reveal(t, 1.5, 2.9);
+                  // 少し下から浮かび上がるだけ（揺れや光の筋は付けない）。
                   return Opacity(
                     opacity: enter,
                     child: Transform.translate(
-                      offset: Offset(0, logoW * (.004 * math.sin(t * .9) - .035 * (1 - enter))),
-                      child: Transform.scale(
-                        scale: .96 + .04 * enter,
-                        // 最初の光は、ロゴが出そろった直後に一度流す。
-                        child: _shine(art, (t - 3.0) % 6.6 / 1.7),
-                      ),
+                      offset: Offset(0, logoW * .02 * (1 - enter)),
+                      child: art,
                     ),
                   );
                 }),
@@ -255,7 +245,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
     );
   }
 
-  /// ウタレア。下からゆっくり現れ、その後は小さく揺れる。
+  /// ウタレア。下からゆっくり現れ、その後は動かさない。
   Widget _figureLayer(double figureW, {required bool featherLeft}) {
     final baked = _bakedFigure(featherLeft);
     final fallback = baked == null ? RepaintBoundary(child: _figure(featherLeft: featherLeft)) : null;
@@ -264,10 +254,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
       builder: (_, t, _) {
         final enter = reveal(t, .8, 2.8);
         return Transform.translate(
-          offset: Offset(
-            figureW * (.018 * (1 - enter) + .006 * math.sin(t * .62)),
-            figureW * (.07 * (1 - enter) + .008 * math.cos(t * .8)),
-          ),
+          offset: Offset(0, figureW * .04 * (1 - enter)),
           child: baked != null
               ? RawImage(
                   image: baked,
@@ -342,19 +329,5 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
       );
     }
     return image;
-  }
-
-  Widget _shine(Widget art, double phase) {
-    if (phase >= 1) return art;
-    final x = -1.6 + 3.2 * phase;
-    return ShaderMask(
-      blendMode: BlendMode.srcATop,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment(x - .25, -.24),
-        end: Alignment(x + .25, .24),
-        colors: const [Color(0x00FFFCE5), Color(0xC2FFFCE5), Color(0x00FFFCE5)],
-      ).createShader(bounds),
-      child: art,
-    );
   }
 }
