@@ -130,8 +130,9 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
           final logoW = wide ? math.min(sw * .48, sh * 1.06) : math.min(sw * .84, sh * .58);
           final logoCenter =
               safe.topLeft + Offset(sw * (wide ? .276 : .5), sh * (wide ? .40 : .193));
-          final sealD = wide ? math.min(sh * .83, sw * .57) : math.min(w * .96, sh * .52);
-          final sealCenter = wide ? Offset(w * .727, h * .468) : Offset(w / 2, h * .406);
+          // 魔法陣は縦でも横でも画面の中央に置き、画面いっぱいに近い大きさにする。
+          final sealD = wide ? math.min(sh * 1.0, sw * .8) : math.min(w * 1.14, sh * .6);
+          final sealCenter = wide ? Offset(w / 2, h * .5) : Offset(w / 2, h * .42);
           final figureW = wide
               ? math.min(h * .856, w * .697)
               : math.min(math.max(w * 1.042, h * .526), h * .668);
@@ -161,17 +162,14 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                   valueListenable: _time,
                   builder: (_, t, _) {
                     final enter = reveal(t, .3, 2.3);
-                    // 透明度は絵に直接かける（重ね描き用の層を作らない）。
+                    // ゆっくり回るだけにする。透明度は絵に直接かける（重ね描き用の層を作らない）。
                     return Transform.rotate(
-                      angle: t * .055 - (1 - enter) * .32,
-                      child: Transform.scale(
-                        scale: .86 + .14 * enter,
-                        child: Image.asset(
-                          TitleScene.emblem,
-                          fit: BoxFit.fill,
-                          excludeFromSemantics: true,
-                          opacity: AlwaysStoppedAnimation(enter * (.39 + .04 * math.sin(t * .7))),
-                        ),
+                      angle: t * .02,
+                      child: Image.asset(
+                        TitleScene.emblem,
+                        fit: BoxFit.fill,
+                        excludeFromSemantics: true,
+                        opacity: AlwaysStoppedAnimation(enter * .42),
                       ),
                     );
                   },
