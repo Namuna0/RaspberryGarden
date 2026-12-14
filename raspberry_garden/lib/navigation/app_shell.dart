@@ -36,6 +36,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
   AppSection _section = AppSection.chat;
 
+  /// 一度でも開いた画面。開くまでは作らない（起動時に全画面のデータや大きな地図を読まない）。
+  final _visited = <AppSection>{AppSection.chat};
+
   /// アプリが前に出ているか。裏に回ったら、どの画面も読み直しを止める（通信と電池を使わない）。
   bool _foreground = appInForeground(SchedulerBinding.instance.lifecycleState);
 
@@ -65,7 +68,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
   void _show(AppSection section) {
     _close();
-    setState(() => _section = section);
+    setState(() {
+      _section = section;
+      _visited.add(section);
+    });
   }
 
   @override
@@ -76,7 +82,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
         children: [
           IndexedStack(
             index: _section.index,
-            children: [for (final section in AppSection.values) _page(section)],
+            children: [
+              for (final section in AppSection.values)
+                _visited.contains(section) ? _page(section) : const SizedBox.shrink(),
+            ],
           ),
           Positioned(
             top: 0,

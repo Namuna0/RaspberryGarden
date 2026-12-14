@@ -19,7 +19,7 @@ class SplashPage extends StatefulWidget {
 class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateMixin {
   late final AnimationController _fade = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    duration: const Duration(milliseconds: 450),
   );
   bool _tapped = false;
   Offset? _touch;
@@ -60,7 +60,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
             children: [
               const TitleScene(),
               if (_touch case final point?) CustomPaint(painter: StartLight(_fade, point)),
-              WhiteFadeOverlay(animation: _fade, curve: Curves.easeIn),
+              WhiteFadeOverlay(animation: _fade, curve: Curves.easeInCubic),
             ],
           ),
         ),

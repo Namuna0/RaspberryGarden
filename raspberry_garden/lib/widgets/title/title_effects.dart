@@ -21,13 +21,23 @@ abstract class _TimedPainting extends CustomPainter {
   bool shouldRepaint(covariant _TimedPainting oldDelegate) => clock != oldDelegate.clock;
 }
 
-void _light(Canvas canvas, Offset center, double radius, Color color) {
-  if (radius <= 0) return;
-  canvas.drawCircle(
-    center,
-    radius,
-    Paint()..shader = ui.Gradient.radial(center, radius, [color, color.withValues(alpha: 0)]),
-  );
+// 光のにじみは色ごとに一度だけ作り、位置と大きさは描くときに変える（毎フレーム作り直さない）。
+final _glows = <Color, ui.Shader>{};
+final _glowPaint = Paint();
+
+void _light(Canvas canvas, Offset center, double radius, Color color, [double opacity = 1]) {
+  if (radius <= 0 || opacity <= 0) return;
+  _glowPaint
+    ..shader = _glows.putIfAbsent(
+      color,
+      () => ui.Gradient.radial(Offset.zero, 1, [color, color.withValues(alpha: 0)]),
+    )
+    ..color = Colors.black.withValues(alpha: opacity.clamp(0.0, 1.0));
+  canvas.save();
+  canvas.translate(center.dx, center.dy);
+  canvas.scale(radius);
+  canvas.drawCircle(Offset.zero, 1, _glowPaint);
+  canvas.restore();
 }
 
 void _diamond(Canvas canvas, Offset center, double r, Color color) {
@@ -52,6 +62,9 @@ class MorningLight extends _TimedPainting {
   final Offset logo;
   final double logoWidth;
 
+  static final _sky = Paint();
+  static Size? _skySize;
+
   @override
   bool shouldRepaint(MorningLight oldDelegate) =>
       super.shouldRepaint(oldDelegate) ||
@@ -65,16 +78,16 @@ class MorningLight extends _TimedPainting {
     final t = time;
     final w = size.width, h = size.height;
     final sky = Offset.zero & size;
-    canvas.drawRect(
-      sky,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x98FFF8F9), Color(0x5AFFF6EB), Color(0x14FFE8EC), Color(0x5A9D4362)],
-          stops: [0, .34, .72, 1],
-        ).createShader(sky),
-    );
+    if (_skySize != size) {
+      _skySize = size;
+      _sky.shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0x98FFF8F9), Color(0x5AFFF6EB), Color(0x14FFE8EC), Color(0x5A9D4362)],
+        stops: [0, .34, .72, 1],
+      ).createShader(sky);
+    }
+    canvas.drawRect(sky, _sky);
 
     // 林の向こうから差し込む、幅と速さの違う光の帯。
     canvas.save();
@@ -105,8 +118,8 @@ class MorningLight extends _TimedPainting {
     canvas.scale(1, .52);
     _light(canvas, Offset.zero, logoWidth * .89, const Color(0xEFFFFCF9));
     canvas.restore();
-    if (t < 1.45) {
-      canvas.drawColor(_cream.withValues(alpha: .9 * (1 - reveal(t, 0, 1.45))), BlendMode.srcOver);
+    if (t < 1.8) {
+      canvas.drawColor(_cream.withValues(alpha: .9 * (1 - reveal(t, 0, 1.8))), BlendMode.srcOver);
     }
   }
 }
@@ -126,7 +139,7 @@ class AstralRing extends _TimedPainting {
   @override
   void paint(Canvas canvas, Size size) {
     final t = time;
-    final enter = reveal(t, .17, 1.94);
+    final enter = reveal(t, .45, 2.4);
     if (enter == 0) return;
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -143,7 +156,7 @@ class AstralRing extends _TimedPainting {
       pen,
     );
     // 一周ごとに中心から細い光の輪が広がる。
-    final wave = (t - .52) % 5.8 / 1.85;
+    final wave = (t - 2.4) % 5.8 / 1.85;
     if (wave < 1) {
       final progress = Curves.easeOut.transform(wave);
       pen.color = _cream.withValues(alpha: .8 * (1 - progress));
@@ -172,7 +185,7 @@ class AstralRing extends _TimedPainting {
     for (var i = 0; i < 3; i++) {
       final point = Offset.fromDirection(i * _turn / 3 + t * .63, r);
       final pulse = (1 + math.sin(t * 3 + i * 2)) * .5;
-      _light(canvas, point, 10 + 12 * pulse, const Color(0xFFFFEBAC).withValues(alpha: enter));
+      _light(canvas, point, 10 + 12 * pulse, const Color(0xFFFFEBAC), enter);
       _diamond(canvas, point, 6 + 7 * pulse, Colors.white.withValues(alpha: enter));
     }
     canvas.restore();
@@ -188,6 +201,14 @@ class GardenBreeze extends _TimedPainting {
     ..quadraticBezierTo(-.05, -1, 0, -.7)
     ..quadraticBezierTo(.16, -1, .37, -.92)
     ..cubicTo(.92, -.57, .5, .59, 0, 1);
+  // 花びらの色は一度だけ作り、濃さだけを変える。
+  static final _petalPaint = Paint()
+    ..shader = ui.Gradient.linear(
+      const Offset(-.55, -.92),
+      const Offset(.3, 1),
+      const [_cream, Color(0xFFFFCCDF), Color(0xFFEA739E)],
+      const [0, .55, 1],
+    );
   static final _wing = Path()
     ..moveTo(0, 0)
     ..cubicTo(.15, -.71, .92, -1.13, 1, -.83)
@@ -199,7 +220,7 @@ class GardenBreeze extends _TimedPainting {
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height, t = time;
     final k = (size.shortestSide / 390).clamp(.76, 1.45);
-    final enter = reveal(t, .1, 1.6);
+    final enter = reveal(t, .6, 2.6);
     final dust = Paint();
     for (var i = 0; i < 44; i++) {
       final phase = i * 2.397;
@@ -211,12 +232,7 @@ class GardenBreeze extends _TimedPainting {
       dust.color = _cream.withValues(alpha: alpha);
       canvas.drawCircle(center, k * (.75 + pulse * 1.34), dust);
       if (i % 3 == 0) {
-        _light(
-          canvas,
-          center,
-          k * (6 + 10 * pulse),
-          const Color(0xFFFFE39B).withValues(alpha: .65 * alpha),
-        );
+        _light(canvas, center, k * (6 + 10 * pulse), const Color(0xFFFFE39B), .65 * alpha);
         _diamond(canvas, center, k * (2 + 7 * pulse), dust.color);
       }
     }
@@ -247,22 +263,12 @@ class GardenBreeze extends _TimedPainting {
       final roll = phase + t * (1.55 + 1.4 * f);
       final length = k * (3 + 6 * f + (i % 7 == 0 ? 5 : 0));
       final opacity = enter * (i % 7 == 0 ? .62 : .90);
-      final petalPaint = Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(-.55, -.92),
-          const Offset(.3, 1),
-          [
-            _cream.withValues(alpha: opacity),
-            const Color(0xFFFFCCDF).withValues(alpha: opacity),
-            const Color(0xFFEA739E).withValues(alpha: opacity),
-          ],
-          const [0, .55, 1],
-        );
+      _petalPaint.color = Colors.black.withValues(alpha: opacity);
       canvas.save();
       canvas.translate(p.dx, p.dy);
       canvas.rotate(roll * .58 + .45 * math.sin(roll));
       canvas.scale(length * (.13 + .87 * math.cos(roll).abs()), length);
-      canvas.drawPath(_petal, petalPaint);
+      canvas.drawPath(_petal, _petalPaint);
       canvas.restore();
     }
   }
@@ -271,7 +277,7 @@ class GardenBreeze extends _TimedPainting {
     canvas.save();
     canvas.translate(center.dx, center.dy + 3 * math.sin(t * 5));
     canvas.rotate(angle);
-    _light(canvas, Offset.zero, r * 2, const Color(0xFFFFE8BD).withValues(alpha: opacity * .67));
+    _light(canvas, Offset.zero, r * 2, const Color(0xFFFFE8BD), opacity * .67);
     final flap = .18 + .82 * (.5 + .5 * math.sin(t * 16 + .9 * math.cos(t * 4)));
     final wing = Paint()
       ..shader = ui.Gradient.linear(
@@ -304,7 +310,7 @@ class GardenFrame extends _TimedPainting {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = reveal(time, .12, 1.54);
+    final p = reveal(time, 1.9, 3.1);
     if (p == 0) return;
     final rect = (Offset.zero & size).deflate(10);
     if (rect.shortestSide < 110) return;
@@ -381,12 +387,11 @@ class StartRibbon extends _TimedPainting {
         end: Alignment.bottomCenter,
         colors: [Color(0xFFFFFEF4), Color(0xF5FFF6EE), Color(0xF4FFD5E3)],
       ).createShader(bounds);
-    canvas.drawRRect(
-      shape,
-      Paint()
-        ..color = const Color(0x6F873353)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
+    // 影はぼかしを使わず、薄い色を少しずつ広げて重ねる。
+    final shadow = Paint()..color = const Color(0x1A873353);
+    for (final spread in const [2.0, 5.0, 8.0, 11.0]) {
+      canvas.drawRRect(shape.inflate(spread).shift(const Offset(0, 1.5)), shadow);
+    }
     canvas.drawRRect(shape, base);
     final edge = Paint()
       ..style = PaintingStyle.stroke

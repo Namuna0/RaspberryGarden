@@ -17,7 +17,7 @@ abstract final class AppColors {
   static const blush = Color(0xFFFFD6E3);
   static const petal = Color(0xFFFFEEF6);
   static const cream = Color(0xFFFFFBFC);
-  static const descriptionOpacity = 0.82;
+  static const descriptionOpacity = 0.70;
   static const wallpaperTint = Color(0x77FFFAFD);
   static const thread = Color(0xFFFFDCEC);
   static const gilt = Color(0xFFFFAEAA);
@@ -80,7 +80,7 @@ abstract final class AppTheme {
 }
 
 /// 透明なカードと通常の紙面で、縁と影の強さをそろえる。
-BoxDecoration glassCard({double radius = 20, double opacity = 0.90, Color color = Colors.white}) {
+BoxDecoration glassCard({double radius = 20, double opacity = 0.82, Color color = Colors.white}) {
   return BoxDecoration(
     color: color.withValues(alpha: opacity),
     borderRadius: BorderRadius.circular(radius),

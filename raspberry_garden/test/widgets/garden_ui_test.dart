@@ -51,7 +51,7 @@ void main() {
     for (final type in [DataCard, CreationSection, InfoCard, BattleResultCard]) {
       final card = find.descendant(of: find.byType(type), matching: find.byType(Container)).first;
       final paper = tester.widget<Container>(card).decoration! as BoxDecoration;
-      expect(paper.color, AppColors.cream.withValues(alpha: 0.82), reason: '$type');
+      expect(paper.color, AppColors.cream.withValues(alpha: AppColors.descriptionOpacity), reason: '$type');
     }
   });
 

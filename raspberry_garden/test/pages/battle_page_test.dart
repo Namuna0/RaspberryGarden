@@ -238,11 +238,25 @@ void main() {
     expect(find.text('《噛みつき》'), findsNothing);
     expect(find.text('49 目標値30'), findsOneWidget);
 
+    // 覚えていた達成値と Bot の今の値が違えば、今の値を出す（前の行動のロールを残さない）
+    status = {
+      ..._status(seq: 2),
+      'counterRoot': 'E',
+      'counterRoll': {'roll': 63, 'target': 20, 'ok': true},
+    };
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('49 目標値30'), findsNothing);
+    expect(find.text('63 目標値20'), findsOneWidget);
+
     // カウンターの受付が終わったら消す
     status = {..._status(seq: 2), 'counterRoot': ''};
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('49 目標値30'), findsNothing);
+    expect(find.text('63 目標値20'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

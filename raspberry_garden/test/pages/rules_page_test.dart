@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/rulebook.dart';
 import 'package:raspberry_garden/pages/rules_page.dart';
+import 'package:raspberry_garden/theme/app_theme.dart';
 
 List<RuleBook> _books() => [
   RuleBook.parse('基本', '''* ''❖1.1 ダイスについて❖''
@@ -52,7 +53,7 @@ void main() {
         )
         .first;
     final paper = tester.widget<Container>(card).decoration! as BoxDecoration;
-    expect(paper.color!.a, closeTo(0.82, 0.001));
+    expect(paper.color!.a, closeTo(AppColors.descriptionOpacity, 0.001));
     expect(tester.widget<Image>(find.byType(Image).first).color, isNull);
   });
 

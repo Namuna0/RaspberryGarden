@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
+import 'battle_cue.dart';
 import 'battle_events.dart';
 import 'battle_dice.dart';
 import 'battle_floats.dart';
@@ -78,8 +79,25 @@ class BattleUnit extends StatelessWidget {
     ];
     final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
     // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
-    final pills = callouts.where((c) => c.impact == null).toList();
+    final pills = callouts.where((c) => !c.isOutcome).toList();
     final impacts = callouts.where((c) => c.impact != null).toList();
+    // 演出（動きと光）。使った人の分（スキル）と、受けた人の分（回復・状態・戦闘不能）を1つずつ出す。
+    final acted = pills.where((c) => c.cue != null).toList();
+    final received = callouts
+        .where((c) => c.impact == null && (c.cue?.outcome ?? false))
+        .toList();
+    final actCue = acted.isEmpty ? null : acted.last;
+    final gotCue = received.isEmpty ? null : received.last;
+    // 肖像の動きは、新しいほう（番号の大きいほう）を使う。
+    final moving = actCue == null || (gotCue != null && gotCue.id > actCue.id)
+        ? gotCue
+        : actCue;
+    // サイコロを転がす行動は、止まって成否が分かってから動く（受けた人の分は、画面の側で待ってから届く）。
+    Duration delayOf(BattleCallout c) => c.isOutcome || c.roll == null
+        ? Duration.zero
+        : BattleCueTiming.afterRoll;
+    // 中央から離れる向き（下の列は 1、上の列は -1）。
+    final away = enemy ? -1.0 : 1.0;
     // 前は戦場の中央の側。エネミー（上の列）は下へ、味方（下の列）は上へ出る。
     final forward = actor.approached;
     final lift = enemy
@@ -110,13 +128,39 @@ class BattleUnit extends StatelessWidget {
                       children: [
                         Opacity(
                           opacity: defeated ? 0.4 : 1,
-                          child: hits.isEmpty
-                              ? portrait
-                              : _Shake(
+                          // 受けたダメージがあれば揺れを優先する（防御しても通った分）。
+                          child: hits.isNotEmpty
+                              ? _Shake(
                                   key: ValueKey(hits.last),
+                                  child: portrait,
+                                )
+                              : moving == null
+                              ? portrait
+                              : BattleCueMotionView(
+                                  key: ValueKey('cueMove${moving.id}'),
+                                  motion: moving.cue!.motion,
+                                  delay: delayOf(moving),
+                                  away: away,
                                   child: portrait,
                                 ),
                         ),
+                        for (final c in [?actCue, ?gotCue])
+                          if (c.cue!.shape != BattleCueShape.none)
+                            Positioned(
+                              key: ValueKey('cueAt${c.id}'),
+                              left: -_ImpactBurst.overhang,
+                              top: -_ImpactBurst.overhang,
+                              right: -_ImpactBurst.overhang,
+                              bottom: -_ImpactBurst.overhang,
+                              child: BattleCueOverlay(
+                                key: ValueKey('cue${c.id}'),
+                                cue: c.cue!,
+                                portrait: _Portrait._size,
+                                overhang: _ImpactBurst.overhang,
+                                delay: delayOf(c),
+                                away: away,
+                              ),
+                            ),
                         // ACT（行動に使う大事な値）は、アイコンのすぐ下に付ける。アイコンと一緒に前へ出る。
                         Positioned(
                           left: -24,
@@ -134,9 +178,12 @@ class BattleUnit extends StatelessWidget {
                             bottom: -_ImpactBurst.overhang,
                             child: _ImpactBurst(
                               key: ValueKey(impacts.last.id),
-                              color: impacts.last.impact == BattleImpact.magic
-                                  ? _impactMagic
-                                  : _impactPhysical,
+                              // 色はスキルの属性（カテゴリー）。分からなければ〈物理〉は赤、〈魔法〉は青。
+                              color:
+                                  impacts.last.cue?.color ??
+                                  (impacts.last.impact == BattleImpact.magic
+                                      ? _impactMagic
+                                      : _impactPhysical),
                               slash:
                                   impacts.last.impact != BattleImpact.magic,
                             ),
@@ -190,6 +237,22 @@ class BattleUnit extends StatelessWidget {
                           key: ValueKey(f.id),
                           text: f.text,
                           color: f.heal ? _heal : _damage,
+                        ),
+                      ),
+                    ),
+                  // 付いた状態の名前は、小さな文字で浮かべる（良いものは金、悪いものは紫）。
+                  for (final c in received.where((c) => c.cue!.label.isNotEmpty))
+                    Positioned(
+                      key: ValueKey('stateAt${c.id}'),
+                      top: 34,
+                      left: -20,
+                      right: -20,
+                      child: Center(
+                        child: _FloatText(
+                          key: ValueKey('state${c.id}'),
+                          text: c.cue!.label,
+                          color: c.cue!.color,
+                          size: 13,
                         ),
                       ),
                     ),
@@ -709,10 +772,18 @@ class _ActBadge extends StatelessWidget {
 
 /// 数字が跳ねてから上へ浮かんで消える演出。白い縁取りで、どの背景でも読めるようにする。
 class _FloatText extends StatelessWidget {
-  const _FloatText({super.key, required this.text, required this.color});
+  const _FloatText({
+    super.key,
+    required this.text,
+    required this.color,
+    this.size = 26,
+  });
 
   final String text;
   final Color color;
+
+  /// 文字の大きさ（ダメージの数字は大きく、状態の名前は小さく）。
+  final double size;
 
   /// 演出の長さ（戦場の側で、この後に数字を消す）。
   static const duration = Duration(milliseconds: 1800);
@@ -748,13 +819,15 @@ class _FloatText extends StatelessWidget {
           Text(
             text,
             style: _style.copyWith(
+              fontSize: size,
               foreground: Paint()
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 5
                 ..color = Colors.white,
             ),
           ),
-          Text(text, style: _style.copyWith(color: color)),
+          Text(text, style: _style.copyWith(
+              fontSize: size,color: color)),
         ],
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/widgets/battle/battle_cue.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
 import 'package:raspberry_garden/widgets/battle/battle_events.dart';
 import 'package:raspberry_garden/widgets/battle/battle_floats.dart';
@@ -30,6 +31,115 @@ const _milfy = BattleActor(
 );
 
 void main() {
+  testWidgets('スキルの演出：サイコロが止まってから肖像が動き、光が出る（ダメージがあれば揺れを優先）', (tester) async {
+    const motions = [
+      BattleCueMotion.lunge,
+      BattleCueMotion.cast,
+      BattleCueMotion.shoot,
+      BattleCueMotion.dodge,
+      BattleCueMotion.guard,
+      BattleCueMotion.slump,
+    ];
+    for (final motion in motions) {
+      await tester.pumpWidget(
+        _host(
+          BattleUnit(
+            actor: _milfy,
+            callouts: [
+              BattleCallout(
+                id: 7 + motion.index,
+                text: 'カウンター成功',
+                tone: BattleTone.success,
+                actorId: 'p1',
+                roll: 60,
+                rollTarget: 30,
+                cue: BattleCue(motion: motion, shape: BattleCueShape.ring),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.byType(BattleCueMotionView), findsOneWidget);
+      expect(find.byType(BattleCueOverlay), findsOneWidget);
+      // サイコロが止まるまでは動かず、その後に動いて、元の位置へ戻る
+      final rest = tester.getRect(find.text('ミ'));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.getRect(find.text('ミ')), rest, reason: '$motion');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.getRect(find.text('ミ')), isNot(rest), reason: '$motion');
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('ミ')), rest, reason: '$motion');
+    }
+
+    // 防御しても通ったダメージがあるときは、揺れを出す（盾の光は出す）
+    await tester.pumpWidget(
+      _host(
+        const BattleUnit(
+          actor: _milfy,
+          callouts: [
+            BattleCallout(
+              id: 20,
+              text: 'カウンター成功',
+              tone: BattleTone.success,
+              actorId: 'p1',
+              cue: BattleCue(
+                motion: BattleCueMotion.guard,
+                shape: BattleCueShape.shield,
+              ),
+            ),
+            BattleCallout(
+              id: 21,
+              text: '',
+              tone: BattleTone.neutral,
+              actorId: 'p1',
+              impact: BattleImpact.physical,
+              amount: 5,
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.byType(BattleCueMotionView), findsNothing);
+    expect(find.byType(BattleCueOverlay), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('受けた結果の演出：回復・状態・戦闘不能は、吹き出しを出さずに光と動きだけを出す', (tester) async {
+    BattleEvent ev(String kind, {bool? ok, String text = ''}) =>
+        BattleEvent.fromJson({'seq': 1, 'kind': kind, 'actorId': 'p1', 'ok': ok, 'text': text});
+    final cues = [
+      BattleCue.forEvent(ev('heal'))!,
+      BattleCue.forEvent(ev('state', ok: true, text: '加護'))!,
+      BattleCue.forEvent(ev('state', ok: false, text: '毒'))!,
+      BattleCue.forEvent(ev('down'))!,
+    ];
+    for (final (i, cue) in cues.indexed) {
+      await tester.pumpWidget(
+        _host(
+          BattleUnit(
+            actor: _milfy,
+            callouts: [
+              BattleCallout(
+                id: 30 + i,
+                text: '',
+                tone: BattleTone.neutral,
+                actorId: 'p1',
+                cue: cue,
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(cue.outcome, isTrue);
+      expect(find.byType(BattleCueOverlay), findsOneWidget);
+      expect(find.byType(BattleCueMotionView), findsOneWidget);
+      // 状態の名前は小さく浮かぶ
+      if (cue.label.isNotEmpty) expect(find.text(cue.label), findsWidgets);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('資源の並びは HP・SAN ／ SP・MP（Bot の返す順が違っても）', (tester) async {
     await tester.pumpWidget(_host(const BattleUnit(actor: _milfy)));
 

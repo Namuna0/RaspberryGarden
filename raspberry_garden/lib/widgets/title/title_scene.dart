@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -9,10 +10,10 @@ import 'title_effects.dart';
 class TitleScene extends StatefulWidget {
   const TitleScene({super.key});
 
-  static const garden = 'assets/images/title_garden.png';
-  static const emblem = 'assets/images/title_emblem.png';
-  static const utarea = 'assets/images/title_utarea.png';
-  static const logo = 'assets/images/title_logo.png';
+  static const garden = 'assets/images/title_garden.webp';
+  static const emblem = 'assets/images/title_emblem.webp';
+  static const utarea = 'assets/images/title_utarea.webp';
+  static const logo = 'assets/images/title_logo.webp';
   static const artwork = [garden, emblem, utarea, logo];
 
   @override
@@ -20,11 +21,35 @@ class TitleScene extends StatefulWidget {
 }
 
 class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateMixin {
-  final _time = ValueNotifier<double>(0);
+  /// 絵の読み込みと最初の描画が落ち着いてから登場が始まるよう、時計は少し手前から進める。
+  static const _lead = -.3;
+
+  /// 全ての層が登場し終えた時刻（動きを減らす設定ではここで止める）。
+  static const _settled = 4.5;
+
+  /// ウタレアは庭と紋章が透けて見える濃さにする。
+  static const _figureOpacity = .52;
+
+  final _time = ValueNotifier<double>(_lead);
   late final Ticker _ticker;
-  double _start = 0;
+  double _start = _lead;
   bool _ready = false;
   bool _reduceMotion = false;
+
+  // ウタレアの絵の縁のぼかしは一度だけ焼き込む（毎フレームのマスク合成をなくす）。
+  ui.Image? _figureSource;
+  final _figures = <bool, ui.Image>{};
+  ImageStream? _figureStream;
+  late final _figureListener = ImageStreamListener((info, _) {
+    _figureSource?.dispose();
+    _figureSource = info.image.clone();
+    info.dispose();
+    for (final image in _figures.values) {
+      image.dispose();
+    }
+    _figures.clear();
+    if (mounted) setState(() {});
+  });
 
   @override
   void initState() {
@@ -37,7 +62,11 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
       await Future.wait([
         for (final path in TitleScene.artwork) precacheImage(AssetImage(path), context),
       ]);
+      // 本編の背景も先に読んでおく（タップ後の切り替えで待たせない）。
+      if (mounted) precacheImage(const AssetImage('assets/images/main.webp'), context).ignore();
       if (!mounted) return;
+      _figureStream = const AssetImage(TitleScene.utarea).resolve(createLocalImageConfiguration(context))
+        ..addListener(_figureListener);
       _ready = true;
       _syncClock();
     });
@@ -53,7 +82,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
   void _syncClock() {
     if (_reduceMotion) {
       _ticker.stop();
-      _time.value = 3.2;
+      _time.value = _settled;
     } else if (_ready && !_ticker.isActive) {
       _start = _time.value;
       _ticker.start();
@@ -62,6 +91,11 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _figureStream?.removeListener(_figureListener);
+    _figureSource?.dispose();
+    for (final image in _figures.values) {
+      image.dispose();
+    }
     _ticker.dispose();
     _time.dispose();
     super.dispose();
@@ -93,7 +127,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
           if (safe.isEmpty) return const SizedBox.shrink();
           final sw = safe.width;
           final sh = safe.height;
-          final logoW = wide ? math.min(sw * .48, sh * 1.06) : math.min(sw * .89, sh * .61);
+          final logoW = wide ? math.min(sw * .48, sh * 1.06) : math.min(sw * .84, sh * .58);
           final logoCenter =
               safe.topLeft + Offset(sw * (wide ? .276 : .5), sh * (wide ? .40 : .193));
           final sealD = wide ? math.min(sh * .83, sw * .57) : math.min(w * .96, sh * .52);
@@ -115,7 +149,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                 (t, art) => Transform.translate(
                   offset: Offset(w * .012 * math.sin(t * .34), h * .006 * math.cos(t * .29)),
                   child: Transform.scale(
-                    scale: 1.045 + .096 * (1 - reveal(t, 0, 3.8)) + .012 * math.sin(t * .277),
+                    scale: 1.045 + .07 * (1 - reveal(t, 0, 4.2)) + .012 * math.sin(t * .277),
                     child: art,
                   ),
                 ),
@@ -123,16 +157,25 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
               CustomPaint(painter: MorningLight(_time, sealCenter, sealD, logoCenter, logoW)),
               Positioned.fromRect(
                 rect: Rect.fromCenter(center: sealCenter, width: sealD, height: sealD),
-                child: _animate(_art(TitleScene.emblem), (t, art) {
-                  final enter = reveal(t, .08, 1.9);
-                  return Opacity(
-                    opacity: enter * (.39 + .045 * math.sin(t * 1.1)),
-                    child: Transform.rotate(
-                      angle: t * .055 - (1 - enter) * .53,
-                      child: Transform.scale(scale: .74 + .26 * enter, child: art),
-                    ),
-                  );
-                }),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _time,
+                  builder: (_, t, _) {
+                    final enter = reveal(t, .3, 2.3);
+                    // 透明度は絵に直接かける（重ね描き用の層を作らない）。
+                    return Transform.rotate(
+                      angle: t * .055 - (1 - enter) * .32,
+                      child: Transform.scale(
+                        scale: .86 + .14 * enter,
+                        child: Image.asset(
+                          TitleScene.emblem,
+                          fit: BoxFit.fill,
+                          excludeFromSemantics: true,
+                          opacity: AlwaysStoppedAnimation(enter * (.39 + .04 * math.sin(t * .7))),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
               CustomPaint(painter: AstralRing(_time, sealCenter, sealD)),
               Positioned(
@@ -140,29 +183,21 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                 bottom: -figureW * .047,
                 width: figureW,
                 height: figureW * 1400 / 1179,
-                child: _animate(_figure(featherLeft: figureW * .97 < w), (t, art) {
-                  final enter = reveal(t, .26, 2.16);
-                  return Transform.translate(
-                    offset: Offset(
-                      figureW * (.034 * (1 - enter) + .007 * math.sin(t * .76)),
-                      figureW * (.111 * (1 - enter) + .009 * math.cos(t * .96)),
-                    ),
-                    child: Opacity(opacity: .89 * enter, child: art),
-                  );
-                }),
+                child: _figureLayer(figureW, featherLeft: figureW * .97 < w),
               ),
               CustomPaint(painter: GardenBreeze(_time)),
               Positioned.fromRect(
                 rect: Rect.fromCenter(center: logoCenter, width: logoW, height: logoW * 482 / 1179),
                 child: _animate(_art(TitleScene.logo), (t, art) {
-                  final enter = reveal(t, .46, 1.76);
+                  final enter = reveal(t, 1.5, 2.9);
                   return Opacity(
                     opacity: enter,
                     child: Transform.translate(
-                      offset: Offset(0, logoW * (.005 * math.sin(t * 1.16) - .06 * (1 - enter))),
+                      offset: Offset(0, logoW * (.004 * math.sin(t * .9) - .035 * (1 - enter))),
                       child: Transform.scale(
-                        scale: .925 + .075 * enter,
-                        child: _shine(art, (t - 1.4) % 6.6 / 1.7),
+                        scale: .96 + .04 * enter,
+                        // 最初の光は、ロゴが出そろった直後に一度流す。
+                        child: _shine(art, (t - 3.0) % 6.6 / 1.7),
                       ),
                     ),
                   );
@@ -196,7 +231,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
                     ),
                   ),
                   (t, label) {
-                    final enter = reveal(t, 1.2, 2.12);
+                    final enter = reveal(t, 2.3, 3.1);
                     return Opacity(
                       opacity: enter,
                       child: Transform.translate(
@@ -220,7 +255,71 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
     );
   }
 
-  // 原画の上端と、横画面で見える左端を庭の光になじませる。
+  /// ウタレア。下からゆっくり現れ、その後は小さく揺れる。
+  Widget _figureLayer(double figureW, {required bool featherLeft}) {
+    final baked = _bakedFigure(featherLeft);
+    final fallback = baked == null ? RepaintBoundary(child: _figure(featherLeft: featherLeft)) : null;
+    return ValueListenableBuilder<double>(
+      valueListenable: _time,
+      builder: (_, t, _) {
+        final enter = reveal(t, .8, 2.8);
+        return Transform.translate(
+          offset: Offset(
+            figureW * (.018 * (1 - enter) + .006 * math.sin(t * .62)),
+            figureW * (.07 * (1 - enter) + .008 * math.cos(t * .8)),
+          ),
+          child: baked != null
+              ? RawImage(
+                  image: baked,
+                  fit: BoxFit.fill,
+                  opacity: AlwaysStoppedAnimation(_figureOpacity * enter),
+                )
+              : Opacity(opacity: _figureOpacity * enter, child: fallback),
+        );
+      },
+    );
+  }
+
+  /// 縁をぼかした絵を一度だけ作る。元の絵をまだ読めていなければ null。
+  ui.Image? _bakedFigure(bool featherLeft) {
+    final source = _figureSource;
+    if (source == null) return null;
+    return _figures.putIfAbsent(featherLeft, () {
+      final bounds = Rect.fromLTWH(0, 0, source.width.toDouble(), source.height.toDouble());
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, bounds);
+      canvas.saveLayer(bounds, Paint());
+      canvas.drawImage(source, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
+      final mask = Paint()..blendMode = BlendMode.dstIn;
+      canvas.drawRect(
+        bounds,
+        mask
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.transparent, Colors.white],
+            stops: [.058, .124],
+          ).createShader(bounds),
+      );
+      if (featherLeft) {
+        canvas.drawRect(
+          bounds,
+          mask
+            ..shader = const LinearGradient(
+              colors: [Colors.transparent, Colors.white],
+              stops: [0, .245],
+            ).createShader(bounds),
+        );
+      }
+      canvas.restore();
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(source.width, source.height);
+      picture.dispose();
+      return image;
+    });
+  }
+
+  // 原画の上端と、横画面で見える左端を庭の光になじませる（焼き込んだ絵ができるまでの表示）。
   Widget _figure({required bool featherLeft}) {
     Widget image = ShaderMask(
       blendMode: BlendMode.dstIn,
