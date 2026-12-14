@@ -20,7 +20,7 @@ class GardenSprig extends StatelessWidget {
     0, 0, 0, 0, _berry.r * 255,
     0, 0, 0, 0, _berry.g * 255,
     0, 0, 0, 0, _berry.b * 255,
-    0, -5.6, 0, 5.32, 0,
+    0, -5.6, 0, 5.12, 0,
   ]);
   // dart format on
 

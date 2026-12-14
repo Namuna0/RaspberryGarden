@@ -105,8 +105,8 @@ class MorningLight extends _TimedPainting {
     canvas.scale(1, .52);
     _light(canvas, Offset.zero, logoWidth * .89, const Color(0xEFFFFCF9));
     canvas.restore();
-    if (t < 1.45) {
-      canvas.drawColor(_cream.withValues(alpha: .9 * (1 - reveal(t, 0, 1.45))), BlendMode.srcOver);
+    if (t < 1.8) {
+      canvas.drawColor(_cream.withValues(alpha: .9 * (1 - reveal(t, 0, 1.8))), BlendMode.srcOver);
     }
   }
 }
@@ -126,7 +126,7 @@ class AstralRing extends _TimedPainting {
   @override
   void paint(Canvas canvas, Size size) {
     final t = time;
-    final enter = reveal(t, .17, 1.94);
+    final enter = reveal(t, .45, 2.4);
     if (enter == 0) return;
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -143,7 +143,7 @@ class AstralRing extends _TimedPainting {
       pen,
     );
     // 一周ごとに中心から細い光の輪が広がる。
-    final wave = (t - .52) % 5.8 / 1.85;
+    final wave = (t - 2.4) % 5.8 / 1.85;
     if (wave < 1) {
       final progress = Curves.easeOut.transform(wave);
       pen.color = _cream.withValues(alpha: .8 * (1 - progress));
@@ -199,7 +199,7 @@ class GardenBreeze extends _TimedPainting {
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height, t = time;
     final k = (size.shortestSide / 390).clamp(.76, 1.45);
-    final enter = reveal(t, .1, 1.6);
+    final enter = reveal(t, .6, 2.6);
     final dust = Paint();
     for (var i = 0; i < 44; i++) {
       final phase = i * 2.397;
@@ -304,7 +304,7 @@ class GardenFrame extends _TimedPainting {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = reveal(time, .12, 1.54);
+    final p = reveal(time, 1.9, 3.1);
     if (p == 0) return;
     final rect = (Offset.zero & size).deflate(10);
     if (rect.shortestSide < 110) return;

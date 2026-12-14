@@ -50,7 +50,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(SplashPage), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 370));
     await tester.pump();
     expect(routes.replacements, 1);
     expect(find.byType(AppShell), findsOneWidget);

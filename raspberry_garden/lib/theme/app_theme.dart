@@ -17,7 +17,7 @@ abstract final class AppColors {
   static const blush = Color(0xFFFFD6E3);
   static const petal = Color(0xFFFFEEF6);
   static const cream = Color(0xFFFFFBFC);
-  static const descriptionOpacity = 0.82;
+  static const descriptionOpacity = 0.88;
   static const wallpaperTint = Color(0x77FFFAFD);
   static const thread = Color(0xFFFFDCEC);
   static const gilt = Color(0xFFFFAEAA);

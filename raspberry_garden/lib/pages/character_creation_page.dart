@@ -187,17 +187,13 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         ),
         const SizedBox(height: 6),
         Expanded(
-          child: Container(
-            // 各 CreationSection にだけ紙面を敷き、白い背景を二重にしない。
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white),
-            ),
-            clipBehavior: Clip.antiAlias,
+          // 各 CreationSection にだけ紙面を敷く（外側に枠を重ねない）。幅は上の段階の印とそろえる。
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
             child: ListView(
               key: ValueKey(_step),
               controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 20),
+              padding: const EdgeInsets.only(bottom: 20),
               children: switch (_step) {
                 CreationStep.abilities => _abilities(sheet),
                 CreationStep.background => _background(sheet),
