@@ -53,7 +53,7 @@ class _SheetShown {
   final bool busy;
 }
 
-class _AdventurePageState extends State<AdventurePage> {
+class _AdventurePageState extends State<AdventurePage> with SingleTickerProviderStateMixin {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -83,6 +83,12 @@ class _AdventurePageState extends State<AdventurePage> {
 
   /// ログの画面を出しているか。
   bool _logMode = false;
+
+  /// ログの画面が左から滑り出る動き（メニューと同じ速さ）。0 で隠れ、1 で出ている。
+  late final AnimationController _logSlide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 250),
+  );
 
   /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
   bool _shopOpen = false;
@@ -138,6 +144,7 @@ class _AdventurePageState extends State<AdventurePage> {
   void dispose() {
     _timer?.cancel();
     _sheet.dispose();
+    _logSlide.dispose();
     super.dispose();
   }
 
@@ -585,6 +592,7 @@ class _AdventurePageState extends State<AdventurePage> {
     if (_logMode == on || !_canShowLog) return;
     if (!on) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _logMode = on);
+    on ? _logSlide.forward() : _logSlide.reverse();
   }
 
   void _openLog() => _setLogMode(true);
@@ -604,49 +612,63 @@ class _AdventurePageState extends State<AdventurePage> {
             icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
             onMenu: widget.onOpenMenu,
           ),
-          // ログの画面では、上半分にログ、下半分に冒険の画面を出す。
-          // ログは置いたままにして、切り替えても入力や読んでいた位置が残るようにする。
+          // ログの画面は、下半分に左から滑り出る（メニューと同じ動き）。冒険の画面は上半分に縮める。
+          // ログは置いたままにして、閉じても入力や読んでいた位置が残るようにする。
           // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
           body: LayoutBuilder(
             builder: (context, box) {
-              final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+              final typing = logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
               final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
-              return Stack(
-                children: [
-                  if (!logMode || !typing)
-                    Positioned(
-                      key: const ValueKey('adventure-body'),
-                      top: logMode ? logHeight : 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: _body(),
-                    ),
-                  if (_canShowLog)
-                    Positioned(
-                      key: const ValueKey('adventure-log'),
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: logHeight,
-                      child: Offstage(
-                        offstage: !logMode,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: AdventureLogPanel(
-                            active: widget.active && logMode,
-                            load: () => widget.session.adventure.log(
-                              me: widget.session.userId,
-                            ),
-                            send: (message) => widget.session.adventure.send(
-                              message: message,
-                              appUserId: widget.session.userId,
+              return AnimatedBuilder(
+                animation: _logSlide,
+                builder: (context, _) {
+                  final slide = Curves.easeOutCubic.transform(_logSlide.value);
+                  final shown = _canShowLog && _logSlide.value > 0;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (!typing)
+                        Positioned(
+                          key: const ValueKey('adventure-body'),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: _canShowLog ? logHeight * slide : 0,
+                          child: _body(),
+                        ),
+                      if (_canShowLog)
+                        Positioned(
+                          key: const ValueKey('adventure-log'),
+                          bottom: 0,
+                          left: -box.maxWidth * (1 - slide),
+                          width: box.maxWidth,
+                          height: logHeight,
+                          child: Offstage(
+                            offstage: !shown,
+                            child: GestureDetector(
+                              // ログを左へなぞると、メニューと同じように滑って閉じる
+                              onHorizontalDragUpdate: (d) {
+                                if (d.delta.dx < -2) _setLogMode(false);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: AdventureLogPanel(
+                                  active: widget.active && logMode,
+                                  load: () => widget.session.adventure.log(
+                                    me: widget.session.userId,
+                                  ),
+                                  send: (message) => widget.session.adventure.send(
+                                    message: message,
+                                    appUserId: widget.session.userId,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -681,7 +703,7 @@ class _AdventurePageState extends State<AdventurePage> {
               ),
           ],
         ),
-        // メニュー（右端）と反対の左端を右へなぞると、ログの画面と冒険の画面を切り替える
+        // メニュー（右端）と反対の左端を右へなぞると、ログの画面が左から滑り出る
         Positioned(
           top: 0,
           bottom: 0,
@@ -693,7 +715,7 @@ class _AdventurePageState extends State<AdventurePage> {
             onHorizontalDragUpdate: (d) {
               if (_edgeSwiped || d.delta.dx <= 2) return;
               _edgeSwiped = true;
-              _setLogMode(!_logMode);
+              _setLogMode(true);
             },
           ),
         ),

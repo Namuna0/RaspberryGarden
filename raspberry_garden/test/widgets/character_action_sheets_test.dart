@@ -343,4 +343,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent.last, '?set eqp 鉄剣 - 鉄兜 革鎧 - - -');
   });
+  testWidgets('ほかの欄と同じ装備も付けられる（アクセサリー1と2に同じ指輪など）', (tester) async {
+    final sent = <String>[];
+    const text =
+        '●装備\n【右手】鉄剣, 【左手】\n【頭】, 【胴体】, 【脚/足】\n【アクセサリー1】指輪, 【アクセサリー2】\n';
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient(
+          (req) async => _json({
+            'name': 'ゾルファ',
+            'text': '●装備\n指輪×1 5/5, 鉄剣×1 10/10\n',
+            'page': 1,
+            'currentPage': 1,
+          }),
+        ),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(
+      _host(
+        text,
+        EquipmentEditor(session),
+        _actions(sent, texts: {equipmentPath: text}),
+      ),
+    );
+
+    await tester.tap(find.textContaining('アクセサリー2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(BattlePillButton, '指輪'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?set eqp 鉄剣 - - - - 指輪 指輪']);
+
+    // 左手にも、右手と同じ鉄剣を付けられる。
+    await tester.tap(find.textContaining('左手'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(BattlePillButton, '鉄剣'));
+    await tester.pumpAndSettle();
+    expect(sent.last, '?set eqp 鉄剣 鉄剣 - - - 指輪 -');
+  });
 }

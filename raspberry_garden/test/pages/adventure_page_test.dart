@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
+import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 
@@ -453,10 +454,14 @@ void main() {
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
 
-    // ログは上半分、冒険の画面は下半分に並ぶ
+    // 冒険の画面は上半分、ログは下半分に並ぶ
     expect(
       tester.getTopLeft(find.text('ふたつめ')).dy,
-      lessThan(tester.getTopLeft(find.text('町で過ごす')).dy),
+      greaterThan(tester.getTopLeft(find.text('町で過ごす')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byType(AdventureLogPanel)).dy,
+      greaterThan(tester.getSize(find.byType(AdventurePage)).height / 2 - 100),
     );
 
     // 左下の「冒険へ」で、もとの画面に戻る
@@ -627,7 +632,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('左端を右へなぞると、ログの画面と冒険の画面が切り替わる', (tester) async {
+  testWidgets('左端を右へなぞると、ログが左から滑り出て、ログを左へなぞると閉じる', (tester) async {
     final server = _Server();
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
@@ -636,11 +641,22 @@ void main() {
     expect(find.text('冒険ログ'), findsNothing);
 
     await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    // 動きの途中では、ログは左にはみ出している（滑り出ている最中）。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getTopLeft(find.byType(AdventureLogPanel)).dx, lessThan(0));
     await _settle(tester, 10);
     expect(find.text('冒険ログ'), findsOneWidget);
     expect(find.text('#アルゼーペン に送る（コマンドも可）'), findsOneWidget);
+    // 出きったら、画面の余白（左右 12）にそろう。
+    expect(tester.getTopLeft(find.byType(AdventureLogPanel)).dx, 12);
 
+    // 左端をもう一度なぞっても、開いたまま。
     await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+
+    await tester.drag(find.byType(AdventureLogPanel), const Offset(-150, 0));
     await _settle(tester, 10);
     expect(find.text('冒険ログ'), findsNothing);
 
