@@ -155,36 +155,11 @@ class _ChatPageState extends State<ChatPage> {
     _focusNode.requestFocus();
   }
 
-  /// 背景の絵をタップすると、絵を大きく見られる。
-  void _openImageDialog(String assetPath) {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierColor: Colors.black54,
-      builder: (dialogContext) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.all(24),
-          child: GestureDetector(
-            onTap: () => Navigator.of(dialogContext).pop(),
-            child: InteractiveViewer(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(assetPath, fit: BoxFit.contain),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return GardenPage(
       // 発言者名と時刻はカードの外にあるため、背景の線画を薄める。
       backgroundTint: AppColors.wallpaperTint,
-      onBackgroundTap: () => _openImageDialog('assets/images/dialog.webp'),
       headerGap: 0,
       header: ListenableBuilder(
         listenable: _chat,
