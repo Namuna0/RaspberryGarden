@@ -71,6 +71,7 @@ class AdventureArea {
     this.town = false,
     this.flavor = '',
     this.facilities = const [],
+    this.commonShop = const [],
   });
 
   factory AdventureArea.fromJson(Map<String, dynamic> json) => AdventureArea(
@@ -83,6 +84,10 @@ class AdventureArea {
     flavor: json['flavor']?.toString() ?? '',
     facilities: [
       for (final f in json['facilities'] as List<dynamic>? ?? [])
+        AdventureFacility.fromJson(f as Map<String, dynamic>),
+    ],
+    commonShop: [
+      for (final f in json['commonShop'] as List<dynamic>? ?? [])
         AdventureFacility.fromJson(f as Map<String, dynamic>),
     ],
   );
@@ -99,7 +104,13 @@ class AdventureArea {
   /// エリアの説明の文章。
   final String flavor;
   final List<AdventureFacility> facilities;
+
+  /// 共通商店の施設（町エリアなら何処でも利用できる。名前は「共通商店：武器屋」）。
+  final List<AdventureFacility> commonShop;
 }
+
+/// 共通商店の施設と、その品の見出しに付く頭。
+const commonShopPrefix = '共通商店：';
 
 /// 今いるチャンネルのパーティー（?add party で集まったキャラクター）。
 class AdventureParty {

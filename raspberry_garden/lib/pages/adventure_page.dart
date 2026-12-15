@@ -84,6 +84,9 @@ class _AdventurePageState extends State<AdventurePage> {
   /// ログの画面を出しているか。
   bool _logMode = false;
 
+  /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
+  bool _shopOpen = false;
+
   /// 今のなぞりで、もう切り替えたか（1 回のなぞりで何度も切り替えない）。
   bool _edgeSwiped = false;
   AdventureStatus? _status;
@@ -507,7 +510,10 @@ class _AdventurePageState extends State<AdventurePage> {
       if (matches.isEmpty) {
         _notice('今は「$facility」で$actionを宣言できません。');
         // 条件や、自動では扱えない内容を確かめられるように、説明を開く
-        for (final f in status.area.facilities) {
+        for (final f in [
+          ...status.area.facilities,
+          ...status.area.commonShop,
+        ]) {
           if (f.name == facility && f.detailOf(action) != null) {
             setState(() => _declaring = false);
             await _showActionInfo(f, action);
@@ -754,6 +760,8 @@ class _AdventurePageState extends State<AdventurePage> {
               busy: _processing,
               onChoose: (value) => _send('?s $value'),
               onCancel: () => _send('?n'),
+              shopOpen: _shopOpen,
+              onToggleShop: () => setState(() => _shopOpen = !_shopOpen),
             )
           else if (prompt != null && !prompt.forMe)
             _WaitingCard(
@@ -809,10 +817,98 @@ class _AdventurePageState extends State<AdventurePage> {
               onInfo: _showActionInfo,
             ),
           ],
+          if (area.commonShop.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _CommonShopCard(
+              facilities: area.commonShop,
+              open: _shopOpen,
+              onToggle: () => setState(() => _shopOpen = !_shopOpen),
+              busy: _declaring || _processing,
+              onDeclare: status.battle || (prompt != null && !prompt.forMe)
+                  ? null
+                  : _declareFacility,
+              onInfo: _showActionInfo,
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// 共通商店を開く・閉じるボタン。
+class _CommonShopToggle extends StatelessWidget {
+  const _CommonShopToggle({required this.open, required this.onToggle});
+
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    key: const ValueKey('common-shop-toggle'),
+    onPressed: onToggle,
+    icon: Icon(
+      open ? Icons.expand_less_rounded : Icons.storefront_rounded,
+      size: 18,
+    ),
+    label: Text(open ? '共通商店を閉じる' : '共通商店を開く'),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: AppColors.ink,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: AppColors.blush),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+  );
+}
+
+/// 共通商店（町エリアなら何処でも利用できるお店）。ボタンで開くと、店ごとに「購入」を出す。
+class _CommonShopCard extends StatelessWidget {
+  const _CommonShopCard({
+    required this.facilities,
+    required this.open,
+    required this.onToggle,
+    required this.busy,
+    required this.onDeclare,
+    required this.onInfo,
+  });
+
+  final List<AdventureFacility> facilities;
+  final bool open;
+  final VoidCallback onToggle;
+  final bool busy;
+  final void Function(String facility, String action)? onDeclare;
+  final void Function(AdventureFacility facility, String action) onInfo;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle(
+          icon: Icons.storefront_rounded,
+          title: '共通商店',
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '町エリアなら何処でも利用できるお店です。',
+          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+        ),
+        const SizedBox(height: 8),
+        _CommonShopToggle(open: open, onToggle: onToggle),
+        if (open)
+          for (final f in facilities) ...[
+            const SizedBox(height: 8),
+            _FacilityTile(
+              facility: f,
+              onDeclare: busy || onDeclare == null
+                  ? null
+                  : (action) => onDeclare!(f.name, action),
+              onInfo: (action) => onInfo(f, action),
+            ),
+          ],
+      ],
+    ),
+  );
 }
 
 /// エリアの大きな絵。地方と「町」の印、エリアの名前を重ねる。
@@ -1326,6 +1422,8 @@ class _ChoiceMenu extends StatelessWidget {
     required this.busy,
     required this.onChoose,
     required this.onCancel,
+    required this.shopOpen,
+    required this.onToggleShop,
   });
 
   final BattlePrompt prompt;
@@ -1333,9 +1431,24 @@ class _ChoiceMenu extends StatelessWidget {
   final ValueChanged<String> onChoose;
   final VoidCallback onCancel;
 
+  /// 共通商店の品を開いているか（品が多いので、ふだんは畳んでおく）。
+  final bool shopOpen;
+  final VoidCallback onToggleShop;
+
   @override
   Widget build(BuildContext context) {
-    final groups = groupAdventureChoices(prompt.choices);
+    final all = groupAdventureChoices(prompt.choices);
+    bool isShop(AdventureChoiceGroup g) =>
+        g.kind == AdventureChoiceKind.shop &&
+        g.title.startsWith(commonShopPrefix);
+    final groups = [
+      for (final g in all)
+        if (!isShop(g)) g,
+    ];
+    final shop = [
+      for (final g in all)
+        if (isShop(g)) g,
+    ];
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1362,6 +1475,15 @@ class _ChoiceMenu extends StatelessWidget {
           for (final group in groups) ...[
             const SizedBox(height: 14),
             _ChoiceGroup(group: group, enabled: !busy, onChoose: onChoose),
+          ],
+          if (shop.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _CommonShopToggle(open: shopOpen, onToggle: onToggleShop),
+            if (shopOpen)
+              for (final group in shop) ...[
+                const SizedBox(height: 14),
+                _ChoiceGroup(group: group, enabled: !busy, onChoose: onChoose),
+              ],
           ],
         ],
       ),

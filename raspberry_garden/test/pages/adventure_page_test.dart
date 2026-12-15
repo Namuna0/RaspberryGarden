@@ -18,6 +18,7 @@ http.Response _json(Object? data, {int status = 200}) => http.Response.bytes(
 Map<String, Object?> _adventure({
   Map<String, Object?>? prompt,
   bool battle = false,
+  bool commonShop = false,
 }) => {
   'name': 'ゾルファ',
   'area': {
@@ -40,6 +41,13 @@ Map<String, Object?> _adventure({
         'actions': ['修理・武器や防具を、旅の前にていねいに手入れしてもらえる鍛冶屋の親方の自慢の技'],
       },
     ],
+    if (commonShop)
+      'commonShop': [
+        {
+          'name': '共通商店：武器屋',
+          'actions': ['購入'],
+        },
+      ],
   },
   'battle': battle,
   'channel': 'アルゼーペン',
@@ -333,6 +341,58 @@ void main() {
     await tester.tap(find.descendant(of: sheet, matching: find.text('毒消し×1')));
     await _settle(tester);
     expect(server.sent, ['?s 4']);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('共通商店はボタンで開き、店の「購入」から品を選べる', (tester) async {
+    const menu = {
+      'text': '<@1>\n>> 使用するスキルを選択してください。',
+      'kind': 'choice',
+      'forMe': true,
+      'choices': [
+        {'value': '1', 'label': '宿泊・酒場宿（50ジルダ）'},
+        {'value': '2', 'label': '購入・共通商店：武器屋・ダガー×1（54ジルダ）'},
+        {'value': '3', 'label': '購入・共通商店：武器屋・木刀×1（54ジルダ）'},
+      ],
+      'buttons': [
+        {'label': '取消', 'command': '?n', 'style': 'danger'},
+      ],
+    };
+    final server = _Server()
+      ..adventure = _adventure(prompt: menu, commonShop: true);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 一覧の共通商店は畳んである
+    expect(find.text('ダガー×1'), findsNothing);
+    final toggle = find.byKey(const ValueKey('common-shop-toggle'));
+    await tester.ensureVisible(toggle.first);
+    await tester.pump();
+    await tester.tap(toggle.first);
+    await _settle(tester);
+    expect(find.text('ダガー×1'), findsOneWidget);
+    expect(find.text('共通商店を閉じる'), findsWidgets);
+
+    // 施設のまとまりの「購入」からも、その店の品を窓で選べる
+    const caption = '町エリアなら何処でも利用できるお店です。';
+    await tester.scrollUntilVisible(find.text(caption), 300);
+    await tester.pump();
+    final card = find.ancestor(
+      of: find.text(caption),
+      matching: find.byType(Column),
+    );
+    final buy = find.descendant(of: card.first, matching: find.text('購入'));
+    await tester.ensureVisible(buy);
+    await tester.pump();
+    await tester.tap(buy);
+    await _settle(tester, 10);
+    final sheet = find.byType(BottomSheet);
+    await tester.tap(find.descendant(of: sheet, matching: find.text('木刀×1')));
+    await _settle(tester);
+    expect(server.sent, ['?s 3']);
 
     await tester.pumpWidget(const SizedBox());
   });
