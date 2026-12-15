@@ -250,7 +250,8 @@ class _ChoiceListSheet extends StatelessWidget {
   }
 }
 
-/// 装備の欄を一つだけ付け替える。所有品の装備から選ぶか、外す。
+/// 装備の欄を一つだけ付け替える。所有品の装備（ページをめくれる）か、ほかの欄に付けている装備から選ぶ。
+/// 一覧に無いものは、名前を入れて付けられる。外すこともできる。
 class _SlotSheet extends StatefulWidget {
   const _SlotSheet({
     required this.session,
@@ -269,9 +270,18 @@ class _SlotSheet extends StatefulWidget {
 }
 
 class _SlotSheetState extends State<_SlotSheet> {
-  /// 所有品の装備（今のページ）。読めないあいだは null。
+  static const _maxPage = 999;
+
+  /// 読んでいる所有品のページ。null のときは、キャラクターが今使っている所有品のページ。
+  int? _page;
+
+  /// Bot が答えた、読んだ所有品のページ。
+  int? _shownPage;
+
+  /// 所有品の装備（読んだページ）。読んでいるあいだは null。
   List<String>? _items;
   String? _error;
+  final _name = TextEditingController();
 
   @override
   void initState() {
@@ -279,22 +289,40 @@ class _SlotSheetState extends State<_SlotSheet> {
     _loadItems();
   }
 
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadItems() async {
+    final page = _page;
+    setState(() {
+      _items = null;
+      _error = null;
+    });
     try {
       final text = await widget.session.character.text(
         path: inventoryPath,
         me: widget.session.userId,
+        page: page,
       );
-      if (!mounted) return;
-      setState(
-        () => _items = readEquipmentItems(text.text)
+      if (!mounted || page != _page) return;
+      setState(() {
+        _shownPage = text.page;
+        _items = readEquipmentItems(text.text)
             .where((item) => isPlainName(item) && item != multiSlotFiller)
-            .toList(),
-      );
+            .toList();
+      });
     } catch (e) {
       debugPrint('equipment items error: $e');
-      if (mounted) setState(() => _error = '所有品を読めませんでした');
+      if (mounted && page == _page) setState(() => _error = '所有品を読めませんでした');
     }
+  }
+
+  void _turn(int page) {
+    _page = page;
+    _loadItems();
   }
 
   void _send(String value) {
@@ -302,12 +330,73 @@ class _SlotSheetState extends State<_SlotSheet> {
     widget.actions.send(equipmentCommand(widget.slots, widget.index, value));
   }
 
+  /// ほかの欄に付けている装備（左手から右手へ移すときなど）。
+  List<String> get _worn => [
+    for (var i = 0; i < widget.slots.length; i++)
+      if (i != widget.index &&
+          isPlainName(widget.slots[i]) &&
+          widget.slots[i] != multiSlotFiller)
+        widget.slots[i],
+  ];
+
+  Widget _pageRow() {
+    final shown = _shownPage ?? _page;
+    return Row(
+      children: [
+        Text(
+          '所有品の装備',
+          style: TextStyle(
+            color: AppColors.ink,
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const Spacer(),
+        IconButton(
+          tooltip: '所有品の前のページ',
+          visualDensity: VisualDensity.compact,
+          onPressed: shown != null && shown > 1 ? () => _turn(shown - 1) : null,
+          icon: Icon(Icons.chevron_left_rounded, color: AppColors.raspberry),
+        ),
+        Text(
+          shown == null ? 'ページ …' : 'ページ $shown',
+          style: TextStyle(color: AppColors.ink, fontSize: 13),
+        ),
+        IconButton(
+          tooltip: '所有品の次のページ',
+          visualDensity: VisualDensity.compact,
+          onPressed: shown != null && shown < _maxPage
+              ? () => _turn(shown + 1)
+              : null,
+          icon: Icon(Icons.chevron_right_rounded, color: AppColors.raspberry),
+        ),
+      ],
+    );
+  }
+
+  Widget _pills(List<String> names, String value, bool busy) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final item in names)
+        BattlePillButton(
+          label: item,
+          style: item == value ? 'primary' : 'secondary',
+          onTap: busy || item == value ? null : () => _send(item),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final index = widget.index;
     final value = index < widget.slots.length ? widget.slots[index] : '';
     final busy = widget.actions.busy;
     final items = _items;
+    final worn = _worn
+        .where((name) => !(items ?? const <String>[]).contains(name))
+        .toList();
+    final typed = _name.text.trim();
     return SheetShell(
       title: '${equipmentSlotLabels[index]}：${value.isEmpty ? 'なし' : value}',
       child: Column(
@@ -315,11 +404,12 @@ class _SlotSheetState extends State<_SlotSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '所有品の装備から選んで付け替えます。（所有品の数は変わりません）\n'
+            '装備を選んで付け替えます。（所有品の数は変わりません）\n'
             '両手武器などは、もう片方の欄を「$multiSlotFiller」にします。',
             style: sheetHint,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          _pageRow(),
           if (_error != null)
             Text(
               _error!,
@@ -327,24 +417,48 @@ class _SlotSheetState extends State<_SlotSheet> {
             )
           else if (items == null)
             Center(child: CircularProgressIndicator(color: AppColors.raspberry))
-          else ...[
-            if (items.isEmpty) ...[
-              Text('所有品に装備がありません。', style: sheetHint),
-              const SizedBox(height: 8),
-            ],
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final item in [...items, multiSlotFiller])
-                  BattlePillButton(
-                    label: item,
-                    style: item == value ? 'primary' : 'secondary',
-                    onTap: busy || item == value ? null : () => _send(item),
-                  ),
-              ],
+          else if (items.isEmpty)
+            Text('このページの所有品に装備はありません。ページを変えるか、下で名前を入れてください。', style: sheetHint)
+          else
+            _pills(items, value, busy),
+          if (worn.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'ほかの欄に付けている装備',
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
             ),
+            const SizedBox(height: 8),
+            _pills(worn, value, busy),
           ],
+          const SizedBox(height: 12),
+          _pills([multiSlotFiller], value, busy),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _name,
+                  onChanged: (_) => setState(() {}),
+                  decoration: sheetField('名前を入れて付ける'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 84,
+                child: BattlePillButton(
+                  label: '付ける',
+                  style: 'primary',
+                  onTap: busy || !isPlainName(typed) || typed == value
+                      ? null
+                      : () => _send(typed),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
           BattlePillButton(
             label: '外す',

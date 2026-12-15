@@ -28,17 +28,11 @@ String _slotValue(String text, String label) {
 }
 
 /// 所有品の文章から、●装備 の一覧の品の名前を読む（「鉄剣×1 10/10, 革鎧×2 5/5」の名前）。
-List<String> readEquipmentItems(String text) {
-  final lines = text.replaceAll('\r\n', '\n').split('\n');
-  final index = lines.indexWhere((line) => line.trim() == '●装備');
-  if (index < 0 || index + 1 >= lines.length) return const [];
-  final names = <String>{};
-  for (final part in lines[index + 1].split(',')) {
-    final m = RegExp(r'^(.+?)×\d+').firstMatch(part.trim());
-    if (m != null) names.add(m.group(1)!.trim());
-  }
-  return names.toList();
-}
+/// 一覧が長くて行が分かれていても、次の●まで読む。
+List<String> readEquipmentItems(String text) => {
+  for (final entry in readListUnder(text, '装備'))
+    if (readCountEntry(entry) case final item?) item.name,
+}.toList();
 
 /// 欄の名前に空白が無いか（コマンドは空白で区切るため、空白を含む名前は送れない）。
 bool isPlainName(String name) =>

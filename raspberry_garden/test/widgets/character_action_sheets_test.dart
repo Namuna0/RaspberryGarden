@@ -287,4 +287,60 @@ void main() {
     expect(find.text('外す'), findsNothing);
     expect(sent, isEmpty);
   });
+  testWidgets('今の所有品のページに装備が無くても、ページをめくる・ほかの欄の装備・名前で付けられる', (tester) async {
+    final sent = <String>[];
+    final pages = <String?>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          final page = req.url.queryParameters['page'];
+          pages.add(page);
+          // 今の所有品のページ（1）には装備が無く、2 にある。
+          final text = page == '2'
+              ? '✥ページ2\n●装備\n大剣×1 20/20\n●素材\n'
+              : '✥ページ1\n●装備\n\n●素材\n薬草×3\n';
+          return _json({
+            'name': 'ゾルファ',
+            'text': text,
+            'page': int.parse(page ?? '1'),
+            'currentPage': 1,
+          });
+        }),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(
+      _host(
+        _equipment,
+        EquipmentEditor(session),
+        _actions(sent, texts: {equipmentPath: _equipment}),
+      ),
+    );
+
+    await tester.tap(find.textContaining('左手'));
+    await tester.pumpAndSettle();
+    expect(pages, [null]);
+    expect(find.textContaining('このページの所有品に装備はありません'), findsOneWidget);
+    // ほかの欄に付けている装備は、所有品に無くても選べる。
+    expect(find.widgetWithText(BattlePillButton, '鉄剣'), findsOneWidget);
+    expect(find.widgetWithText(BattlePillButton, '革鎧'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('所有品の次のページ'));
+    await tester.pumpAndSettle();
+    expect(pages.last, '2');
+    expect(find.text('ページ 2'), findsOneWidget);
+    await tester.tap(find.widgetWithText(BattlePillButton, '大剣'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?set eqp 鉄剣 大剣 - 革鎧 - - -']);
+
+    await tester.tap(find.textContaining('頭'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '鉄兜');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(BattlePillButton, '付ける'));
+    await tester.pumpAndSettle();
+    expect(sent.last, '?set eqp 鉄剣 - 鉄兜 革鎧 - - -');
+  });
 }
