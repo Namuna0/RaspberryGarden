@@ -1,28 +1,42 @@
 import 'package:flutter/material.dart';
 
+import 'app_skin.dart';
+
+export 'app_skin.dart';
+
 /// いちご色の操作部と、白に桜色を重ねた背景・カード。
 abstract final class AppColors {
+  // 色は今のスキン（AppSkins）から読む。スキンを変えるとアプリ全体を描き直すので、const にはしない。
+  static SkinPalette get _p => AppSkins.palette;
+
   // 初期のボタンと同じ配色。選択中の項目と自分の発言にも使う。
-  static const raspberry = Color(0xFFE2557F);
-  static const raspberryLight = Color(0xFFF58FAE);
+  static Color get raspberry => _p.accent;
+  static Color get raspberryLight => _p.accentLight;
   static const onAccent = Colors.white;
-  static const gradient = LinearGradient(
+  static LinearGradient get gradient => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [raspberryLight, raspberry],
   );
 
-  static const ink = Color(0xFF6B3449);
-  static const inkSoft = Color(0xFFB07A8E);
-  static const blush = Color(0xFFFFD6E3);
-  static const petal = Color(0xFFFFEEF6);
-  static const cream = Color(0xFFFFFBFC);
+  static Color get ink => _p.ink;
+  static Color get inkSoft => _p.inkSoft;
+  static Color get blush => _p.blush;
+  static Color get petal => _p.petal;
+  static Color get cream => _p.cream;
   static const descriptionOpacity = 0.70;
-  static const wallpaperTint = Color(0x77FFFAFD);
-  static const thread = Color(0xFFFFDCEC);
-  static const gilt = Color(0xFFFFAEAA);
-  static const danger = Color(0xFFC0475E);
-  static const scrim = Color(0x50C59ABC);
+  static Color get wallpaperTint => _p.wallpaperTint;
+  static Color get thread => _p.thread;
+  static Color get gilt => _p.gilt;
+  static Color get danger => _p.danger;
+  static Color get scrim => _p.scrim;
+
+  /// 窓の地の色と、カードの影。
+  static Color get dialog => _p.dialog;
+  static Color get shadow => _p.shadow;
+
+  /// 画面の背景の絵。
+  static String get wallpaper => _p.wallpaper;
 }
 
 abstract final class AppTheme {
@@ -48,13 +62,13 @@ abstract final class AppTheme {
         displayColor: AppColors.ink,
         fontFamily: fontFamily,
       ),
-      dividerTheme: const DividerThemeData(color: AppColors.blush, thickness: 1),
-      bottomSheetTheme: const BottomSheetThemeData(modalBarrierColor: AppColors.scrim),
-      dialogTheme: const DialogThemeData(
-        backgroundColor: Color(0xEFFFF8FC),
+      dividerTheme: DividerThemeData(color: AppColors.blush, thickness: 1),
+      bottomSheetTheme: BottomSheetThemeData(modalBarrierColor: AppColors.scrim),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.dialog,
         surfaceTintColor: Colors.transparent,
         barrierColor: AppColors.scrim,
-        shadowColor: Color(0x33F688AE),
+        shadowColor: AppSkins.palette.dialogShadow,
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
@@ -63,12 +77,12 @@ abstract final class AppTheme {
         ),
         textStyle: const TextStyle(fontFamily: fontFamily, color: Colors.white, fontSize: 13),
       ),
-      textSelectionTheme: const TextSelectionThemeData(
+      textSelectionTheme: TextSelectionThemeData(
         cursorColor: AppColors.raspberry,
         selectionColor: AppColors.blush,
         selectionHandleColor: AppColors.raspberry,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.raspberry),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: AppColors.raspberry),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.ink.withValues(alpha: 0.92),
@@ -80,12 +94,13 @@ abstract final class AppTheme {
 }
 
 /// 透明なカードと通常の紙面で、縁と影の強さをそろえる。
-BoxDecoration glassCard({double radius = 20, double opacity = 0.82, Color color = Colors.white}) {
+BoxDecoration glassCard({double radius = 20, double opacity = 0.82, Color? color}) {
   return BoxDecoration(
-    color: color.withValues(alpha: opacity),
+    // 色の指定が無ければ、スキンの紙面の色（苺色は白）。
+    color: (color ?? AppSkins.palette.card).withValues(alpha: opacity),
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(color: const Color(0xF2FFFFFF)),
-    boxShadow: const [BoxShadow(color: Color(0x22F18BB1), blurRadius: 14, offset: Offset(0, 3))],
+    boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 14, offset: const Offset(0, 3))],
   );
 }
 

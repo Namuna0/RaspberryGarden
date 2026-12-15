@@ -667,7 +667,7 @@ class _BattlePageState extends State<BattlePage> {
     Widget body;
     if (_error != null) {
       body = Center(
-        child: Text(_error!, style: const TextStyle(color: AppColors.ink)),
+        child: Text(_error!, style: TextStyle(color: AppColors.ink)),
       );
     } else if (!inCombat) {
       body = BattleStartCard(

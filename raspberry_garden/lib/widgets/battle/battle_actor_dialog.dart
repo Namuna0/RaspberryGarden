@@ -80,7 +80,7 @@ class BattleActorDialog extends StatelessWidget {
             children: [
               Text(
                 actor.name,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.ink,
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
@@ -92,7 +92,7 @@ class BattleActorDialog extends StatelessWidget {
                   actor.isAlly ? '味方' : 'エネミー',
                   if (actor.state.isNotEmpty) actor.state,
                 ].join('・'),
-                style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
               ),
               const SizedBox(height: 12),
               for (final r in _resources)
@@ -104,7 +104,7 @@ class BattleActorDialog extends StatelessWidget {
                 ),
               if (defense != null) _line('防御点', formatNumber(defense)),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 '付与されている状態',
                 style: TextStyle(
                   color: AppColors.raspberry,
@@ -114,7 +114,7 @@ class BattleActorDialog extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               if (states.isEmpty)
-                const Text(
+                Text(
                   'なし',
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
                 )
@@ -150,13 +150,13 @@ class BattleActorDialog extends StatelessWidget {
           width: 72,
           child: Text(
             label,
-            style: const TextStyle(color: AppColors.inkSoft, fontSize: 13),
+            style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
           ),
         ),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.ink,
               fontSize: 14,
               fontWeight: FontWeight.bold,
@@ -222,7 +222,7 @@ class StateEffectDialog extends StatelessWidget {
           children: [
             Text(
               '《$name》',
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.ink,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -234,7 +234,7 @@ class StateEffectDialog extends StatelessWidget {
                 future: effect,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
-                    return const Padding(
+                    return Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
                       child: Center(
                         child: CircularProgressIndicator(
@@ -251,7 +251,7 @@ class StateEffectDialog extends StatelessWidget {
                   return SingleChildScrollView(
                     child: SelectableText(
                       text,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 13,
                         height: 1.5,

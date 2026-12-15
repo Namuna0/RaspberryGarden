@@ -29,7 +29,7 @@ class BattleResultCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             '戦闘の結果',
             style: TextStyle(
               color: AppColors.raspberry,
@@ -40,7 +40,7 @@ class BattleResultCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             headline.isEmpty ? '戦闘が終わりました。' : headline,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.ink,
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -48,7 +48,7 @@ class BattleResultCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             '獲得した品',
             style: TextStyle(
               color: AppColors.inkSoft,
@@ -58,7 +58,7 @@ class BattleResultCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           if (loot.isEmpty)
-            const Text(
+            Text(
               '獲得した品はありません。',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
             )
@@ -80,7 +80,7 @@ class BattleResultCard extends StatelessWidget {
                     ),
                     child: Text(
                       '《${item.name}》×${item.count}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,

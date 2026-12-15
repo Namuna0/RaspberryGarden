@@ -24,7 +24,7 @@ class CommandListButton extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(28),
             onTap: onTap,
-            child: const SizedBox(
+            child: SizedBox(
               width: 69,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -153,7 +153,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
             children: [
               const GardenSprig(width: 42),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'コマンド一覧',
                   style: TextStyle(
@@ -166,7 +166,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
               IconButton(
                 tooltip: '閉じる',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, color: AppColors.inkSoft, size: 20),
+                icon: Icon(Icons.close_rounded, color: AppColors.inkSoft, size: 20),
               ),
             ],
           ),
@@ -179,8 +179,8 @@ class _CommandListSheetState extends State<CommandListSheet> {
               isDense: true,
               filled: true,
               fillColor: AppColors.cream,
-              hintStyle: const TextStyle(color: AppColors.inkSoft, fontSize: 13),
-              prefixIcon: const Icon(
+              hintStyle: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 color: AppColors.inkSoft,
                 size: 20,
@@ -198,11 +198,11 @@ class _CommandListSheetState extends State<CommandListSheet> {
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(20),
-                borderSide: const BorderSide(color: AppColors.blush, width: 1.5),
+                borderSide: BorderSide(color: AppColors.blush, width: 1.5),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(20),
-                borderSide: const BorderSide(
+                borderSide: BorderSide(
                   color: AppColors.raspberry,
                   width: 1.5,
                 ),
@@ -212,7 +212,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
           const SizedBox(height: 6),
           Expanded(
             child: shown.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       '当てはまるコマンドがありません',
                       style: TextStyle(color: AppColors.inkSoft),
@@ -290,7 +290,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
                 Expanded(
                   child: Text(
                     category.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.raspberry,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -308,7 +308,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
                   child: Text(
                     '$count',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                    style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -343,7 +343,7 @@ class _CommandListSheetState extends State<CommandListSheet> {
                     children: [
                       Text(
                         entry.label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.ink,
                           fontWeight: FontWeight.bold,
                         ),
@@ -351,14 +351,14 @@ class _CommandListSheetState extends State<CommandListSheet> {
                       if (entry.usage.isNotEmpty)
                         Text(
                           entry.usage,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.raspberry,
                             fontSize: 12,
                           ),
                         ),
                       Text(
                         entry.description,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.inkSoft,
                           fontSize: 12,
                         ),
@@ -440,7 +440,7 @@ class _ChainDialogState extends State<_ChainDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               '1行に1つずつコマンドを書くと、上から順にまとめて送ります（?chain）。',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
             ),

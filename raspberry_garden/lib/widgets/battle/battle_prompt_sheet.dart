@@ -106,7 +106,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       Expanded(
                         child: Text(
                           widget.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.raspberry,
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -138,7 +138,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                         child: SingleChildScrollView(
                           child: Text(
                             prompt.text,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.ink,
                               fontSize: 13,
                               height: 1.5,
@@ -151,7 +151,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                   // ほかの人宛ての案内は見るだけにする（押せない）。
                   if (widget.readOnly) ...[
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       'ほかの人宛ての案内です。見るだけできます。',
                       style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                     ),
@@ -182,13 +182,14 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                               onSend: widget.onAnswer,
                             ),
                           ],
-                          // 入力欄は、番号を入力してもらう案内のときだけ出す。
-                          if (prompt.typed) ...[
+                          // 入力欄は、番号・数値・名前を入力してもらう案内のときだけ出す。
+                          if (prompt.asksInput) ...[
                             const SizedBox(height: 10),
                             PillInputBar(
                               controller: _textCtrl,
                               focusNode: _focusNode,
-                              hintText: '番号を入力（複数は空白で区切る）',
+                              hintText: prompt.inputHint,
+                              keyboardType: prompt.input == 'number' ? const TextInputType.numberWithOptions(decimal: true) : null,
                               buttonIcon: Icons.north_east_rounded,
                               textInputAction: TextInputAction.send,
                               onSubmit: _submitText,

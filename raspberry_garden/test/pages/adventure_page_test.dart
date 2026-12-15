@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
+import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 
@@ -211,6 +212,71 @@ void main() {
     // 最新の結果だけを小さく出す（宛先は外す）
     expect(find.text('さいきんのできごと'), findsOneWidget);
     expect(find.text('宿泊しました。HP・SP・SAN・MPが全回復しました。'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('目星など、目標値や名前を ?s で入れる案内では、窓に入力欄を出して送れる', (tester) async {
+    final server = _Server();
+    server.onCommand = (command) {
+      if (command == '?dec') server.adventure = _adventure(prompt: _menu);
+      if (command == '?s 1') {
+        server.adventure = _adventure(
+          prompt: {
+            'text': '<@1>\n>> GMまたはエリア指定の目標値を入力してください。（?s 数値）',
+            'kind': 'choice',
+            'forMe': true,
+            'choices': [],
+            'buttons': [],
+            'input': 'number',
+          },
+        );
+      }
+      if (command == '?s 12') {
+        server.adventure = _adventure(
+          prompt: {
+            'text':
+                '<@1>\n>> 対象を選択してください。\n>> 調べる物・場所の名前で指定する場合は ?s 名前 と入力してください。',
+            'kind': 'choice',
+            'forMe': true,
+            'choices': [
+              {'value': '1', 'label': 'ゾルファ'},
+            ],
+            'buttons': [
+              {'label': '取消', 'command': '?n', 'style': 'danger'},
+            ],
+            'input': 'text',
+          },
+        );
+      }
+      if (command == '?s 古い祠')
+        server.adventure = _adventure(prompt: _declaration);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('できることを見る'));
+    await _settle(tester);
+    await tester.tap(find.text('酒場宿に泊まる'));
+    await _settle(tester);
+    expect(find.textContaining('GMまたはエリア指定の目標値を入力してください。'), findsOneWidget);
+    // 選択肢もボタンも無い案内でも、入力欄が出る（止まらない）。
+    expect(find.text('数値を入力'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '12');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester);
+    expect(server.sent.last, '?s 12');
+
+    // 調べる物の名前でも指定できる（選択肢と入力欄の両方）。
+    expect(find.text('名前で指定するときは、ここに入力'), findsOneWidget);
+    expect(find.text('ゾルファ'), findsWidgets);
+    await tester.enterText(find.byType(TextField), '古い祠');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester);
+    expect(server.sent, ['?dec', '?s 1', '?s 12', '?s 古い祠']);
+    expect(find.text('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -453,10 +519,15 @@ void main() {
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
 
-    // ログは上半分、冒険の画面は下半分に並ぶ
+    // 冒険の画面（エリアの絵から）は上半分、ログは下半分に並ぶ。ログを出しても絵は消えない。
+    expect(find.byType(AreaHero), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('ふたつめ')).dy,
-      lessThan(tester.getTopLeft(find.text('町で過ごす')).dy),
+      greaterThan(tester.getBottomLeft(find.byType(AreaHero)).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byType(AdventureLogPanel)).dy,
+      greaterThan(tester.getSize(find.byType(AdventurePage)).height / 2 - 100),
     );
 
     // 左下の「冒険へ」で、もとの画面に戻る
@@ -627,7 +698,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('左端を右へなぞると、ログの画面と冒険の画面が切り替わる', (tester) async {
+  testWidgets('左端を右へなぞると、ログが左から滑り出て、ログを左へなぞると閉じる', (tester) async {
     final server = _Server();
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
@@ -636,11 +707,22 @@ void main() {
     expect(find.text('冒険ログ'), findsNothing);
 
     await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    // 動きの途中では、ログは左にはみ出している（滑り出ている最中）。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getTopLeft(find.byType(AdventureLogPanel)).dx, lessThan(0));
     await _settle(tester, 10);
     expect(find.text('冒険ログ'), findsOneWidget);
     expect(find.text('#アルゼーペン に送る（コマンドも可）'), findsOneWidget);
+    // 出きったら、画面の余白（左右 12）にそろう。
+    expect(tester.getTopLeft(find.byType(AdventureLogPanel)).dx, 12);
 
+    // 左端をもう一度なぞっても、開いたまま。
     await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+
+    await tester.drag(find.byType(AdventureLogPanel), const Offset(-150, 0));
     await _settle(tester, 10);
     expect(find.text('冒険ログ'), findsNothing);
 

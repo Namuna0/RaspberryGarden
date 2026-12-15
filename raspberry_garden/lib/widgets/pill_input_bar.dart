@@ -12,6 +12,7 @@ class PillInputBar extends StatelessWidget {
     required this.buttonIcon,
     required this.onSubmit,
     this.textInputAction = TextInputAction.send,
+    this.keyboardType,
   });
 
   final TextEditingController controller;
@@ -20,6 +21,9 @@ class PillInputBar extends StatelessWidget {
   final IconData buttonIcon;
   final VoidCallback onSubmit;
   final TextInputAction textInputAction;
+
+  /// キーボードの種類（数値だけを入れる欄など）。無ければふつうの文字。
+  final TextInputType? keyboardType;
 
   @override
   Widget build(BuildContext context) {
@@ -44,10 +48,11 @@ class PillInputBar extends StatelessWidget {
                 focusNode: focusNode,
                 controller: controller,
                 textInputAction: textInputAction,
-                style: const TextStyle(color: AppColors.ink, fontSize: 15),
+                keyboardType: keyboardType,
+                style: TextStyle(color: AppColors.ink, fontSize: 15),
                 decoration: InputDecoration(
                   hintText: hintText,
-                  hintStyle: const TextStyle(color: AppColors.inkSoft, fontSize: 14),
+                  hintStyle: TextStyle(color: AppColors.inkSoft, fontSize: 14),
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -61,7 +66,7 @@ class PillInputBar extends StatelessWidget {
               padding: const EdgeInsets.all(3),
               onPressed: onSubmit,
               icon: DecoratedBox(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: AppColors.gradient,
                 ),

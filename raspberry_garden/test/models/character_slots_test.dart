@@ -66,4 +66,24 @@ void main() {
     expect(storageCommand(2, '素材', '薬草', -3), '?stgp 2 素材 薬草 -3');
     expect(storageCommand(1, '装備', '鉄剣', 1), '?stgp 1 装備 鉄剣 1');
   });
+  test('●見出しの下の一覧を、次の●まで読む（無い見出し・空の一覧は空）', () {
+    const text = '●習得クラス\r\n剣士, 弓兵\r\n●設定クラス\r\n●習得スキル\r\n火球\r\n';
+    expect(readListUnder(text, '習得クラス'), ['剣士', '弓兵']);
+    expect(readListUnder(text, '設定クラス'), isEmpty);
+    expect(readListUnder(text, '習得スキル'), ['火球']);
+    expect(readListUnder(text, '装備スキル'), isEmpty);
+  });
+
+  test('一覧の要素から、名前と数を読む（耐久のある装備も）', () {
+    expect(readCountEntry('薬草×3'), (name: '薬草', count: 3));
+    expect(readCountEntry('鉄剣×1 10/10'), (name: '鉄剣', count: 1));
+    expect(readCountEntry('火球'), isNull);
+  });
+
+  test('設定クラスと装備スキルの付け外しのコマンド', () {
+    expect(appliedClassCommand('剣士', add: true), '?add sta 設定クラス 剣士');
+    expect(appliedClassCommand('剣士', add: false), '?remove sta 設定クラス 剣士');
+    expect(equippedSkillCommand('火球', add: true), '?add eqp 装備スキル 火球');
+    expect(equippedSkillCommand('火球', add: false), '?remove eqp 装備スキル 火球');
+  });
 }

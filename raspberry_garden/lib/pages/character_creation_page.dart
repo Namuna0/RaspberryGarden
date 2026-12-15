@@ -348,7 +348,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
               if (place.restricted)
                 _RestrictedNote('※ 習得条件のある出身地です：${place.conditions}'),
               if (place.applied.freeSkills.isNotEmpty) ...[
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 2, bottom: 6),
                   child: Text(
                     '決意を消費せずに習得できるスキル（タップで外せます）',
@@ -575,7 +575,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                   ),
               ],
               if (sheet.fixedTraits.isEmpty && sheet.traitChoices.isEmpty)
-                const Text(
+                Text(
                   'この種族には特性がありません。',
                   style: TextStyle(color: AppColors.inkSoft),
                 ),
@@ -617,7 +617,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         trailing: rolled
             ? Text(
                 '基礎の合計 ${sheet.baseAbilitySum}',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.inkSoft,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -843,7 +843,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
             for (final group in sheet.classSkillChoices) ...[
               _SmallLabel(group.title),
               if (group.skills.isEmpty)
-                const Text(
+                Text(
                   '選べるスキルがありません。',
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
                 )
@@ -885,7 +885,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
           '${choice.bonus.outsideLimit ? 'これは上のスキル$creationMaxClassSkillsつの数には入りません。' : ''}',
       trailing: CountBadge(count: picked.length, max: choice.bonus.count),
       child: choice.skills.isEmpty
-          ? const Text(
+          ? Text(
               '選べるスキルがありません。',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
             )
@@ -939,7 +939,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         trailing: IconButton(
           tooltip: 'ステータスをコピー',
           onPressed: () => copyToClipboard(context, text),
-          icon: const Icon(
+          icon: Icon(
             Icons.content_copy_rounded,
             size: 18,
             color: AppColors.inkSoft,
@@ -1048,7 +1048,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          icon: const Icon(
+          icon: Icon(
             Icons.favorite_rounded,
             color: AppColors.raspberry,
             size: 36,
@@ -1133,15 +1133,15 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     isDense: true,
     filled: true,
     fillColor: AppColors.cream,
-    hintStyle: const TextStyle(color: AppColors.inkSoft),
+    hintStyle: TextStyle(color: AppColors.inkSoft),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: AppColors.blush, width: 1.5),
+      borderSide: BorderSide(color: AppColors.blush, width: 1.5),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: AppColors.raspberry, width: 2),
+      borderSide: BorderSide(color: AppColors.raspberry, width: 2),
     ),
   );
 }
@@ -1260,7 +1260,7 @@ class _StatRow extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.ink,
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
@@ -1273,7 +1273,7 @@ class _StatRow extends StatelessWidget {
           Expanded(
             child: Text(
               detail,
-              style: const TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 11.5),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -1282,7 +1282,7 @@ class _StatRow extends StatelessWidget {
             child: Text(
               '$total',
               textAlign: TextAlign.right,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.raspberry,
                 fontSize: 19,
                 fontWeight: FontWeight.bold,
@@ -1307,7 +1307,7 @@ class _EffectHeading extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           color: AppColors.raspberry,
           fontSize: 13,
           fontWeight: FontWeight.bold,
@@ -1351,7 +1351,7 @@ class _RestrictedNote extends StatelessWidget {
       padding: const EdgeInsets.only(top: 4, bottom: 4),
       child: Text(
         text,
-        style: const TextStyle(color: AppColors.danger, fontSize: 12),
+        style: TextStyle(color: AppColors.danger, fontSize: 12),
       ),
     );
   }
@@ -1386,7 +1386,7 @@ class _ChosenCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.favorite_rounded,
             color: AppColors.raspberry,
             size: 20,
@@ -1398,7 +1398,7 @@ class _ChosenCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -1407,7 +1407,7 @@ class _ChosenCard extends StatelessWidget {
                 if (sub.isNotEmpty)
                   Text(
                     sub,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.inkSoft,
                       fontSize: 12,
                     ),
@@ -1418,7 +1418,7 @@ class _ChosenCard extends StatelessWidget {
           IconButton(
             tooltip: '《$title》を詳しく見る',
             onPressed: onDetail,
-            icon: const Icon(
+            icon: Icon(
               Icons.info_outline_rounded,
               color: AppColors.inkSoft,
               size: 20,
@@ -1428,7 +1428,7 @@ class _ChosenCard extends StatelessWidget {
             IconButton(
               tooltip: '《$title》を外す',
               onPressed: onRemove,
-              icon: const Icon(
+              icon: Icon(
                 Icons.close_rounded,
                 color: AppColors.inkSoft,
                 size: 20,
@@ -1451,7 +1451,7 @@ class _SmallLabel extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           color: AppColors.raspberry,
           fontSize: 12.5,
           fontWeight: FontWeight.bold,
@@ -1488,7 +1488,7 @@ class _CheckRow extends StatelessWidget {
               children: [
                 Text(
                   check.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1496,7 +1496,7 @@ class _CheckRow extends StatelessWidget {
                 if (!check.ok)
                   Text(
                     check.detail,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.danger,
                       fontSize: 12,
                     ),
@@ -1562,7 +1562,7 @@ class _StatsPanel extends StatelessWidget {
                 ],
               ),
               if (open) ...[
-                const Divider(height: 10, color: AppColors.blush),
+                Divider(height: 10, color: AppColors.blush),
                 for (final row in [
                   abilities.sublist(0, 5),
                   abilities.sublist(5),
@@ -1607,7 +1607,7 @@ class _StatCell extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(color: AppColors.inkSoft, fontSize: 10.5),
+            style: TextStyle(color: AppColors.inkSoft, fontSize: 10.5),
           ),
           Text(
             '$value',
@@ -1652,12 +1652,12 @@ class _RollCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.casino_rounded, color: AppColors.raspberry),
+              Icon(Icons.casino_rounded, color: AppColors.raspberry),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   rolled ? 'ダイスを振りました（$dice）' : dice,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1668,7 +1668,7 @@ class _RollCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             hint,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.ink,
               fontSize: 12.5,
               height: 1.5,
@@ -1731,7 +1731,7 @@ class _BaseChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (onTap != null && !selected)
-                  const Icon(
+                  Icon(
                     Icons.swap_vert_rounded,
                     size: 13,
                     color: AppColors.inkSoft,

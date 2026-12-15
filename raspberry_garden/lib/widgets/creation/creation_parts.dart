@@ -42,7 +42,7 @@ class CreationSection extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -56,7 +56,7 @@ class CreationSection extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               hint,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.inkSoft,
                 fontSize: 12.5,
                 height: 1.5,
@@ -228,7 +228,7 @@ class ResourceBadge extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.inkSoft,
               fontSize: 11,
               fontWeight: FontWeight.bold,
@@ -236,7 +236,7 @@ class ResourceBadge extends StatelessWidget {
           ),
           Text(
             '$value',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.raspberry,
               fontSize: 17,
               fontWeight: FontWeight.bold,
@@ -281,7 +281,7 @@ Future<void> showCreationDetail(
                       snap.hasError
                           ? '《$name》の説明を読み込めませんでした。'
                           : '《$name》の説明は見つかりませんでした。',
-                      style: const TextStyle(color: AppColors.inkSoft),
+                      style: TextStyle(color: AppColors.inkSoft),
                     )
                   : DataTextView(text: text),
             );
@@ -392,7 +392,7 @@ class GlassPillButton extends StatelessWidget {
                   ],
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.ink,
                       fontSize: 15,
                       fontWeight: FontWeight.bold,

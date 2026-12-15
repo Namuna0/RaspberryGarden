@@ -34,7 +34,7 @@ class _PickerShell extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -50,17 +50,17 @@ class _PickerShell extends StatelessWidget {
                     isDense: true,
                     filled: true,
                     fillColor: AppColors.cream,
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.search_rounded,
                       color: AppColors.inkSoft,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(20),
-                      borderSide: const BorderSide(color: AppColors.blush),
+                      borderSide: BorderSide(color: AppColors.blush),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(20),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AppColors.blush,
                         width: 1.5,
                       ),
@@ -87,7 +87,7 @@ Widget _groupTitle(String text) => Padding(
   padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
   child: Text(
     text,
-    style: const TextStyle(
+    style: TextStyle(
       color: AppColors.raspberry,
       fontSize: 13.5,
       fontWeight: FontWeight.bold,
@@ -158,7 +158,7 @@ class _RacePickerSheetState extends State<RacePickerSheet> {
                 ),
             ],
           if (shown.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(24),
               child: Center(
                 child: Text(
@@ -332,7 +332,7 @@ class _BirthPlacePickerSheetState extends State<BirthPlacePickerSheet> {
                 ),
             ],
           if (shown.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(24),
               child: Center(
                 child: Text(
@@ -408,7 +408,7 @@ class _PickerTile extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: AppColors.ink,
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -430,7 +430,7 @@ class _PickerTile extends StatelessWidget {
                                 ),
                                 child: Text(
                                   badge,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.inkSoft,
                                     fontSize: 11,
                                   ),
@@ -442,7 +442,7 @@ class _PickerTile extends StatelessWidget {
                         if (sub.isNotEmpty)
                           Text(
                             sub,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.inkSoft,
                               fontSize: 12,
                             ),
@@ -453,7 +453,7 @@ class _PickerTile extends StatelessWidget {
                   IconButton(
                     tooltip: '《$title》を詳しく見る',
                     onPressed: onDetail,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.info_outline_rounded,
                       color: AppColors.inkSoft,
                       size: 20,

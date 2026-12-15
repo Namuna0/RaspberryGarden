@@ -21,7 +21,7 @@ class InfoCard extends StatelessWidget {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.7),
+        style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.7),
       ),
     );
   }

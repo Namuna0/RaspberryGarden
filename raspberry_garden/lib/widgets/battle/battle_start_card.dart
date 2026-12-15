@@ -50,7 +50,7 @@ class _BattleStartCardState extends State<BattleStartCard> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     '⚔ 戦闘を始める',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -60,7 +60,7 @@ class _BattleStartCardState extends State<BattleStartCard> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'エリア名を入れて「探索を始める」を押すと、\n参加者を集める画面になります。\n（先にログインしたキャラクターで参加します）',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -74,7 +74,7 @@ class _BattleStartCardState extends State<BattleStartCard> {
                     Text(
                       '前回の探索：$lastRun\n探索は終わりました。次のエリアを入れられます。',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 12.5,
                         height: 1.5,
@@ -93,11 +93,11 @@ class _BattleStartCardState extends State<BattleStartCard> {
                       controller: _areaCtrl,
                       textInputAction: TextInputAction.go,
                       onSubmitted: (_) => _submit(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 14,
                       ),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         border: InputBorder.none,
                         hintText: '例：アルゼーペン近郊',
                         hintStyle: TextStyle(color: AppColors.inkSoft),
@@ -141,7 +141,7 @@ class BattleWaitingCard extends StatelessWidget {
               // エリアが決まる前（探索の途中）は、参加者を集める段階ではない。
               status.area.isEmpty ? '探索を進めています' : '参加者を集めています',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.raspberry,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -197,7 +197,7 @@ class _WaitingLine extends StatelessWidget {
           children: [
             TextSpan(
               text: '$label：',
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.raspberry,
                 fontWeight: FontWeight.bold,
               ),
@@ -205,7 +205,7 @@ class _WaitingLine extends StatelessWidget {
             TextSpan(text: value),
           ],
         ),
-        style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+        style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
       ),
     );
   }

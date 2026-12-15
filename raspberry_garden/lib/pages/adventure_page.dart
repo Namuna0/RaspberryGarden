@@ -53,7 +53,7 @@ class _SheetShown {
   final bool busy;
 }
 
-class _AdventurePageState extends State<AdventurePage> {
+class _AdventurePageState extends State<AdventurePage> with SingleTickerProviderStateMixin {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -83,6 +83,12 @@ class _AdventurePageState extends State<AdventurePage> {
 
   /// ログの画面を出しているか。
   bool _logMode = false;
+
+  /// ログの画面が左から滑り出る動き（メニューと同じ速さ）。0 で隠れ、1 で出ている。
+  late final AnimationController _logSlide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 250),
+  );
 
   /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
   bool _shopOpen = false;
@@ -138,6 +144,7 @@ class _AdventurePageState extends State<AdventurePage> {
   void dispose() {
     _timer?.cancel();
     _sheet.dispose();
+    _logSlide.dispose();
     super.dispose();
   }
 
@@ -585,6 +592,7 @@ class _AdventurePageState extends State<AdventurePage> {
     if (_logMode == on || !_canShowLog) return;
     if (!on) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _logMode = on);
+    on ? _logSlide.forward() : _logSlide.reverse();
   }
 
   void _openLog() => _setLogMode(true);
@@ -604,49 +612,63 @@ class _AdventurePageState extends State<AdventurePage> {
             icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
             onMenu: widget.onOpenMenu,
           ),
-          // ログの画面では、上半分にログ、下半分に冒険の画面を出す。
-          // ログは置いたままにして、切り替えても入力や読んでいた位置が残るようにする。
+          // ログの画面は、下半分に左から滑り出る（メニューと同じ動き）。冒険の画面は上半分に縮める。
+          // ログは置いたままにして、閉じても入力や読んでいた位置が残るようにする。
           // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
           body: LayoutBuilder(
             builder: (context, box) {
-              final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+              final typing = logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
               final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
-              return Stack(
-                children: [
-                  if (!logMode || !typing)
-                    Positioned(
-                      key: const ValueKey('adventure-body'),
-                      top: logMode ? logHeight : 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: _body(),
-                    ),
-                  if (_canShowLog)
-                    Positioned(
-                      key: const ValueKey('adventure-log'),
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: logHeight,
-                      child: Offstage(
-                        offstage: !logMode,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: AdventureLogPanel(
-                            active: widget.active && logMode,
-                            load: () => widget.session.adventure.log(
-                              me: widget.session.userId,
-                            ),
-                            send: (message) => widget.session.adventure.send(
-                              message: message,
-                              appUserId: widget.session.userId,
+              return AnimatedBuilder(
+                animation: _logSlide,
+                builder: (context, _) {
+                  final slide = Curves.easeOutCubic.transform(_logSlide.value);
+                  final shown = _canShowLog && _logSlide.value > 0;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (!typing)
+                        Positioned(
+                          key: const ValueKey('adventure-body'),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: _canShowLog ? logHeight * slide : 0,
+                          child: _body(),
+                        ),
+                      if (_canShowLog)
+                        Positioned(
+                          key: const ValueKey('adventure-log'),
+                          bottom: 0,
+                          left: -box.maxWidth * (1 - slide),
+                          width: box.maxWidth,
+                          height: logHeight,
+                          child: Offstage(
+                            offstage: !shown,
+                            child: GestureDetector(
+                              // ログを左へなぞると、メニューと同じように滑って閉じる
+                              onHorizontalDragUpdate: (d) {
+                                if (d.delta.dx < -2) _setLogMode(false);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: AdventureLogPanel(
+                                  active: widget.active && logMode,
+                                  load: () => widget.session.adventure.log(
+                                    me: widget.session.userId,
+                                  ),
+                                  send: (message) => widget.session.adventure.send(
+                                    message: message,
+                                    appUserId: widget.session.userId,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -671,7 +693,7 @@ class _AdventurePageState extends State<AdventurePage> {
                       status.channel.isEmpty ? '' : '#${status.channel}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.inkSoft,
                         fontSize: 11,
                       ),
@@ -681,7 +703,7 @@ class _AdventurePageState extends State<AdventurePage> {
               ),
           ],
         ),
-        // メニュー（右端）と反対の左端を右へなぞると、ログの画面と冒険の画面を切り替える
+        // メニュー（右端）と反対の左端を右へなぞると、ログの画面が左から滑り出る
         Positioned(
           top: 0,
           bottom: 0,
@@ -693,7 +715,7 @@ class _AdventurePageState extends State<AdventurePage> {
             onHorizontalDragUpdate: (d) {
               if (_edgeSwiped || d.delta.dx <= 2) return;
               _edgeSwiped = true;
-              _setLogMode(!_logMode);
+              _setLogMode(true);
             },
           ),
         ),
@@ -716,7 +738,7 @@ class _AdventurePageState extends State<AdventurePage> {
                   title: '冒険に出かけましょう',
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'キャラクターにログインすると、今いるエリアとできることが表示されます。',
                   style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
                 ),
@@ -745,8 +767,8 @@ class _AdventurePageState extends State<AdventurePage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 20),
         children: [
-          // ログの画面（下半分だけ）では、大きな絵を畳んで操作を先に出す
-          if (!_logMode) AreaHero(area: area, character: status.name),
+          // ログを出しているあいだも、エリアの絵は残す（上半分はこの絵から始まる）
+          AreaHero(area: area, character: status.name),
           if (_error != null) ...[
             const SizedBox(height: 10),
             _ErrorCard(message: _error!, onRetry: _refresh),
@@ -855,7 +877,7 @@ class _CommonShopToggle extends StatelessWidget {
     style: OutlinedButton.styleFrom(
       foregroundColor: AppColors.ink,
       backgroundColor: Colors.white,
-      side: const BorderSide(color: AppColors.blush),
+      side: BorderSide(color: AppColors.blush),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
   );
@@ -889,7 +911,7 @@ class _CommonShopCard extends StatelessWidget {
           title: '共通商店',
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           '町エリアなら何処でも利用できるお店です。',
           style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
         ),
@@ -1105,13 +1127,15 @@ class _SectionTitle extends StatelessWidget {
   const _SectionTitle({
     required this.icon,
     required this.title,
-    this.color = AppColors.raspberry,
+    this.color,
     this.trailing,
   });
 
   final IconData icon;
   final String title;
-  final Color color;
+  /// 印の色（無ければ、スキンのボタンの色）。
+  final Color? color;
+  Color get _color => color ?? AppColors.raspberry;
   final Widget? trailing;
 
   @override
@@ -1121,16 +1145,16 @@ class _SectionTitle extends StatelessWidget {
         width: 30,
         height: 30,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.16),
+          color: _color.withValues(alpha: 0.16),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, size: 17, color: color),
+        child: Icon(icon, size: 17, color: _color),
       ),
       const SizedBox(width: 8),
       Expanded(
         child: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
             color: AppColors.ink,
@@ -1238,7 +1262,7 @@ class _ActionCard extends StatelessWidget {
           town
               ? '宿に泊まる・お買い物・進行や採取など、今できることを選んで宣言します。'
               : '進行・採取・スキルなど、今できることを選んで宣言します。',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             color: AppColors.inkSoft,
             height: 1.5,
@@ -1291,12 +1315,12 @@ class _PartyCard extends StatelessWidget {
             title: 'パーティー',
             trailing: Text(
               '${party.members.length}人',
-              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+              style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
             ),
           ),
           const SizedBox(height: 8),
           if (party.members.isEmpty)
-            const Text(
+            Text(
               'まだだれも組んでいません。結成すると、同じエリアの仲間が参加でき、移動や進行を一緒に行えます。',
               style: TextStyle(
                 fontSize: 13,
@@ -1326,7 +1350,7 @@ class _PartyCard extends StatelessWidget {
                     ),
                     child: Text(
                       m == me ? '$m（自分）' : m,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
                         color: AppColors.ink,
@@ -1339,7 +1363,7 @@ class _PartyCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               party.locked,
-              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+              style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
             ),
           ],
           const SizedBox(height: 10),
@@ -1526,7 +1550,7 @@ class _ChoiceGroup extends StatelessWidget {
                 caption,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
+                style: TextStyle(fontSize: 11, color: AppColors.inkSoft),
               ),
             ),
           ],
@@ -1593,7 +1617,7 @@ class _ChoiceTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   choice.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
                     color: AppColors.ink,
@@ -1661,7 +1685,7 @@ class _PendingCard extends StatelessWidget {
       children: [
         _SectionTitle(icon: Icons.mail_rounded, title: prompt.heading),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           '宣言の続きが届いています。',
           style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
         ),
@@ -1694,7 +1718,7 @@ class _WaitingCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Row(
+        Row(
           children: [
             SizedBox(
               width: 18,
@@ -1739,13 +1763,13 @@ class _BattleBanner extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(
+        _SectionTitle(
           icon: Icons.shield_rounded,
           title: '戦闘が始まっています',
           color: AppColors.danger,
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           '遭遇・探索・戦闘のあいだは、バトルの画面で操作します。',
           style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
         ),
@@ -1796,7 +1820,7 @@ class _LatestCard extends StatelessWidget {
               trailing: IconButton(
                 tooltip: '消す',
                 onPressed: onClear,
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
                   size: 18,
                   color: AppColors.inkSoft,
@@ -1809,14 +1833,14 @@ class _LatestCard extends StatelessWidget {
               text,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 color: AppColors.ink,
                 height: 1.5,
               ),
             ),
             const SizedBox(height: 4),
-            const Align(
+            Align(
               alignment: Alignment.centerRight,
               child: Text(
                 'タップでログを開く',
@@ -1845,7 +1869,7 @@ class _FlavorCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13.5,
             color: AppColors.ink,
             height: 1.75,
@@ -1985,7 +2009,7 @@ class _FacilityTile extends StatelessWidget {
             Container(
               width: 28,
               height: 28,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: AppColors.gradient,
                 shape: BoxShape.circle,
               ),
@@ -1999,7 +2023,7 @@ class _FacilityTile extends StatelessWidget {
             Expanded(
               child: Text(
                 facility.name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.bold,
                   color: AppColors.ink,
@@ -2201,14 +2225,14 @@ class _ActionInfoSheet extends StatelessWidget {
                   if (text.isNotEmpty)
                     SelectableText(
                       text,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         height: 1.6,
                         color: AppColors.ink,
                       ),
                     )
                   else if (destinations.isEmpty)
-                    const Text(
+                    Text(
                       'この行動の説明は、まだ届いていません。',
                       style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
                     ),
@@ -2216,7 +2240,7 @@ class _ActionInfoSheet extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(
                       canTravel ? '行き先を選ぶと、移動を宣言します' : '今は移動できません',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: AppColors.inkSoft,
                       ),
@@ -2282,7 +2306,7 @@ class _DestinationTile extends StatelessWidget {
             Expanded(
               child: Text(
                 destination.name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.bold,
                   color: AppColors.ink,
@@ -2292,10 +2316,10 @@ class _DestinationTile extends StatelessWidget {
             if (destination.fare.isNotEmpty)
               Text(
                 destination.fare,
-                style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
               ),
             if (onTap != null)
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
                 color: AppColors.raspberry,
@@ -2317,12 +2341,12 @@ class _ErrorCard extends StatelessWidget {
   Widget build(BuildContext context) => _Card(
     child: Row(
       children: [
-        const Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
+        Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             message,
-            style: const TextStyle(fontSize: 13, color: AppColors.ink),
+            style: TextStyle(fontSize: 13, color: AppColors.ink),
           ),
         ),
         TextButton(onPressed: onRetry, child: const Text('再読み込み')),

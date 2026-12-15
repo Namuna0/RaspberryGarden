@@ -209,7 +209,7 @@ class _NoteBanner extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.ink,
               fontSize: 12,
               fontWeight: FontWeight.bold,

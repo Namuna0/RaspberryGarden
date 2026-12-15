@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import '../transitions/white_fade.dart';
 
 /// 画面の共通の枠。背景の絵・見出し・本文・下の入力欄を縦に並べる。
@@ -11,7 +12,6 @@ class GardenPage extends StatefulWidget {
     required this.body,
     this.headerGap = 8,
     this.footer = const [],
-    this.onBackgroundTap,
     this.backgroundTint,
   });
 
@@ -29,9 +29,6 @@ class GardenPage extends StatefulWidget {
 
   /// 通常は本文のカードだけで透け具合を決める。背景に文字を直接載せる場合のみ指定。
   final Color? backgroundTint;
-
-  /// 背景の絵をタップしたときの動き（無ければ何もしない）。
-  final VoidCallback? onBackgroundTap;
 
   @override
   State<GardenPage> createState() => _GardenPageState();
@@ -61,13 +58,12 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final background = Image.asset(
-      'assets/images/main.webp',
+      AppColors.wallpaper,
       fit: BoxFit.cover,
       color: widget.backgroundTint,
       colorBlendMode: BlendMode.srcOver,
       excludeFromSemantics: true,
     );
-    final onTap = widget.onBackgroundTap;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -75,13 +71,7 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
       body: Stack(
         fit: StackFit.expand,
         children: [
-          onTap == null
-              ? background
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTap,
-                  child: background,
-                ),
+          background,
           Padding(
             padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
             child: SafeArea(

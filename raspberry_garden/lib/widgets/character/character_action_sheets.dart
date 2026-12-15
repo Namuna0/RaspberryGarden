@@ -5,40 +5,14 @@ import '../../pages/character_text_page.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
+import 'character_text_view.dart';
 import 'sheet_parts.dart';
 
+export 'character_text_view.dart' show CharacterTap;
+
+const statusPath = '/api/character/status';
 const equipmentPath = '/api/character/equipment';
 const inventoryPath = '/api/character/inventory';
-
-/// ステータスの画面の下の操作：称号の追加。
-List<Widget> statusFooter(BuildContext context, CharacterActions actions) => [
-  BattlePillButton(
-    label: '称号を追加',
-    style: 'primary',
-    onTap: actions.busy ? null : () => _openSheet(context, _TitleAddSheet(actions: actions)),
-  ),
-];
-
-/// 所有品の画面の下の操作：アイテムの更新（今のページのリストの数を増減する）。
-List<Widget> inventoryFooter(BuildContext context, CharacterActions actions) => [
-  BattlePillButton(
-    label: 'アイテムを更新',
-    style: 'primary',
-    onTap: actions.busy ? null : () => _openSheet(context, _ItemUpdateSheet(actions: actions)),
-  ),
-];
-
-/// 装備の画面の下の操作：着脱（欄ごとに、所有品の装備に付け替える・外す）。
-List<Widget> equipmentFooter(BuildContext context, AppSession session, CharacterActions actions) => [
-  BattlePillButton(
-    label: '着脱',
-    style: 'primary',
-    // 着脱は、今使っているページにだけ働く。ほかのページを見ているあいだは、先に「このページに切り替え」を押す。
-    onTap: actions.busy || !actions.onCurrentPage || !actions.texts.containsKey(equipmentPath)
-        ? null
-        : () => _openSheet(context, _EquipmentSheet(session: session, actions: actions)),
-  ),
-];
 
 void _openSheet(BuildContext context, Widget sheet) {
   showModalBottomSheet<void>(
@@ -49,18 +23,271 @@ void _openSheet(BuildContext context, Widget sheet) {
   );
 }
 
-/// 習得称号の追加（?add sta 習得称号 名前）。
-class _TitleAddSheet extends StatefulWidget {
-  const _TitleAddSheet({required this.actions});
-
-  final CharacterActions actions;
-
-  @override
-  State<_TitleAddSheet> createState() => _TitleAddSheetState();
+void _notice(BuildContext context, String text) {
+  ScaffoldMessenger.maybeOf(
+    context,
+  )?.showSnackBar(SnackBar(content: Text(text)));
 }
 
-class _TitleAddSheetState extends State<_TitleAddSheet> {
+/// ステータスの画面：「設定クラス」（見出し・クラス）を押すと、習得クラスから付け外しする。
+class StatusEditor extends CharacterEditor {
+  const StatusEditor();
+
+  static const _heading = '設定クラス';
+
+  @override
+  bool canTap(CharacterTap tap) => tap.heading == _heading && tap.label == null;
+
+  @override
+  void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
+    final text = actions.texts[statusPath]?.text ?? '';
+    _openSheet(
+      context,
+      _ChoiceListSheet(
+        actions: actions,
+        listName: _heading,
+        focus: tap.isHeading ? null : tap.value,
+        current: readListUnder(text, _heading),
+        options: Future.value(readListUnder(text, '習得クラス')),
+        optionsName: '習得クラス',
+        command: appliedClassCommand,
+      ),
+    );
+  }
+}
+
+/// 装備の画面：装備の欄を押すとその欄だけを付け替え、「装備スキル」を押すと習得スキルから付け外しする。
+/// どちらもキャラクターが今使っているページに働くので、ほかのページを見ているあいだは案内だけ出す。
+class EquipmentEditor extends CharacterEditor {
+  const EquipmentEditor(this.session);
+
+  final AppSession session;
+
+  static const _skills = '装備スキル';
+
+  @override
+  bool canTap(CharacterTap tap) =>
+      (tap.heading == '装備' && equipmentSlotLabels.contains(tap.label)) ||
+      (tap.heading == _skills && tap.label == null);
+
+  @override
+  void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
+    if (!actions.onCurrentPage) {
+      _notice(context, 'このページの装備を変えるには、先に「このページに切り替え」を押してください。');
+      return;
+    }
+    final text = actions.texts[equipmentPath]?.text ?? '';
+    if (tap.heading == _skills) {
+      _openSheet(
+        context,
+        _ChoiceListSheet(
+          actions: actions,
+          listName: _skills,
+          focus: tap.isHeading ? null : tap.value,
+          current: readListUnder(text, _skills),
+          options: session.character
+              .text(path: statusPath, me: session.userId)
+              .then((status) => readListUnder(status.text, '習得スキル')),
+          optionsName: '習得スキル',
+          command: equippedSkillCommand,
+        ),
+      );
+      return;
+    }
+    _openSheet(
+      context,
+      _SlotSheet(
+        session: session,
+        actions: actions,
+        slots: readEquipmentSlots(text),
+        index: equipmentSlotLabels.indexOf(tap.label!),
+      ),
+    );
+  }
+}
+
+/// 所有品の画面：アイテムを押すとその数を増減し、一覧の見出し（●素材 など）を押すと新しいアイテムを入れる。
+/// 見ているページ（めくったページでも）のリストに働く。
+class InventoryEditor extends CharacterEditor {
+  const InventoryEditor();
+
+  @override
+  bool canTap(CharacterTap tap) =>
+      storageListNames.contains(tap.heading) &&
+      tap.label == null &&
+      (tap.isHeading || readCountEntry(tap.value) != null);
+
+  @override
+  void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
+    final entry = readCountEntry(tap.value);
+    _openSheet(
+      context,
+      entry == null
+          ? _ItemAddSheet(actions: actions, list: tap.heading)
+          : _ItemCountSheet(
+              actions: actions,
+              list: tap.heading,
+              item: entry.name,
+              count: entry.count,
+            ),
+    );
+  }
+}
+
+/// 一覧の付け外し（設定クラス・装備スキル）。
+/// 見出しを押したとき：候補ごとに、付いていれば外し、付いていなければ付ける。
+/// 要素を押したとき（[focus]）：その要素を外すか、付いていない候補に替える。
+class _ChoiceListSheet extends StatelessWidget {
+  const _ChoiceListSheet({
+    required this.actions,
+    required this.listName,
+    required this.focus,
+    required this.current,
+    required this.options,
+    required this.optionsName,
+    required this.command,
+  });
+
+  final CharacterActions actions;
+  final String listName;
+  final String? focus;
+  final List<String> current;
+  final Future<List<String>> options;
+  final String optionsName;
+  final String Function(String name, {required bool add}) command;
+
+  void _send(BuildContext context, List<String> commands) {
+    Navigator.of(context).pop();
+    actions.sendEach(commands);
+  }
+
+  Widget _pills(BuildContext context, List<String> options) {
+    final focused = focus;
+    final names = focused == null
+        ? <String>{...options, ...current}.where(isPlainName).toList()
+        : options
+              .where((name) => isPlainName(name) && !current.contains(name))
+              .toList();
+    if (names.isEmpty) {
+      return Text(
+        focused == null ? '$optionsNameがありません。' : '替えられる$optionsNameがありません。',
+        style: sheetHint,
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final name in names)
+          BattlePillButton(
+            label: name,
+            style: focused == null && current.contains(name)
+                ? 'primary'
+                : 'secondary',
+            onTap: actions.busy
+                ? null
+                : () => _send(
+                    context,
+                    focused == null
+                        ? [command(name, add: !current.contains(name))]
+                        : [
+                            command(focused, add: false),
+                            command(name, add: true),
+                          ],
+                  ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = focus;
+    return SheetShell(
+      title: focused == null ? listName : '$listName：$focused',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            focused == null
+                ? '$optionsNameから選びます。色の付いたものが今の$listNameです。押すと付け外しします。'
+                : '「$focused」を外すか、ほかの$optionsNameに替えます。',
+            style: sheetHint,
+          ),
+          const SizedBox(height: 10),
+          FutureBuilder<List<String>>(
+            future: options,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Text(
+                  '$optionsNameを読めませんでした。',
+                  style: TextStyle(color: AppColors.danger, fontSize: 12.5),
+                );
+              }
+              final list = snapshot.data;
+              if (list == null) {
+                return Center(
+                  child: CircularProgressIndicator(color: AppColors.raspberry),
+                );
+              }
+              return _pills(context, list);
+            },
+          ),
+          if (focused != null) ...[
+            const SizedBox(height: 14),
+            BattlePillButton(
+              label: '外す',
+              style: 'danger',
+              onTap: actions.busy || !isPlainName(focused)
+                  ? null
+                  : () => _send(context, [command(focused, add: false)]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 装備の欄を一つだけ付け替える。所有品の装備（ページをめくれる）か、ほかの欄に付けている装備から選ぶ。
+/// 一覧に無いものは、名前を入れて付けられる。外すこともできる。
+class _SlotSheet extends StatefulWidget {
+  const _SlotSheet({
+    required this.session,
+    required this.actions,
+    required this.slots,
+    required this.index,
+  });
+
+  final AppSession session;
+  final CharacterActions actions;
+  final List<String> slots;
+  final int index;
+
+  @override
+  State<_SlotSheet> createState() => _SlotSheetState();
+}
+
+class _SlotSheetState extends State<_SlotSheet> {
+  static const _maxPage = 999;
+
+  /// 読んでいる所有品のページ。null のときは、キャラクターが今使っている所有品のページ。
+  int? _page;
+
+  /// Bot が答えた、読んだ所有品のページ。
+  int? _shownPage;
+
+  /// 所有品の装備（読んだページ）。読んでいるあいだは null。
+  List<String>? _items;
+  String? _error;
   final _name = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadItems();
+  }
 
   @override
   void dispose() {
@@ -68,54 +295,307 @@ class _TitleAddSheetState extends State<_TitleAddSheet> {
     super.dispose();
   }
 
-  void _submit() {
-    final name = _name.text.trim();
-    Navigator.of(context).pop();
-    widget.actions.send('?add sta 習得称号 $name');
+  Future<void> _loadItems() async {
+    final page = _page;
+    setState(() {
+      _items = null;
+      _error = null;
+    });
+    try {
+      final text = await widget.session.character.text(
+        path: inventoryPath,
+        me: widget.session.userId,
+        page: page,
+      );
+      if (!mounted || page != _page) return;
+      setState(() {
+        _shownPage = text.page;
+        _items = readEquipmentItems(text.text)
+            .where((item) => isPlainName(item) && item != multiSlotFiller)
+            .toList();
+      });
+    } catch (e) {
+      debugPrint('equipment items error: $e');
+      if (mounted && page == _page) setState(() => _error = '所有品を読めませんでした');
+    }
   }
+
+  void _turn(int page) {
+    _page = page;
+    _loadItems();
+  }
+
+  void _send(String value) {
+    Navigator.of(context).pop();
+    widget.actions.send(equipmentCommand(widget.slots, widget.index, value));
+  }
+
+  /// ほかの欄に付けている装備（左手から右手へ移すときなど）。
+  List<String> get _worn => [
+    for (var i = 0; i < widget.slots.length; i++)
+      if (i != widget.index &&
+          isPlainName(widget.slots[i]) &&
+          widget.slots[i] != multiSlotFiller)
+        widget.slots[i],
+  ];
+
+  Widget _pageRow() {
+    final shown = _shownPage ?? _page;
+    return Row(
+      children: [
+        Text(
+          '所有品の装備',
+          style: TextStyle(
+            color: AppColors.ink,
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const Spacer(),
+        IconButton(
+          tooltip: '所有品の前のページ',
+          visualDensity: VisualDensity.compact,
+          onPressed: shown != null && shown > 1 ? () => _turn(shown - 1) : null,
+          icon: Icon(Icons.chevron_left_rounded, color: AppColors.raspberry),
+        ),
+        Text(
+          shown == null ? 'ページ …' : 'ページ $shown',
+          style: TextStyle(color: AppColors.ink, fontSize: 13),
+        ),
+        IconButton(
+          tooltip: '所有品の次のページ',
+          visualDensity: VisualDensity.compact,
+          onPressed: shown != null && shown < _maxPage
+              ? () => _turn(shown + 1)
+              : null,
+          icon: Icon(Icons.chevron_right_rounded, color: AppColors.raspberry),
+        ),
+      ],
+    );
+  }
+
+  Widget _pills(List<String> names, String value, bool busy) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final item in names)
+        BattlePillButton(
+          label: item,
+          style: item == value ? 'primary' : 'secondary',
+          onTap: busy || item == value ? null : () => _send(item),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    final ok = isPlainName(_name.text.trim()) && !widget.actions.busy;
+    final index = widget.index;
+    final value = index < widget.slots.length ? widget.slots[index] : '';
+    final busy = widget.actions.busy;
+    final items = _items;
+    final worn = _worn
+        .where((name) => !(items ?? const <String>[]).contains(name))
+        .toList();
+    final typed = _name.text.trim();
     return SheetShell(
-      title: '称号を追加',
+      title: '${equipmentSlotLabels[index]}：${value.isEmpty ? 'なし' : value}',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('習得称号に追加します。名前は空白を含めず、一つの言葉で書いてください。', style: sheetHint),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _name,
-            onChanged: (_) => setState(() {}),
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) {
-              if (ok) _submit();
-            },
-            decoration: sheetField('称号の名前'),
+          Text(
+            '装備を選んで付け替えます。（所有品の数は変わりません）\n'
+            '両手武器などは、もう片方の欄を「$multiSlotFiller」にします。',
+            style: sheetHint,
           ),
+          const SizedBox(height: 6),
+          _pageRow(),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: AppColors.danger, fontSize: 12.5),
+            )
+          else if (items == null)
+            Center(child: CircularProgressIndicator(color: AppColors.raspberry))
+          else if (items.isEmpty)
+            Text('このページの所有品に装備はありません。ページを変えるか、下で名前を入れてください。', style: sheetHint)
+          else
+            _pills(items, value, busy),
+          if (worn.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'ほかの欄に付けている装備',
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _pills(worn, value, busy),
+          ],
           const SizedBox(height: 12),
-          BattlePillButton(label: '追加する', style: 'primary', onTap: ok ? _submit : null),
+          _pills([multiSlotFiller], value, busy),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _name,
+                  onChanged: (_) => setState(() {}),
+                  decoration: sheetField('名前を入れて付ける'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 84,
+                child: BattlePillButton(
+                  label: '付ける',
+                  style: 'primary',
+                  onTap: busy || !isPlainName(typed) || typed == value
+                      ? null
+                      : () => _send(typed),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          BattlePillButton(
+            label: '外す',
+            style: 'danger',
+            onTap: busy || value.isEmpty ? null : () => _send(''),
+          ),
         ],
       ),
     );
   }
 }
 
-/// 所有品のアイテムの更新（?stgp ページ リスト名 アイテム名 増減個数）。
-class _ItemUpdateSheet extends StatefulWidget {
-  const _ItemUpdateSheet({required this.actions});
+/// 所有品のアイテム一つの数を変える（?stgp ページ リスト名 アイテム名 増減個数）。
+class _ItemCountSheet extends StatefulWidget {
+  const _ItemCountSheet({
+    required this.actions,
+    required this.list,
+    required this.item,
+    required this.count,
+  });
 
   final CharacterActions actions;
+  final String list;
+  final String item;
+  final int count;
 
   @override
-  State<_ItemUpdateSheet> createState() => _ItemUpdateSheetState();
+  State<_ItemCountSheet> createState() => _ItemCountSheetState();
 }
 
-class _ItemUpdateSheetState extends State<_ItemUpdateSheet> {
-  String? _list;
+class _ItemCountSheetState extends State<_ItemCountSheet> {
+  late final _target = TextEditingController(text: '${widget.count}');
+
+  @override
+  void dispose() {
+    _target.dispose();
+    super.dispose();
+  }
+
+  int? get _value {
+    final n = int.tryParse(_target.text.trim());
+    return n == null || n < 0 ? null : n;
+  }
+
+  void _step(int delta) {
+    final next = ((_value ?? widget.count) + delta).clamp(0, 99999);
+    setState(() => _target.text = '$next');
+  }
+
+  void _submit(int target) {
+    Navigator.of(context).pop();
+    widget.actions.send(
+      storageCommand(
+        widget.actions.page,
+        widget.list,
+        widget.item,
+        target - widget.count,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = _value;
+    final ok =
+        value != null &&
+        value != widget.count &&
+        !widget.actions.busy &&
+        isPlainName(widget.item);
+    return SheetShell(
+      title: '${widget.list}：${widget.item}（ページ ${widget.actions.page}）',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '今は ${widget.count} 個です。新しい個数にします（0 にすると一覧から消えます）。',
+            style: sheetHint,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: BattlePillButton(
+                  label: '－',
+                  style: 'secondary',
+                  onTap: (value ?? 0) > 0 ? () => _step(-1) : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _target,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: sheetField('個数'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 56,
+                child: BattlePillButton(
+                  label: '＋',
+                  style: 'secondary',
+                  onTap: () => _step(1),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          BattlePillButton(
+            label: value == null ? '個数を入れてください' : '$value 個にする',
+            style: 'primary',
+            onTap: ok ? () => _submit(value) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 所有品の一覧に、新しいアイテムを入れる（?stgp ページ リスト名 アイテム名 個数）。
+class _ItemAddSheet extends StatefulWidget {
+  const _ItemAddSheet({required this.actions, required this.list});
+
+  final CharacterActions actions;
+  final String list;
+
+  @override
+  State<_ItemAddSheet> createState() => _ItemAddSheetState();
+}
+
+class _ItemAddSheetState extends State<_ItemAddSheet> {
   final _item = TextEditingController();
-  final _count = TextEditingController();
+  final _count = TextEditingController(text: '1');
 
   @override
   void dispose() {
@@ -127,43 +607,29 @@ class _ItemUpdateSheetState extends State<_ItemUpdateSheet> {
   int? get _amount => int.tryParse(_count.text.trim());
 
   bool get _ok =>
-      _list != null && isPlainName(_item.text.trim()) && (_amount ?? 0) != 0 && !widget.actions.busy;
+      isPlainName(_item.text.trim()) &&
+      (_amount ?? 0) > 0 &&
+      !widget.actions.busy;
 
   void _submit() {
-    final list = _list!;
     final item = _item.text.trim();
     final amount = _amount!;
     Navigator.of(context).pop();
-    widget.actions.send(storageCommand(widget.actions.page, list, item, amount));
+    widget.actions.send(
+      storageCommand(widget.actions.page, widget.list, item, amount),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final busy = widget.actions.busy;
     return SheetShell(
-      title: '所有品を更新（ページ ${widget.actions.page}）',
+      title: '${widget.list}に入れる（ページ ${widget.actions.page}）',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('リストを選び、アイテム名と増減個数を入れます。減らすときは「-」を付けます（例：-2）。', style: sheetHint),
+          Text('アイテム名（空白なし）と個数を入れます。すでにあるアイテムなら、その数に足します。', style: sheetHint),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final list in storageListNames)
-                SizedBox(
-                  width: 100,
-                  child: BattlePillButton(
-                    label: list,
-                    style: _list == list ? 'primary' : 'secondary',
-                    onTap: busy ? null : () => setState(() => _list = list),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
           TextField(
             controller: _item,
             onChanged: (_) => setState(() {}),
@@ -173,174 +639,15 @@ class _ItemUpdateSheetState extends State<_ItemUpdateSheet> {
           TextField(
             controller: _count,
             onChanged: (_) => setState(() {}),
-            keyboardType: const TextInputType.numberWithOptions(signed: true),
-            decoration: sheetField('増減個数（例：3、-2）'),
+            keyboardType: TextInputType.number,
+            decoration: sheetField('個数'),
           ),
           const SizedBox(height: 12),
-          BattlePillButton(label: '更新する', style: 'primary', onTap: _ok ? _submit : null),
-        ],
-      ),
-    );
-  }
-}
-
-/// 装備の着脱。欄ごとに「変える」（所有品の装備から選ぶ）と「外す」。
-/// 欄の並びは「?set eqp」と同じで、変えた欄だけ書き換えて、ほかの欄はそのまま送る。
-class _EquipmentSheet extends StatefulWidget {
-  const _EquipmentSheet({required this.session, required this.actions});
-
-  final AppSession session;
-  final CharacterActions actions;
-
-  @override
-  State<_EquipmentSheet> createState() => _EquipmentSheetState();
-}
-
-class _EquipmentSheetState extends State<_EquipmentSheet> {
-  /// 所有品の装備（今のページ）。読めないあいだは null。
-  List<String>? _items;
-  String? _error;
-
-  /// 品を選んでいる欄（番号）。
-  int? _choosing;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadItems();
-  }
-
-  Future<void> _loadItems() async {
-    try {
-      final text = await widget.session.character.text(
-        path: inventoryPath,
-        me: widget.session.userId,
-      );
-      if (!mounted) return;
-      setState(() => _items = readEquipmentItems(text.text).where((item) => isPlainName(item) && item != multiSlotFiller).toList());
-    } catch (e) {
-      debugPrint('equipment items error: $e');
-      if (mounted) setState(() => _error = '所有品を読めませんでした');
-    }
-  }
-
-  void _send(List<String> slots, int index, String value) {
-    Navigator.of(context).pop();
-    widget.actions.send(equipmentCommand(slots, index, value));
-  }
-
-  Widget _slotRow(int index, List<String> slots) {
-    final value = slots[index];
-    final busy = widget.actions.busy;
-    final items = _items;
-    final canChange = !busy && items != null && items.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 84,
-            child: Text(
-              equipmentSlotLabels[index],
-              style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value.isEmpty ? 'なし' : value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: value.isEmpty ? AppColors.inkSoft : AppColors.ink,
-                fontSize: 13.5,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 72,
-            child: BattlePillButton(
-              label: '変える',
-              style: _choosing == index ? 'primary' : 'secondary',
-              onTap: canChange
-                  ? () => setState(() => _choosing = _choosing == index ? null : index)
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 64,
-            child: BattlePillButton(
-              label: '外す',
-              style: 'danger',
-              onTap: !busy && value.isNotEmpty ? () => _send(slots, index, '') : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _chooser(List<String> slots) {
-    final index = _choosing!;
-    return [
-      const SizedBox(height: 12),
-      Text(
-        '${equipmentSlotLabels[index]}に付ける品',
-        style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final item in _items ?? const <String>[])
-            BattlePillButton(
-              label: item,
-              style: 'secondary',
-              onTap: () => _send(slots, index, item),
-            ),
-          // 両手武器などのもう片方の欄は「複部位装備」で埋める
           BattlePillButton(
-            label: multiSlotFiller,
-            style: 'secondary',
-            onTap: () => _send(slots, index, multiSlotFiller),
+            label: '入れる',
+            style: 'primary',
+            onTap: _ok ? _submit : null,
           ),
-        ],
-      ),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final slotsText = widget.actions.texts[equipmentPath];
-    final slots = slotsText == null ? const <String>[] : readEquipmentSlots(slotsText.text);
-    final items = _items;
-    return SheetShell(
-      title: '装備を着脱（ページ ${widget.actions.page}）',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            '「変える」で所有品の装備から選び、「外す」で空にします。（所有品の数は変わりません）\n'
-            '両手武器などは、もう片方の欄を「複部位装備」にします。',
-            style: sheetHint,
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
-          ],
-          if (items != null && items.isEmpty) ...[
-            const SizedBox(height: 8),
-            const Text('所有品に装備がありません。', style: sheetHint),
-          ],
-          const SizedBox(height: 8),
-          if (slots.isEmpty)
-            const Text('装備を読めませんでした。', style: sheetHint)
-          else
-            for (var i = 0; i < slots.length; i++) _slotRow(i, slots),
-          if (_choosing != null && slots.isNotEmpty) ..._chooser(slots),
         ],
       ),
     );

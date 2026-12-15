@@ -225,6 +225,7 @@ class BattlePrompt {
     this.buttons = const [],
     this.kind = 'choice',
     this.typed = false,
+    this.input = '',
     this.forMe = true,
     this.detail = '',
   });
@@ -244,6 +245,7 @@ class BattlePrompt {
           .toList(),
       kind: json['kind']?.toString() ?? 'choice',
       typed: json['typed'] == true,
+      input: json['input']?.toString() ?? '',
       forMe: json['forMe'] == true,
       detail: json['detail']?.toString() ?? '',
     );
@@ -283,6 +285,19 @@ class BattlePrompt {
   /// 番号を入力してもらう案内か（同じ対象を重ねて選ぶとき）。このときだけ入力欄を出す。
   final bool typed;
 
+  /// ?s に入れてもらうものの種類。number（目標値・消費量）・text（名前）、無ければ空。このときも入力欄を出す。
+  final String input;
+
+  /// 入力欄を出すか（番号を入力してもらう案内か、数値・名前を入れてもらう案内）。
+  bool get asksInput => typed || input.isNotEmpty;
+
+  /// 入力欄の案内の文字。
+  String get inputHint => switch (input) {
+    'number' => '数値を入力',
+    'text' => choices.isEmpty ? '名前を入力' : '名前で指定するときは、ここに入力',
+    _ => '番号を入力（複数は空白で区切る）',
+  };
+
   /// 宛先に自分が入っているか。自分宛ての案内だけ、自動で窓を開く（他の人の処理では開かない）。
   /// 自分の操作の窓（Bot の案内が無いときの操作）は、自分の操作なので true。
   final bool forMe;
@@ -306,6 +321,7 @@ class BattlePrompt {
   String get key => [
     kind,
     typed,
+    input,
     text,
     detail,
     for (final b in buttons) b.command,

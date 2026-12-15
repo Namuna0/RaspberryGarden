@@ -26,7 +26,7 @@ class SheetShell extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -43,7 +43,7 @@ class SheetShell extends StatelessWidget {
   }
 }
 
-const sheetHint = TextStyle(
+TextStyle get sheetHint => TextStyle(
   color: AppColors.inkSoft,
   fontSize: 12.5,
   height: 1.5,
@@ -57,10 +57,10 @@ InputDecoration sheetField(String hint) => InputDecoration(
   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
-    borderSide: const BorderSide(color: AppColors.blush, width: 1.5),
+    borderSide: BorderSide(color: AppColors.blush, width: 1.5),
   ),
   enabledBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
-    borderSide: const BorderSide(color: AppColors.blush, width: 1.5),
+    borderSide: BorderSide(color: AppColors.blush, width: 1.5),
   ),
 );

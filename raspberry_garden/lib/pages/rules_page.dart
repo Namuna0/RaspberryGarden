@@ -230,7 +230,7 @@ class _RulesPageState extends State<RulesPage> {
           if (s.matches(words)) (book: b, section: s),
     ];
     if (hits.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
@@ -250,7 +250,7 @@ class _RulesPageState extends State<RulesPage> {
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
                 '${hits.length}件',
-                style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
               ),
             );
           }
@@ -278,7 +278,7 @@ class _RulesPageState extends State<RulesPage> {
               decoration: glassButton(radius: 28, opacity: 0.95),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.search_rounded,
                     color: AppColors.inkSoft,
                     size: 20,
@@ -289,11 +289,11 @@ class _RulesPageState extends State<RulesPage> {
                       controller: _searchCtrl,
                       focusNode: _searchFocus,
                       textInputAction: TextInputAction.search,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.ink,
                         fontSize: 15,
                       ),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'ルールを検索（例：全滅 蘇生）',
                         hintStyle: TextStyle(color: AppColors.inkSoft),
                         border: InputBorder.none,
@@ -309,7 +309,7 @@ class _RulesPageState extends State<RulesPage> {
                         _searchCtrl.clear();
                         _searchFocus.unfocus();
                       },
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         color: AppColors.inkSoft,
                       ),
@@ -322,7 +322,7 @@ class _RulesPageState extends State<RulesPage> {
           Ink(
             width: 52,
             height: 52,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: AppColors.gradient,
             ),
@@ -436,7 +436,7 @@ class RuleSectionView extends StatelessWidget {
           if (showBook)
             Text(
               section.book,
-              style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
             ),
           // 章は花の罫線で、節は小さなしおりで区切る。
           if (chapter) ...[
@@ -450,7 +450,7 @@ class RuleSectionView extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 2, right: 5),
                   child: Icon(Icons.bookmark_rounded, size: 17, color: AppColors.raspberryLight),
                 ),
@@ -474,7 +474,7 @@ class RuleSectionView extends StatelessWidget {
   }
 
   Widget _block(RuleBlock block) {
-    const body = TextStyle(color: AppColors.ink, fontSize: 14.5, height: 1.75);
+    final body = TextStyle(color: AppColors.ink, fontSize: 14.5, height: 1.75);
     switch (block.kind) {
       case RuleBlockKind.text:
         return Padding(
@@ -487,7 +487,7 @@ class RuleSectionView extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 1, right: 6),
                 child: Text(
                   '•',
@@ -511,7 +511,7 @@ class RuleSectionView extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.blush.withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(12),
-            border: const Border(
+            border: Border(
               left: BorderSide(color: AppColors.raspberryLight, width: 3),
             ),
           ),
@@ -556,7 +556,7 @@ TextSpan highlightSpan(String text, List<String> words, TextStyle style) {
     spans.add(
       TextSpan(
         text: text.substring(hit, hit + length),
-        style: const TextStyle(
+        style: TextStyle(
           backgroundColor: AppColors.blush,
           fontWeight: FontWeight.bold,
         ),
@@ -592,7 +592,7 @@ class RuleContentsSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Text(
                 '目次：${book.title}',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.ink,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
