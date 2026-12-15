@@ -387,6 +387,32 @@ void main() {
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
 
+    // 左下の「冒険へ」で、もとの画面に戻る
+    await tester.tap(find.text('冒険へ'));
+    await _settle(tester, 5);
+    expect(find.text('冒険ログ'), findsNothing);
+    expect(find.text('ログ'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('左端を右へなぞると、ログの画面と冒険の画面が切り替わる', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsNothing);
+
+    await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+    expect(find.text('#アルゼーペン に送る（コマンドも可）'), findsOneWidget);
+
+    await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsNothing);
+
     await tester.pumpWidget(const SizedBox());
   });
 

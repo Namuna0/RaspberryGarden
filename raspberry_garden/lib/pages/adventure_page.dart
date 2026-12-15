@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../models/adventure_status.dart';
 import '../models/battle_status.dart';
@@ -11,7 +10,7 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../utils/discord_text.dart';
-import '../widgets/adventure/adventure_log_sheet.dart';
+import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -73,8 +72,17 @@ class _AdventurePageState extends State<AdventurePage> {
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
   static final _mention = RegExp(r'<@[!&]?\d+>\s*');
 
+  /// 左端のなぞりを受ける帯の幅。
+  static const double _edgeWidth = 24;
+
   Timer? _timer;
   bool _refreshing = false;
+
+  /// ログの画面を出しているか。
+  bool _logMode = false;
+
+  /// 今のなぞりで、もう切り替えたか（1 回のなぞりで何度も切り替えない）。
+  bool _edgeSwiped = false;
   AdventureStatus? _status;
   String? _error;
   bool _needsLogin = false;
@@ -88,9 +96,6 @@ class _AdventurePageState extends State<AdventurePage> {
 
   /// 施設のボタンからの宣言を進めているあいだ。
   bool _declaring = false;
-
-  /// ログの窓を開いているあいだ（二重に開かない）。
-  bool _logOpen = false;
 
   /// 操作を送る前からあった発言（これ以外の Bot の新しい発言を、最新のできごととして出す）。
   Set<DiscordMessage> _seen = {};
@@ -428,65 +433,96 @@ class _AdventurePageState extends State<AdventurePage> {
     );
   }
 
-  /// 「ログ」：現在地のエリアのチャンネルの記録を開く。
-  Future<void> _openLog() async {
-    if (_logOpen) return;
-    _logOpen = true;
-    try {
-      Future<AdventureLog> load() =>
-          widget.session.adventure.log(me: widget.session.userId);
-      final log = await load();
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => AdventureLogSheet(
-          initial: log,
-          load: load,
-          send: (message) => widget.session.adventure.send(
-            message: message,
-            appUserId: widget.session.userId,
-          ),
-        ),
-      );
-    } catch (e) {
-      debugPrint('adventure log error: $e');
-      _notice(failureText('ログを読めませんでした', e));
-    } finally {
-      _logOpen = false;
-    }
+  /// 「ログ」：ログの画面（現在地のエリアのチャンネルの記録と入力）と、冒険の画面を切り替える。
+  void _setLogMode(bool on) {
+    if (_logMode == on || !_canShowLog) return;
+    if (!on) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _logMode = on);
   }
+
+  void _openLog() => _setLogMode(true);
+
+  /// ログインして現在地が分かっているときだけ、ログの画面を出せる。
+  bool get _canShowLog => _status != null && !_needsLogin;
 
   @override
   Widget build(BuildContext context) {
     final status = _status;
-    return GardenPage(
-      header: PageHeader(
-        title: '冒険',
-        icon: Icons.explore_rounded,
-        onMenu: widget.onOpenMenu,
-      ),
-      body: _body(),
-      footer: [
-        if (status != null && !_needsLogin)
-          Row(
+    final logMode = _logMode && _canShowLog;
+    return Stack(
+      children: [
+        GardenPage(
+          header: PageHeader(
+            title: logMode ? '冒険ログ' : '冒険',
+            icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
+            onMenu: widget.onOpenMenu,
+          ),
+          // 両方を置いたままにして、切り替えても入力や読んでいた位置が残るようにする
+          body: IndexedStack(
+            index: logMode ? 1 : 0,
             children: [
-              BattleLogButton(onTap: _openLog),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  status.channel.isEmpty ? '' : '#${status.channel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.inkSoft,
-                    fontSize: 11,
+              _body(),
+              if (_canShowLog)
+                AdventureLogPanel(
+                  active: widget.active && logMode,
+                  load: () =>
+                      widget.session.adventure.log(me: widget.session.userId),
+                  send: (message) => widget.session.adventure.send(
+                    message: message,
+                    appUserId: widget.session.userId,
                   ),
-                ),
-              ),
+                )
+              else
+                const SizedBox.shrink(),
             ],
           ),
+          footer: [
+            if (status != null && !_needsLogin)
+              Row(
+                children: [
+                  if (logMode)
+                    TextButton.icon(
+                      onPressed: () => _setLogMode(false),
+                      icon: const Icon(Icons.explore_rounded, size: 18),
+                      label: const Text('冒険へ'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.raspberry,
+                      ),
+                    )
+                  else
+                    BattleLogButton(onTap: _openLog),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      status.channel.isEmpty ? '' : '#${status.channel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.inkSoft,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        // メニュー（右端）と反対の左端を右へなぞると、ログの画面と冒険の画面を切り替える
+        Positioned(
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: _edgeWidth,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) => _edgeSwiped = false,
+            onHorizontalDragUpdate: (d) {
+              if (_edgeSwiped || d.delta.dx <= 2) return;
+              _edgeSwiped = true;
+              _setLogMode(!_logMode);
+            },
+          ),
+        ),
       ],
     );
   }
