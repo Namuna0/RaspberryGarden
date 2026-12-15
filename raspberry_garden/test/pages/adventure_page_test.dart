@@ -337,7 +337,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('まだ宣言できない行動は押せず、長い名前は折り返す（狭い画面でもはみ出さない）', (tester) async {
+  testWidgets('宣言の一覧に無い行動は説明を開き、長い名前は折り返す（狭い画面でもはみ出さない）', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -353,7 +353,13 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(repair, warnIfMissed: false);
     await _settle(tester, 10);
+    // 宣言は送らず、説明の窓が開く。「ログで宣言する」でログの画面へ移る
     expect(server.sent, isEmpty);
+    expect(find.text('この行動の説明は、まだ届いていません。'), findsOneWidget);
+    await tester.tap(find.text('ログで宣言する'));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -387,11 +393,64 @@ void main() {
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
 
+    // ログは上半分、冒険の画面は下半分に並ぶ
+    expect(
+      tester.getTopLeft(find.text('ふたつめ')).dy,
+      lessThan(tester.getTopLeft(find.text('町で過ごす')).dy),
+    );
+
     // 左下の「冒険へ」で、もとの画面に戻る
     await tester.tap(find.text('冒険へ'));
     await _settle(tester, 5);
     expect(find.text('冒険ログ'), findsNothing);
     expect(find.text('ログ'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('行き先を選ぶと、確かめてから ?set area を送る', (tester) async {
+    final server = _Server();
+    final area = server.adventure['area'] as Map<String, dynamic>;
+    area['facilities'] = [
+      {
+        'name': '港',
+        'actions': ['行き先'],
+        'details': [
+          {
+            'name': '行き先',
+            'text': 'ルケルケ島：8ジルダ',
+            'destinations': [
+              {'name': 'ルケルケ島', 'fare': '8ジルダ'},
+            ],
+          },
+        ],
+      },
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final button = find.text('行き先');
+    await tester.scrollUntilVisible(button, 200);
+    await tester.tap(button);
+    await _settle(tester, 10);
+    expect(find.text('ルケルケ島：8ジルダ'), findsOneWidget);
+    await tester.tap(find.text('ルケルケ島'));
+    await _settle(tester, 10);
+    // やめれば何も送らない
+    expect(find.textContaining('料金（8ジルダ）'), findsOneWidget);
+    await tester.tap(find.text('やめる'));
+    await _settle(tester, 10);
+    expect(server.posted, isEmpty);
+
+    await tester.tap(button);
+    await _settle(tester, 10);
+    await tester.tap(find.text('ルケルケ島'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('移動する'));
+    await _settle(tester, 40);
+    expect(server.posted, ['?set area ルケルケ島']);
 
     await tester.pumpWidget(const SizedBox());
   });

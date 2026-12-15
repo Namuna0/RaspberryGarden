@@ -95,7 +95,11 @@ class AdventureArea {
 
 /// エリアの施設と、そこでできること（宿泊・購入など）。
 class AdventureFacility {
-  const AdventureFacility({required this.name, this.actions = const []});
+  const AdventureFacility({
+    required this.name,
+    this.actions = const [],
+    this.details = const [],
+  });
 
   factory AdventureFacility.fromJson(Map<String, dynamic> json) =>
       AdventureFacility(
@@ -103,10 +107,61 @@ class AdventureFacility {
         actions: [
           for (final a in json['actions'] as List<dynamic>? ?? []) a.toString(),
         ],
+        details: [
+          for (final d in json['details'] as List<dynamic>? ?? [])
+            if (d is Map<String, dynamic>) AdventureActionDetail.fromJson(d),
+        ],
       );
 
   final String name;
   final List<String> actions;
+
+  /// 行動ごとの説明と行き先（古い Bot からは届かない）。
+  final List<AdventureActionDetail> details;
+
+  /// 行動の説明。届いていなければ null。
+  AdventureActionDetail? detailOf(String action) {
+    for (final d in details) {
+      if (d.name == action) return d;
+    }
+    return null;
+  }
+}
+
+/// 施設の行動の説明（エリアのデータの文章）と、「行き先」などで移れるエリア。
+class AdventureActionDetail {
+  const AdventureActionDetail({
+    required this.name,
+    this.text = '',
+    this.destinations = const [],
+  });
+
+  factory AdventureActionDetail.fromJson(Map<String, dynamic> json) =>
+      AdventureActionDetail(
+        name: json['name']?.toString() ?? '',
+        text: json['text']?.toString() ?? '',
+        destinations: [
+          for (final d in json['destinations'] as List<dynamic>? ?? [])
+            if (d is Map<String, dynamic> &&
+                (d['name']?.toString() ?? '').isNotEmpty)
+              AdventureDestination(
+                name: d['name'].toString(),
+                fare: d['fare']?.toString() ?? '',
+              ),
+        ],
+      );
+
+  final String name;
+  final String text;
+  final List<AdventureDestination> destinations;
+}
+
+/// 行き先のエリア。fare は料金の表示（「8ジルダ」など。無ければ空）。
+class AdventureDestination {
+  const AdventureDestination({required this.name, this.fare = ''});
+
+  final String name;
+  final String fare;
 }
 
 /// 宣言できる手段のまとまり（宿泊・お店・進行・採取・捕獲・スキル）。
