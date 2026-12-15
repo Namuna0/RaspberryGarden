@@ -767,8 +767,8 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       child: ListView(
         padding: const EdgeInsets.only(bottom: 20),
         children: [
-          // ログの画面（下半分だけ）では、大きな絵を畳んで操作を先に出す
-          if (!_logMode) AreaHero(area: area, character: status.name),
+          // ログを出しているあいだも、エリアの絵は残す（上半分はこの絵から始まる）
+          AreaHero(area: area, character: status.name),
           if (_error != null) ...[
             const SizedBox(height: 10),
             _ErrorCard(message: _error!, onRetry: _refresh),

@@ -454,10 +454,11 @@ void main() {
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
 
-    // 冒険の画面は上半分、ログは下半分に並ぶ
+    // 冒険の画面（エリアの絵から）は上半分、ログは下半分に並ぶ。ログを出しても絵は消えない。
+    expect(find.byType(AreaHero), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('ふたつめ')).dy,
-      greaterThan(tester.getTopLeft(find.text('町で過ごす')).dy),
+      greaterThan(tester.getBottomLeft(find.byType(AreaHero)).dy),
     );
     expect(
       tester.getTopLeft(find.byType(AdventureLogPanel)).dy,
