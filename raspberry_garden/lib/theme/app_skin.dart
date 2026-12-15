@@ -37,6 +37,7 @@ class SkinPalette {
     required this.dialogShadow,
     required this.popupGlow,
     required this.popupTint,
+    this.card = const Color(0xFFFFFFFF),
     required this.wallpaper,
     required this.swatch,
     this.monochrome = false,
@@ -79,13 +80,16 @@ class SkinPalette {
   /// ポップアップの窓の地の色。上から順に、下に寄せたとき・浮かせたときの上端、中ほど、下端。
   final List<Color> popupTint;
 
+  /// 見出し・入力欄などのガラスの札の地の色。
+  final Color card;
+
   /// 画面の背景の絵。
   final String wallpaper;
 
   /// メニューの切り換えのアイコンの色。
   final Color swatch;
 
-  /// 苺の挿絵などの飾りを、灰色にして出すか。
+  /// 苺の挿絵などの飾りを、色を抜いて（セピア色にして）出すか。
   final bool monochrome;
 
   static const raspberry = SkinPalette(
@@ -117,30 +121,32 @@ class SkinPalette {
 
   /// 黒い背景に、明るい灰色の紙面と、鉄色のボタンを載せる。
   static const noir = SkinPalette(
-    accent: Color(0xFF3E444C),
-    accentLight: Color(0xFF6E7781),
-    ink: Color(0xFF26292E),
-    inkSoft: Color(0xFF6C727A),
-    blush: Color(0xFFD3D6DA),
-    petal: Color(0xFFECEEF0),
-    cream: Color(0xFFF6F7F8),
-    wallpaperTint: Color(0x77EEF0F2),
-    thread: Color(0xFFD9DCE0),
-    gilt: Color(0xFFB4BAC2),
-    danger: Color(0xFFB2473F),
-    scrim: Color(0x77101214),
-    dialog: Color(0xF2F4F5F7),
-    shadow: Color(0x33000000),
-    dialogShadow: Color(0x33000000),
-    popupGlow: Color(0x456E7781),
+    // 古地図の壁紙に合わせる：羊皮紙の紙面、深い青緑のボタン、焦げ茶の文字、金の飾り。
+    accent: Color(0xFF2F5560),
+    accentLight: Color(0xFF5E8A8F),
+    ink: Color(0xFF3A2E22),
+    inkSoft: Color(0xFF7D6B55),
+    blush: Color(0xFFE3D3B0),
+    petal: Color(0xFFF1E7D0),
+    cream: Color(0xFFFAF5E8),
+    wallpaperTint: Color(0x66F3E9D2),
+    thread: Color(0xFFE0CFA8),
+    gilt: Color(0xFFC9A45C),
+    danger: Color(0xFFA8432F),
+    scrim: Color(0x66141E22),
+    dialog: Color(0xF2F7F0DE),
+    shadow: Color(0x33201A10),
+    dialogShadow: Color(0x33201A10),
+    popupGlow: Color(0x45C9A45C),
     popupTint: [
-      Color(0xEBD3D6DA),
-      Color(0xE6ECEEF0),
-      Color(0xE3ECEEF0),
-      Color(0xE0F6F7F8),
+      Color(0xEBE6D7B4),
+      Color(0xE6F1E7D0),
+      Color(0xE3F4EBD6),
+      Color(0xE0FAF5E8),
     ],
+    card: Color(0xFFF8F1DF),
     wallpaper: 'assets/images/skin_noir.webp',
-    swatch: Color(0xFF2A2D31),
+    swatch: Color(0xFF2A3F45),
     monochrome: true,
   );
 

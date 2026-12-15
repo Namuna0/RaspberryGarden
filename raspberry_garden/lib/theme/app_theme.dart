@@ -94,9 +94,10 @@ abstract final class AppTheme {
 }
 
 /// 透明なカードと通常の紙面で、縁と影の強さをそろえる。
-BoxDecoration glassCard({double radius = 20, double opacity = 0.82, Color color = Colors.white}) {
+BoxDecoration glassCard({double radius = 20, double opacity = 0.82, Color? color}) {
   return BoxDecoration(
-    color: color.withValues(alpha: opacity),
+    // 色の指定が無ければ、スキンの紙面の色（苺色は白）。
+    color: (color ?? AppSkins.palette.card).withValues(alpha: opacity),
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(color: const Color(0xF2FFFFFF)),
     boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 14, offset: const Offset(0, 3))],
