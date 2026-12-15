@@ -8,12 +8,14 @@ class AdventureStatus {
     this.battle = false,
     this.channel = '',
     this.areaChannel = false,
+    this.party = const AdventureParty(),
     this.prompt,
   });
 
   factory AdventureStatus.fromJson(Map<String, dynamic> json) {
     final area = json['area'];
     final prompt = json['prompt'];
+    final party = json['party'];
     return AdventureStatus(
       name: json['name']?.toString() ?? '',
       area: area is Map<String, dynamic>
@@ -22,6 +24,9 @@ class AdventureStatus {
       battle: json['battle'] == true,
       channel: json['channel']?.toString() ?? '',
       areaChannel: json['areaChannel'] == true,
+      party: party is Map<String, dynamic>
+          ? AdventureParty.fromJson(party)
+          : const AdventureParty(),
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
           : null,
@@ -42,6 +47,9 @@ class AdventureStatus {
 
   /// エリアのチャンネルか（false ならエリアにチャンネルが登録されておらず、アプリのチャンネル）。
   final bool areaChannel;
+
+  /// このチャンネルのパーティー。
+  final AdventureParty party;
 
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
@@ -91,6 +99,32 @@ class AdventureArea {
   /// エリアの説明の文章。
   final String flavor;
   final List<AdventureFacility> facilities;
+}
+
+/// 今いるチャンネルのパーティー（?add party で集まったキャラクター）。
+class AdventureParty {
+  const AdventureParty({
+    this.members = const [],
+    this.joined = false,
+    this.locked = '',
+  });
+
+  factory AdventureParty.fromJson(Map<String, dynamic> json) => AdventureParty(
+    members: [
+      for (final m in json['members'] as List<dynamic>? ?? []) m.toString(),
+    ],
+    joined: json['joined'] == true,
+    locked: json['locked']?.toString() ?? '',
+  );
+
+  /// メンバーの名前（参加した順）。
+  final List<String> members;
+
+  /// 自分のキャラクターが入っているか。
+  final bool joined;
+
+  /// 今は参加・離脱できない理由（できるなら空）。
+  final String locked;
 }
 
 /// エリアの施設と、そこでできること（宿泊・購入など）。

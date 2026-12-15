@@ -494,6 +494,79 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('パーティーを結成・参加し、確かめてから離脱できる', (tester) async {
+    final server = _Server();
+    void setParty(List<String> members, {bool joined = false}) {
+      server.adventure = {
+        ..._adventure(),
+        'party': {'members': members, 'joined': joined, 'locked': ''},
+      };
+    }
+
+    setParty([]);
+    server.onCommand = (command) {
+      if (command == '?add party') setParty(['ゾルファ'], joined: true);
+      if (command == '?leave party') setParty(['チルピッピ']);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // だれもいなければ「結成」
+    final form = find.text('パーティーを結成する');
+    await tester.scrollUntilVisible(form, 200);
+    await tester.ensureVisible(form);
+    await _settle(tester, 5);
+    await tester.tap(form);
+    await _settle(tester, 60);
+    expect(server.sent, ['?add party']);
+    expect(find.text('ゾルファ（自分）'), findsOneWidget);
+
+    // 入っていれば「離脱」。やめれば送らない
+    await tester.tap(find.text('離脱する'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('やめる'));
+    await _settle(tester, 10);
+    expect(server.sent, ['?add party']);
+    await tester.tap(find.text('離脱する').first);
+    await _settle(tester, 10);
+    await tester.tap(find.text('離脱する').last);
+    await _settle(tester, 60);
+    expect(server.sent, ['?add party', '?leave party']);
+
+    // ほかの人のパーティーがあれば「参加」
+    expect(find.text('チルピッピ'), findsOneWidget);
+    expect(find.text('パーティーに参加する'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('戦闘や探索の途中は、パーティーを変えられない理由を出す', (tester) async {
+    final server = _Server()
+      ..adventure = {
+        ..._adventure(),
+        'party': {
+          'members': ['ゾルファ'],
+          'joined': true,
+          'locked': '進行ロールの途中は、パーティーを変えられません。',
+        },
+      };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final leave = find.text('離脱する');
+    await tester.scrollUntilVisible(leave, 200);
+    expect(find.text('進行ロールの途中は、パーティーを変えられません。'), findsOneWidget);
+    await tester.tap(leave, warnIfMissed: false);
+    await _settle(tester, 10);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('左端を右へなぞると、ログの画面と冒険の画面が切り替わる', (tester) async {
     final server = _Server();
     await tester.pumpWidget(

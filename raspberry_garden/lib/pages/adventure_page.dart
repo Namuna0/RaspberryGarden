@@ -366,6 +366,29 @@ class _AdventurePageState extends State<AdventurePage> {
     if (ok == true && mounted) await _send('?dec close');
   }
 
+  /// パーティーから離脱する（?leave party）。確かめてから送る。
+  Future<void> _leaveParty() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('パーティーから離脱しますか？'),
+        content: const Text('離脱すると、仲間の移動や進行には同行しなくなります。あとからもう一度参加できます。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('やめる'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('離脱する'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _send('?leave party');
+  }
+
   /// 宣言の一覧に無い行動（行き先・治療・食事など）の、説明と行き先を開く。
   /// 行き先を選んだら、確かめてから現在地を移す（?set area）。ほかは、ログの画面で宣言する。
   Future<void> _showActionInfo(AdventureFacility facility, String action) async {
@@ -750,6 +773,17 @@ class _AdventurePageState extends State<AdventurePage> {
               onClear: () => setState(() => _latest = null),
             ),
           ],
+          if (!status.battle) ...[
+            const SizedBox(height: 14),
+            _PartyCard(
+              party: status.party,
+              me: status.name,
+              // 宣言の途中は、パーティーを変えない
+              busy: _processing || _declaring || prompt != null,
+              onJoin: () => _send('?add party'),
+              onLeave: _leaveParty,
+            ),
+          ],
           if (area.flavor.isNotEmpty) ...[
             const SizedBox(height: 14),
             _FlavorCard(text: area.flavor),
@@ -1116,6 +1150,125 @@ class _ActionCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// パーティー。メンバーを並べ、結成・参加・離脱のボタンを出す。
+/// だれもいなければ「結成」、ほかの人がいれば「参加」、入っていれば「離脱」。
+class _PartyCard extends StatelessWidget {
+  const _PartyCard({
+    required this.party,
+    required this.me,
+    required this.busy,
+    required this.onJoin,
+    required this.onLeave,
+  });
+
+  final AdventureParty party;
+  final String me;
+  final bool busy;
+  final VoidCallback onJoin;
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = party.locked.isNotEmpty;
+    final enabled = !busy && !locked;
+    final label = party.joined
+        ? '離脱する'
+        : party.members.isEmpty
+        ? 'パーティーを結成する'
+        : 'パーティーに参加する';
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SectionTitle(
+            icon: Icons.groups_rounded,
+            title: 'パーティー',
+            trailing: Text(
+              '${party.members.length}人',
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (party.members.isEmpty)
+            const Text(
+              'まだだれも組んでいません。結成すると、同じエリアの仲間が参加でき、移動や進行を一緒に行えます。',
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.inkSoft,
+                height: 1.5,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in party.members)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: m == me
+                          ? AppColors.blush.withValues(alpha: 0.6)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: m == me ? AppColors.raspberry : AppColors.blush,
+                      ),
+                    ),
+                    child: Text(
+                      m == me ? '$m（自分）' : m,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          if (locked) ...[
+            const SizedBox(height: 8),
+            Text(
+              party.locked,
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: party.joined
+                ? TextButton.icon(
+                    onPressed: enabled ? onLeave : null,
+                    icon: const Icon(Icons.logout_rounded, size: 18),
+                    label: Text(label),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                    ),
+                  )
+                : FilledButton.icon(
+                    onPressed: enabled ? onJoin : null,
+                    icon: Icon(
+                      party.members.isEmpty
+                          ? Icons.flag_rounded
+                          : Icons.group_add_rounded,
+                      size: 18,
+                    ),
+                    label: Text(label),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.raspberry,
+                      foregroundColor: AppColors.onAccent,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 種類ごとの色と印。
