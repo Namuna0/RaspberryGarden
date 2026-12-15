@@ -19,13 +19,14 @@ class CharacterSection {
   final String path;
 }
 
-/// 下の操作（画面の footer）に渡す、今の状態と設定の送り口。
+/// 文章の要素を押したときの窓に渡す、今の状態と設定の送り口。
 class CharacterActions {
   const CharacterActions({
     required this.busy,
     required this.page,
     required this.texts,
     required this.send,
+    this.sendAll,
     this.onCurrentPage = true,
   });
 
@@ -36,19 +37,43 @@ class CharacterActions {
   final int page;
 
   /// 表示しているページが、キャラクターが今使っているページか。
-  /// 今のページにだけ働く操作（装備の着脱）は、ほかのページを見ているあいだは押せなくする。
+  /// 今のページにだけ働く操作（装備の着脱）は、ほかのページを見ているあいだは働かない。
   final bool onCurrentPage;
 
   /// 見出しの経路ごとに読んだ文章（例：/api/character/equipment）。
   final Map<String, CharacterText> texts;
 
-  /// 設定（?add sta など）を送る。送ったあとに読み直す。
+  /// 設定（?set eqp など）を送る。送ったあとに読み直す。
   final Future<void> Function(String command) send;
+
+  /// 設定をいくつか続けて送り、送り終えてから読み直す（例：設定クラスを外して、別のクラスを付ける）。
+  /// 無いときは [send] を順に呼ぶ。
+  final Future<void> Function(List<String> commands)? sendAll;
+
+  Future<void> sendEach(List<String> commands) async {
+    final all = sendAll;
+    if (all != null) return all(commands);
+    for (final command in commands) {
+      await send(command);
+    }
+  }
+}
+
+/// 画面ごとの、文章の要素を押したときの操作（その要素だけを変える窓を開く）。
+abstract class CharacterEditor {
+  const CharacterEditor();
+
+  /// 押せる要素か（押せる要素は札の形で出す）。
+  bool canTap(CharacterTap tap);
+
+  /// 要素を押したとき。読み書きの最中は呼ばない。
+  void open(BuildContext context, CharacterActions actions, CharacterTap tap);
 }
 
 /// キャラクターの表示画面（ステータス・所有品・装備）。チャットは使わず、API の文章を表示する。
 /// ログインもこの画面の中で行う（未ログインなら入力を出し、名前を押すとキャラクターを切り替えられる）。
 /// ページのある画面（所有品・装備）は、上でページをめくって見て、下の「このページに切り替え」で今のページにする。
+/// 変えられる要素（装備の欄・所有品のアイテムなど）は、押すとその要素だけを変える窓が開く。
 class CharacterTextPage extends StatefulWidget {
   const CharacterTextPage({
     super.key,
@@ -59,7 +84,7 @@ class CharacterTextPage extends StatefulWidget {
     this.active = false,
     this.onOpenMenu,
     this.pageCommand,
-    this.footerBuilder,
+    this.editor,
   });
 
   final AppSession session;
@@ -74,8 +99,8 @@ class CharacterTextPage extends StatefulWidget {
   /// 今のページを切り替えるコマンドの頭（?set stgpage・?set eqppage）。あるときは、ページのある画面。
   final String? pageCommand;
 
-  /// 画面ごとの操作（例：称号の追加・アイテムの更新・装備の着脱）。
-  final List<Widget> Function(BuildContext context, CharacterActions actions)? footerBuilder;
+  /// 文章の要素を押したときの操作（例：装備の欄の付け替え・アイテムの数の増減・設定クラスの付け外し）。
+  final CharacterEditor? editor;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -128,14 +153,16 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     });
 
     try {
-      final entries = await Future.wait(widget.sections.map((s) async {
-        final text = await widget.session.character.text(
-          path: s.path,
-          me: widget.session.userId,
-          page: _paged ? _viewPage : null,
-        );
-        return MapEntry(s.path, text);
-      }));
+      final entries = await Future.wait(
+        widget.sections.map((s) async {
+          final text = await widget.session.character.text(
+            path: s.path,
+            me: widget.session.userId,
+            page: _paged ? _viewPage : null,
+          );
+          return MapEntry(s.path, text);
+        }),
+      );
       if (!mounted) return;
       setState(() {
         _results = Map.fromEntries(entries);
@@ -156,17 +183,25 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   }
 
   /// 設定（?set eqppage など）を送る。結果の案内はチャットに出るので、画面は送った後に読み直す。
-  Future<void> _sendCommand(String text) async {
-    if (_sending) return;
+  Future<void> _sendCommand(String text) => _sendCommands([text]);
+
+  /// 設定をいくつか順に送り、送り終えてから読み直す。
+  Future<void> _sendCommands(List<String> texts) async {
+    if (_sending || texts.isEmpty) return;
     setState(() => _sending = true);
     try {
-      await widget.session.character.command(
-        message: text,
-        appUserId: widget.session.userId,
-      );
+      for (final text in texts) {
+        await widget.session.character.command(
+          message: text,
+          appUserId: widget.session.userId,
+        );
+      }
       if (!mounted) return;
       // 下の操作を覆わないよう、成功の案内は短く出す。
-      _showSnack('設定を送りました（結果はチャットにも出ます）', duration: const Duration(seconds: 2));
+      _showSnack(
+        '設定を送りました（結果はチャットにも出ます）',
+        duration: const Duration(seconds: 2),
+      );
     } on ApiException catch (e) {
       _showSnack(e.message);
       return;
@@ -207,7 +242,11 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
 
   /// 名前を押したとき：キャラクターを切り替える窓を開く。
   Future<void> _openLogin() async {
-    final name = await openLoginSheet(context, widget.session, currentName: _name);
+    final name = await openLoginSheet(
+      context,
+      widget.session,
+      currentName: _name,
+    );
     if (name != null) _onLoggedIn(name);
   }
 
@@ -219,14 +258,18 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     _load();
   }
 
-  void _showSnack(String text, {Duration duration = const Duration(seconds: 4)}) {
+  void _showSnack(
+    String text, {
+    Duration duration = const Duration(seconds: 4),
+  }) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), duration: duration),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(text), duration: duration));
   }
 
-  String get _name => _needsLogin || _results.isEmpty ? '' : _results.values.first.name;
+  String get _name =>
+      _needsLogin || _results.isEmpty ? '' : _results.values.first.name;
 
   /// 今表示しているページ番号。めくったページがあればそれ、無ければ Bot が答えたページ、それも無ければ 1。
   int get _shownPage {
@@ -266,17 +309,27 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                 borderRadius: BorderRadius.circular(14),
                 onTap: _openLogin,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
                   child: Row(
                     children: [
-                      Icon(Icons.person_rounded, size: 18, color: AppColors.raspberry.withValues(alpha: 0.8)),
+                      Icon(
+                        Icons.person_rounded,
+                        size: 18,
+                        color: AppColors.raspberry.withValues(alpha: 0.8),
+                      ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           _name.isEmpty ? 'ログイン' : _name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -295,8 +348,13 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           if (_paged && _loaded && !_needsLogin) ...[
             IconButton(
               tooltip: '前のページ',
-              onPressed: _shownPage > 1 && !_busy ? () => _viewPageAt(_shownPage - 1) : null,
-              icon: Icon(Icons.chevron_left_rounded, color: AppColors.raspberry),
+              onPressed: _shownPage > 1 && !_busy
+                  ? () => _viewPageAt(_shownPage - 1)
+                  : null,
+              icon: Icon(
+                Icons.chevron_left_rounded,
+                color: AppColors.raspberry,
+              ),
             ),
             TextButton(
               onPressed: _busy ? null : _choosePage,
@@ -305,12 +363,20 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 minimumSize: const Size(0, 36),
               ),
-              child: Text('ページ $_shownPage', style: const TextStyle(fontSize: 13)),
+              child: Text(
+                'ページ $_shownPage',
+                style: const TextStyle(fontSize: 13),
+              ),
             ),
             IconButton(
               tooltip: '次のページ',
-              onPressed: !_busy && _shownPage < _maxPage ? () => _viewPageAt(_shownPage + 1) : null,
-              icon: Icon(Icons.chevron_right_rounded, color: AppColors.raspberry),
+              onPressed: !_busy && _shownPage < _maxPage
+                  ? () => _viewPageAt(_shownPage + 1)
+                  : null,
+              icon: Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.raspberry,
+              ),
             ),
           ],
           IconButton(
@@ -320,7 +386,10 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                 ? SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.raspberry),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.raspberry,
+                    ),
                   )
                 : Icon(Icons.refresh_rounded, color: AppColors.raspberry),
           ),
@@ -333,45 +402,43 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   bool get _busy => _sending || _loading;
 
   CharacterActions _actions() => CharacterActions(
-        busy: _busy || !_loaded || _needsLogin,
-        page: _shownPage,
-        onCurrentPage: _onCurrentPage,
-        texts: _results,
-        send: _sendCommand,
-      );
+    busy: _busy || !_loaded || _needsLogin,
+    page: _shownPage,
+    onCurrentPage: _onCurrentPage,
+    texts: _results,
+    send: _sendCommand,
+    sendAll: _sendCommands,
+  );
 
   /// 「このページに切り替え」：見ているページを、キャラクターが今使うページにする。
   /// もう今のページなら、押せない「今のページ」を出す。
   Widget _switchButton() {
     final ready = _loaded && !_needsLogin;
     if (ready && _onCurrentPage) {
-      return const BattlePillButton(label: '今のページ', style: 'secondary', onTap: null);
+      return const BattlePillButton(
+        label: '今のページ',
+        style: 'secondary',
+        onTap: null,
+      );
     }
     return BattlePillButton(
       label: 'このページに切り替え',
       style: 'secondary',
-      onTap: !ready || _busy ? null : () => _sendCommand('${widget.pageCommand} $_shownPage'),
+      onTap: !ready || _busy
+          ? null
+          : () => _sendCommand('${widget.pageCommand} $_shownPage'),
     );
   }
 
-  /// 下の操作。ページのある画面（所有品・装備）は、どちらも「画面の操作｜このページに切り替え」を横に並べる。
-  List<Widget> _footer() {
-    final own = widget.footerBuilder?.call(context, _actions()) ?? const <Widget>[];
-    if (!_paged) {
-      return [if (own.isNotEmpty) const SizedBox(height: 8), ...own];
-    }
-    return [
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          for (final button in own) ...[
-            Expanded(child: button),
-            const SizedBox(width: 8),
-          ],
-          Expanded(child: _switchButton()),
-        ],
-      ),
-    ];
+  /// 下の操作。ページのある画面（所有品・装備）だけ、「このページに切り替え」を出す。
+  List<Widget> _footer() =>
+      _paged ? [const SizedBox(height: 8), _switchButton()] : const [];
+
+  /// 文章の要素を押したとき。読み書きの最中は何もしない。
+  void _onTap(CharacterTap tap) {
+    final actions = _actions();
+    if (actions.busy) return;
+    widget.editor?.open(context, actions, tap);
   }
 
   Widget _content() {
@@ -388,10 +455,17 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
               children: [
                 Text(
                   'ログイン',
-                  style: TextStyle(color: AppColors.raspberry, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: AppColors.raspberry,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
-                CharacterLoginForm(session: widget.session, onLoggedIn: _onLoggedIn),
+                CharacterLoginForm(
+                  session: widget.session,
+                  onLoggedIn: _onLoggedIn,
+                ),
               ],
             ),
           ),
@@ -412,7 +486,9 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
       );
     }
     if (!_loaded) {
-      return Center(child: CircularProgressIndicator(color: AppColors.raspberry));
+      return Center(
+        child: CircularProgressIndicator(color: AppColors.raspberry),
+      );
     }
     return ListView(
       padding: EdgeInsets.zero,
@@ -422,7 +498,11 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
             child: Text(
               s.label,
-              style: TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: AppColors.raspberry,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           Container(
@@ -435,7 +515,11 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                     'このページには、まだ何もありません。',
                     style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
                   )
-                : CharacterTextView(text: _results[s.path]?.text ?? ''),
+                : CharacterTextView(
+                    text: _results[s.path]?.text ?? '',
+                    canTap: widget.editor?.canTap,
+                    onTap: widget.editor == null ? null : _onTap,
+                  ),
           ),
         ],
       ],
@@ -445,7 +529,11 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
-      header: PageHeader(title: widget.title, icon: widget.icon, onMenu: widget.onOpenMenu),
+      header: PageHeader(
+        title: widget.title,
+        icon: widget.icon,
+        onMenu: widget.onOpenMenu,
+      ),
       body: Column(
         children: [
           _toolbar(),

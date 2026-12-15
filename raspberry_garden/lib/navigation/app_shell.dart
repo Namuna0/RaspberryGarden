@@ -143,7 +143,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             CharacterSection('ステータス', '/api/character/status'),
             CharacterSection('リソース', '/api/character/resources'),
           ],
-          footerBuilder: statusFooter,
+          editor: const StatusEditor(),
           onOpenMenu: _open,
         ),
       AppSection.inventory => CharacterTextPage(
@@ -153,7 +153,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           active: active,
           sections: const [CharacterSection('所有品', inventoryPath)],
           pageCommand: '?set stgpage',
-          footerBuilder: inventoryFooter,
+          editor: const InventoryEditor(),
           onOpenMenu: _open,
         ),
       AppSection.equipment => CharacterTextPage(
@@ -163,7 +163,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           active: active,
           sections: const [CharacterSection('装備', equipmentPath)],
           pageCommand: '?set eqppage',
-          footerBuilder: (context, actions) => equipmentFooter(context, session, actions),
+          editor: EquipmentEditor(session),
           onOpenMenu: _open,
         ),
     };

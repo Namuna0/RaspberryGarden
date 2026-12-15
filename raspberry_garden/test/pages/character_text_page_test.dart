@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/character/character_text_view.dart';
 
 /// 日本語を含む JSON を、UTF-8 の本文として返す（実際の Bot と同じ形）。
 http.Response _json(Object data, [int status = 200]) => http.Response.bytes(
@@ -42,7 +43,7 @@ Widget _page(
   String title = '所有品',
   String path = '/api/character/inventory',
   String? pageCommand = '?set stgpage',
-  List<Widget> Function(BuildContext, CharacterActions)? footerBuilder,
+  CharacterEditor? editor,
 }) => MaterialApp(
   home: CharacterTextPage(
     session: session,
@@ -51,9 +52,20 @@ Widget _page(
     active: true,
     sections: [CharacterSection(title, path)],
     pageCommand: pageCommand,
-    footerBuilder: footerBuilder,
+    editor: editor,
   ),
 );
+
+/// どの要素も押せるようにして、押されたときの状態（CharacterActions）を覚えておく。
+class _Recorder extends CharacterEditor {
+  CharacterActions? last;
+
+  @override
+  bool canTap(CharacterTap tap) => true;
+
+  @override
+  void open(BuildContext context, CharacterActions actions, CharacterTap tap) => last = actions;
+}
 
 void main() {
   for (final (title, path, command) in [
@@ -78,18 +90,17 @@ void main() {
         );
       });
 
-      late CharacterActions actions;
+      final recorder = _Recorder();
+      // 所有品の要素を押して、そのときの状態を読む。
+      Future<CharacterActions> actions() async {
+        recorder.last = null;
+        await tester.tap(find.text('鉄剣×1 10/10'));
+        await tester.pump();
+        return recorder.last!;
+      }
+
       await tester.pumpWidget(
-        _page(
-          session,
-          title: title,
-          path: path,
-          pageCommand: command,
-          footerBuilder: (context, a) {
-            actions = a;
-            return const [];
-          },
-        ),
+        _page(session, title: title, path: path, pageCommand: command, editor: recorder),
       );
       await tester.pump();
       await tester.pump();
@@ -98,7 +109,7 @@ void main() {
       // 今のページを見ているあいだは、切り替えは押せない。
       expect(find.text('今のページ'), findsOneWidget);
       expect(find.text('このページに切り替え'), findsNothing);
-      expect(actions.onCurrentPage, isTrue);
+      expect((await actions()).onCurrentPage, isTrue);
       // 前のページ・次のページを送るボタン（下の操作）は無い。
       expect(find.text('前のページ'), findsNothing);
       expect(find.text('次のページ'), findsNothing);
@@ -110,7 +121,7 @@ void main() {
       expect(pages.last, '2');
       expect(posts, isEmpty);
       expect(find.text('ページ 2'), findsOneWidget);
-      expect(actions.onCurrentPage, isFalse);
+      expect((await actions()).onCurrentPage, isFalse);
 
       // このページに切り替える。
       await tester.tap(find.text('このページに切り替え'));
@@ -120,7 +131,7 @@ void main() {
       await tester.pump();
       expect(find.text('ページ 2'), findsOneWidget);
       expect(find.text('今のページ'), findsOneWidget);
-      expect(actions.onCurrentPage, isTrue);
+      expect((await actions()).onCurrentPage, isTrue);
 
       // 更新しても、めくったページ（2）を読む。
       await tester.pump(const Duration(seconds: 5));
@@ -132,24 +143,42 @@ void main() {
     });
   }
 
-  testWidgets('所有品と装備は、下の操作が同じ並び（画面の操作｜このページに切り替え）', (tester) async {
+  testWidgets('下の操作は「このページに切り替え」だけで、ほかのボタンは無い', (tester) async {
     final session = _session((req) async => _text(1));
-    for (final label in ['アイテムを更新', '着脱']) {
-      await tester.pumpWidget(
-        _page(
-          session,
-          footerBuilder: (context, a) => [
-            ElevatedButton(onPressed: () {}, child: Text(label)),
-          ],
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      final action = tester.getCenter(find.text(label));
-      final switcher = tester.getCenter(find.text('今のページ'));
-      expect(action.dy, switcher.dy);
-      expect(action.dx, lessThan(switcher.dx));
+    await tester.pumpWidget(_page(session, editor: _Recorder()));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('今のページ'), findsOneWidget);
+    for (final label in ['アイテムを更新', '着脱', '称号を追加']) {
+      expect(find.text(label), findsNothing);
     }
+  });
+
+  testWidgets('読み書きの最中は、要素を押しても窓を開かない', (tester) async {
+    final gate = Completer<http.Response>();
+    var first = true;
+    final session = _session((req) async {
+      if (first) {
+        first = false;
+        return _text(1);
+      }
+      return gate.future;
+    });
+    final recorder = _Recorder();
+    await tester.pumpWidget(_page(session, editor: recorder));
+    await tester.pump();
+    await tester.pump();
+    // 更新して、読み込みの返事を待っているあいだに押す。
+    await tester.tap(find.byTooltip('更新'));
+    await tester.pump();
+    await tester.tap(find.text('鉄剣×1 10/10'));
+    await tester.pump();
+    expect(recorder.last, isNull);
+    gate.complete(_text(1));
+    await tester.pump();
+    await tester.tap(find.text('鉄剣×1 10/10'));
+    await tester.pump();
+    expect(recorder.last, isNotNull);
   });
 
   testWidgets('未ログインなら、画面の中でログインして、そのまま読み込む', (tester) async {
@@ -264,18 +293,13 @@ void main() {
       return held == null ? _text(1) : held.future;
     });
 
-    late CharacterActions actions;
-    await tester.pumpWidget(
-      _page(
-        session,
-        footerBuilder: (context, a) {
-          actions = a;
-          return const [];
-        },
-      ),
-    );
+    final recorder = _Recorder();
+    await tester.pumpWidget(_page(session, editor: recorder));
     await tester.pump();
     await tester.pump();
+    await tester.tap(find.text('鉄剣×1 10/10'));
+    await tester.pump();
+    final actions = recorder.last!;
 
     final sent = actions.send('?stgp 1 装備 鉄剣 1');
     await tester.pump();
