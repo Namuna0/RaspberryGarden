@@ -38,7 +38,7 @@ class GardenPopup extends StatelessWidget {
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: AppColors.raspberryLight.withValues(alpha: 0.27),
+            color: AppSkins.palette.popupGlow,
             blurRadius: 18,
             blurStyle: BlurStyle.outer,
           ),
@@ -56,11 +56,9 @@ class GardenPopup extends StatelessWidget {
               end: Alignment.bottomCenter,
               colors: [
                 // スキンの淡い色（苺色なら桃色、黒なら灰色）を上に重ねる
-                docked
-                    ? AppColors.blush.withValues(alpha: 0.92)
-                    : AppColors.petal.withValues(alpha: 0.90),
-                AppColors.petal.withValues(alpha: 0.89),
-                AppColors.cream.withValues(alpha: 0.88),
+                docked ? AppSkins.palette.popupTint[0] : AppSkins.palette.popupTint[1],
+                AppSkins.palette.popupTint[2],
+                AppSkins.palette.popupTint[3],
               ],
               stops: const [0, .36, 1],
             ),

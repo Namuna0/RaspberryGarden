@@ -68,7 +68,7 @@ abstract final class AppTheme {
         backgroundColor: AppColors.dialog,
         surfaceTintColor: Colors.transparent,
         barrierColor: AppColors.scrim,
-        shadowColor: AppColors.shadow,
+        shadowColor: AppSkins.palette.dialogShadow,
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(

@@ -34,6 +34,9 @@ class SkinPalette {
     required this.scrim,
     required this.dialog,
     required this.shadow,
+    required this.dialogShadow,
+    required this.popupGlow,
+    required this.popupTint,
     required this.wallpaper,
     required this.swatch,
     this.monochrome = false,
@@ -67,6 +70,15 @@ class SkinPalette {
   /// カードの影。
   final Color shadow;
 
+  /// 窓（ダイアログ）の影。
+  final Color dialogShadow;
+
+  /// ポップアップの窓のまわりの淡い光。
+  final Color popupGlow;
+
+  /// ポップアップの窓の地の色。上から順に、下に寄せたとき・浮かせたときの上端、中ほど、下端。
+  final List<Color> popupTint;
+
   /// 画面の背景の絵。
   final String wallpaper;
 
@@ -91,6 +103,14 @@ class SkinPalette {
     scrim: Color(0x50C59ABC),
     dialog: Color(0xEFFFF8FC),
     shadow: Color(0x22F18BB1),
+    dialogShadow: Color(0x33F688AE),
+    popupGlow: Color(0x45F278A4),
+    popupTint: [
+      Color(0xEBFFD4E5),
+      Color(0xE6FFECF5),
+      Color(0xE3FFF1F9),
+      Color(0xE0FFFAFE),
+    ],
     wallpaper: 'assets/images/main.webp',
     swatch: Color(0xFFF07AA0),
   );
@@ -111,6 +131,14 @@ class SkinPalette {
     scrim: Color(0x77101214),
     dialog: Color(0xF2F4F5F7),
     shadow: Color(0x33000000),
+    dialogShadow: Color(0x33000000),
+    popupGlow: Color(0x456E7781),
+    popupTint: [
+      Color(0xEBD3D6DA),
+      Color(0xE6ECEEF0),
+      Color(0xE3ECEEF0),
+      Color(0xE0F6F7F8),
+    ],
     wallpaper: 'assets/images/skin_noir.webp',
     swatch: Color(0xFF2A2D31),
     monochrome: true,
