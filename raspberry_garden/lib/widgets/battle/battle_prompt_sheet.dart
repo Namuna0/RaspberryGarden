@@ -106,7 +106,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       Expanded(
                         child: Text(
                           widget.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.raspberry,
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -138,7 +138,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                         child: SingleChildScrollView(
                           child: Text(
                             prompt.text,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.ink,
                               fontSize: 13,
                               height: 1.5,
@@ -151,7 +151,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                   // ほかの人宛ての案内は見るだけにする（押せない）。
                   if (widget.readOnly) ...[
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       'ほかの人宛ての案内です。見るだけできます。',
                       style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                     ),

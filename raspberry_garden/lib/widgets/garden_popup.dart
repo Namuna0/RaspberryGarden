@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// 窓の内側だけで背後の絵をぼかす。文字や操作部には透過をかけない。
 class GardenPopup extends StatelessWidget {
   const GardenPopup({
@@ -34,8 +36,12 @@ class GardenPopup extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: const [
-          BoxShadow(color: Color(0x45F278A4), blurRadius: 18, blurStyle: BlurStyle.outer),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.raspberryLight.withValues(alpha: 0.27),
+            blurRadius: 18,
+            blurStyle: BlurStyle.outer,
+          ),
         ],
       ),
       child: BackdropFilter(
@@ -49,9 +55,12 @@ class GardenPopup extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                docked ? const Color(0xEBFFD4E5) : const Color(0xE6FFECF5),
-                const Color(0xE3FFF1F9),
-                const Color(0xE0FFFAFE),
+                // スキンの淡い色（苺色なら桃色、黒なら灰色）を上に重ねる
+                docked
+                    ? AppColors.blush.withValues(alpha: 0.92)
+                    : AppColors.petal.withValues(alpha: 0.90),
+                AppColors.petal.withValues(alpha: 0.89),
+                AppColors.cream.withValues(alpha: 0.88),
               ],
               stops: const [0, .36, 1],
             ),

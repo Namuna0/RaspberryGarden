@@ -268,12 +268,12 @@ class _ErrorCard extends StatelessWidget {
         decoration: descriptionCard(),
         child: Row(
           children: [
-            const Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
+            Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(fontSize: 13, color: AppColors.ink),
+                style: TextStyle(fontSize: 13, color: AppColors.ink),
               ),
             ),
             TextButton(onPressed: onRetry, child: const Text('再読み込み')),

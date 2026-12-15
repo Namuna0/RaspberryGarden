@@ -92,7 +92,7 @@ class _CharacterLoginFormState extends State<CharacterLoginForm> {
           const SizedBox(height: 8),
           Text(
             _error!,
-            style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
+            style: TextStyle(color: AppColors.danger, fontSize: 12.5),
           ),
         ],
         const SizedBox(height: 12),

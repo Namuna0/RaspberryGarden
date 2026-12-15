@@ -118,7 +118,7 @@ class _BattleChoicePanelState extends State<BattleChoicePanel> {
                 Expanded(
                   child: Text(
                     '${_picked.length}／${widget.maxSelections} 選択中',
-                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                    style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                   ),
                 ),
                 BattlePillButton(
@@ -332,14 +332,14 @@ class _ActionTile extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     action.label,
-                    style: const TextStyle(color: AppColors.raspberry, fontSize: 12.5, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: AppColors.raspberry, fontSize: 12.5, fontWeight: FontWeight.bold),
                   ),
                 ),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     action.caption,
-                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 9.5),
+                    style: TextStyle(color: AppColors.inkSoft, fontSize: 9.5),
                   ),
                 ),
               ],

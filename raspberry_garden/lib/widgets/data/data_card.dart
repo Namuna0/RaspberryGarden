@@ -33,7 +33,7 @@ class DataCard extends StatelessWidget {
             right: 4,
             child: IconButton(
               tooltip: 'コピー',
-              icon: const Icon(Icons.content_copy_rounded, size: 18, color: AppColors.inkSoft),
+              icon: Icon(Icons.content_copy_rounded, size: 18, color: AppColors.inkSoft),
               onPressed: () => copyToClipboard(context, text),
             ),
           ),

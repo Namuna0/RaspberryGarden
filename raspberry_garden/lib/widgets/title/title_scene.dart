@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../theme/app_theme.dart';
 import 'title_effects.dart';
 
 /// タイトルの絵を奥から順に重ねる。画面遷移の白フェードは SplashPage が担当する。
@@ -63,7 +64,7 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
         for (final path in TitleScene.artwork) precacheImage(AssetImage(path), context),
       ]);
       // 本編の背景も先に読んでおく（タップ後の切り替えで待たせない）。
-      if (mounted) precacheImage(const AssetImage('assets/images/main.webp'), context).ignore();
+      if (mounted) precacheImage(AssetImage(AppColors.wallpaper), context).ignore();
       if (!mounted) return;
       _figureStream = const AssetImage(TitleScene.utarea).resolve(createLocalImageConfiguration(context))
         ..addListener(_figureListener);

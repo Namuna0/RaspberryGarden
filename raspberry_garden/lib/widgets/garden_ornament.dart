@@ -12,14 +12,25 @@ class GardenSprig extends StatelessWidget {
 
   static const asset = 'assets/images/sprig.webp';
 
+  /// 色を抜いて、明るさだけを残す（黒のスキンで、苺色の挿絵を灰色にする）。
+  static const _grayscale = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
   @override
-  Widget build(BuildContext context) => Image.asset(
-    asset,
-    width: width,
-    height: width * .70,
-    fit: BoxFit.fill,
-    excludeFromSemantics: true,
-  );
+  Widget build(BuildContext context) {
+    final image = Image.asset(
+      asset,
+      width: width,
+      height: width * .70,
+      fit: BoxFit.fill,
+      excludeFromSemantics: true,
+    );
+    return AppSkins.palette.monochrome ? ColorFiltered(colorFilter: _grayscale, child: image) : image;
+  }
 }
 
 void _flower(Canvas canvas, Offset center, double radius) {

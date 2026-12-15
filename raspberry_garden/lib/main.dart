@@ -15,6 +15,8 @@ Future<void> main() async {
     api: ApiClient(baseUrl: AppConfig.baseUrl, apiKey: AppConfig.apiKey),
     userId: await AppUserService.getOrCreateAppUserId(),
   );
+  // 前に選んだスキン（見た目）を読む
+  await AppSkins.load();
 
   runApp(RaspberryGardenApp(session: session));
 }
@@ -26,11 +28,14 @@ class RaspberryGardenApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Raspberry Garden',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      home: SplashPage(session: session),
+    // メニューの下のアイコンでスキン（見た目）を変えると、全体を描き直す
+    return AppSkinScope(
+      builder: (context) => MaterialApp(
+        title: 'Raspberry Garden',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        home: SplashPage(session: session),
+      ),
     );
   }
 }

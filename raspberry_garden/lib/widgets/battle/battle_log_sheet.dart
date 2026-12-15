@@ -106,20 +106,20 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.receipt_long_rounded, color: AppColors.raspberry, size: 18),
+                Icon(Icons.receipt_long_rounded, color: AppColors.raspberry, size: 18),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   '戦闘ログ（記録）',
                   style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
-                Text('${_messages.length}件', style: const TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+                Text('${_messages.length}件', style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
               ],
             ),
-            const Divider(color: AppColors.blush),
+            Divider(color: AppColors.blush),
             Expanded(
               child: newestFirst.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text('まだ記録がありません', style: TextStyle(color: AppColors.inkSoft)),
                     )
                   : ListView.separated(
@@ -132,11 +132,11 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
                           children: [
                             Text(
                               '${m.user}  ${formatClock(m.time)}',
-                              style: const TextStyle(color: AppColors.inkSoft, fontSize: 11),
+                              style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
                             ),
                             SelectableText(
                               m.content,
-                              style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+                              style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
                             ),
                           ],
                         );
@@ -148,7 +148,7 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   _notice!,
-                  style: const TextStyle(color: AppColors.raspberry, fontSize: 12),
+                  style: TextStyle(color: AppColors.raspberry, fontSize: 12),
                 ),
               ),
             const SizedBox(height: 6),

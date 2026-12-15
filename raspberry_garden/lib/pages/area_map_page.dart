@@ -461,7 +461,7 @@ class AreaPin extends StatelessWidget {
                     group.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: AppColors.ink,
@@ -540,7 +540,7 @@ class AreaGroupSheet extends StatelessWidget {
               Expanded(
                 child: Text(
                   group.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: AppColors.ink,
@@ -554,12 +554,12 @@ class AreaGroupSheet extends StatelessWidget {
               padding: const EdgeInsets.only(left: 30, top: 2),
               child: Text(
                 group.country,
-                style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
               ),
             ),
           const SizedBox(height: 12),
           if (group.characters.isEmpty)
-            const Text(
+            Text(
               'いまは誰もいません。',
               style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
             )
@@ -619,12 +619,12 @@ class _CharacterChip extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.person_rounded, size: 14, color: AppColors.raspberry),
+        Icon(Icons.person_rounded, size: 14, color: AppColors.raspberry),
         const SizedBox(width: 3),
         Flexible(
           child: Text(
             name,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.ink),
+            style: TextStyle(fontSize: 12.5, color: AppColors.ink),
           ),
         ),
       ],
@@ -667,7 +667,7 @@ class _AreaListSheetState extends State<AreaListSheet> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.format_list_bulleted_rounded,
                   color: AppColors.raspberry,
                   size: 18,
@@ -676,13 +676,13 @@ class _AreaListSheetState extends State<AreaListSheet> {
                 Expanded(
                   child: Text(
                     widget.editing ? 'ピンを置くエリアを選ぶ' : 'エリアと滞在中のキャラクター',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.ink,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-                const Text(
+                Text(
                   '全エリア',
                   style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                 ),
@@ -693,10 +693,10 @@ class _AreaListSheetState extends State<AreaListSheet> {
                 ),
               ],
             ),
-            const Divider(color: AppColors.blush),
+            Divider(color: AppColors.blush),
             Expanded(
               child: countries.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'いまは誰も冒険に出ていません',
                         style: TextStyle(color: AppColors.inkSoft),
@@ -710,7 +710,7 @@ class _AreaListSheetState extends State<AreaListSheet> {
                             padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
                             child: Text(
                               country,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.raspberry,
@@ -782,7 +782,7 @@ class _AreaListTile extends StatelessWidget {
                   children: [
                     Text(
                       group.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: AppColors.ink,
@@ -792,7 +792,7 @@ class _AreaListTile extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         group.characters.join('、'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: AppColors.inkSoft,
                           height: 1.45,
@@ -800,7 +800,7 @@ class _AreaListTile extends StatelessWidget {
                       ),
                     ],
                     if (editing && !group.placed)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 2),
                         child: Text(
                           '地図に未配置',
@@ -826,7 +826,7 @@ class _AreaListTile extends StatelessWidget {
                   ),
                   child: Text(
                     '${group.characters.length}人',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: AppColors.ink,
@@ -859,7 +859,7 @@ class _EditBanner extends StatelessWidget {
     decoration: descriptionCard(radius: 18),
     child: Row(
       children: [
-        const Icon(
+        Icon(
           Icons.push_pin_rounded,
           size: 18,
           color: AppColors.raspberry,
@@ -872,7 +872,7 @@ class _EditBanner extends StatelessWidget {
                 : placing == null
                 ? 'エリアを選ぶか、ピンを押して「動かす」を選んでください。'
                 : '「$placing」を置く場所を、地図でタップしてください。',
-            style: const TextStyle(fontSize: 12.5, color: AppColors.ink),
+            style: TextStyle(fontSize: 12.5, color: AppColors.ink),
           ),
         ),
         TextButton(onPressed: onChoose, child: const Text('エリアを選ぶ')),
@@ -992,12 +992,12 @@ class _MessageCard extends StatelessWidget {
     decoration: descriptionCard(),
     child: Row(
       children: [
-        const Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
+        Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             message,
-            style: const TextStyle(fontSize: 13, color: AppColors.ink),
+            style: TextStyle(fontSize: 13, color: AppColors.ink),
           ),
         ),
         TextButton(onPressed: onRetry, child: const Text('再読み込み')),

@@ -276,7 +276,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                           _name.isEmpty ? 'ログイン' : _name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -296,7 +296,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             IconButton(
               tooltip: '前のページ',
               onPressed: _shownPage > 1 && !_busy ? () => _viewPageAt(_shownPage - 1) : null,
-              icon: const Icon(Icons.chevron_left_rounded, color: AppColors.raspberry),
+              icon: Icon(Icons.chevron_left_rounded, color: AppColors.raspberry),
             ),
             TextButton(
               onPressed: _busy ? null : _choosePage,
@@ -310,19 +310,19 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             IconButton(
               tooltip: '次のページ',
               onPressed: !_busy && _shownPage < _maxPage ? () => _viewPageAt(_shownPage + 1) : null,
-              icon: const Icon(Icons.chevron_right_rounded, color: AppColors.raspberry),
+              icon: Icon(Icons.chevron_right_rounded, color: AppColors.raspberry),
             ),
           ],
           IconButton(
             tooltip: '更新',
             onPressed: _loading ? null : _load,
             icon: _loading
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.raspberry),
                   )
-                : const Icon(Icons.refresh_rounded, color: AppColors.raspberry),
+                : Icon(Icons.refresh_rounded, color: AppColors.raspberry),
           ),
         ],
       ),
@@ -386,7 +386,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'ログイン',
                   style: TextStyle(color: AppColors.raspberry, fontSize: 16, fontWeight: FontWeight.bold),
                 ),
@@ -406,13 +406,13 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           child: Text(
             _error!,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.ink, height: 1.6),
+            style: TextStyle(color: AppColors.ink, height: 1.6),
           ),
         ),
       );
     }
     if (!_loaded) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.raspberry));
+      return Center(child: CircularProgressIndicator(color: AppColors.raspberry));
     }
     return ListView(
       padding: EdgeInsets.zero,
@@ -422,7 +422,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
             child: Text(
               s.label,
-              style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
+              style: TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
             ),
           ),
           Container(
@@ -431,7 +431,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
             decoration: descriptionCard(radius: 18),
             child: (_results[s.path]?.text ?? '').isEmpty && _paged
-                ? const Text(
+                ? Text(
                     'このページには、まだ何もありません。',
                     style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
                   )
@@ -474,7 +474,7 @@ class _PageChooser extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'ページを選ぶ',
             style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
           ),

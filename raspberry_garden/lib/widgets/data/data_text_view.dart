@@ -34,7 +34,7 @@ class DataTextView extends StatelessWidget {
         continue;
       }
       if (flavor) {
-        children.add(Text(line, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.7)));
+        children.add(Text(line, style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.7)));
         continue;
       }
       if (line.startsWith('〈') && line.endsWith('〉')) {
@@ -49,11 +49,11 @@ class DataTextView extends StatelessWidget {
             TextSpan(children: [
               TextSpan(
                 text: '${label.group(1)}  ',
-                style: const TextStyle(color: AppColors.raspberry, fontWeight: FontWeight.bold),
+                style: TextStyle(color: AppColors.raspberry, fontWeight: FontWeight.bold),
               ),
               TextSpan(text: label.group(2)),
             ]),
-            style: const TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.6),
+            style: TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.6),
           ),
         ));
         continue;
@@ -88,15 +88,15 @@ class _Heading extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (region != null && region!.isNotEmpty)
-            Text(region!, style: const TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+            Text(region!, style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
           Text.rich(
             TextSpan(children: [
-              const TextSpan(text: '✿ ', style: TextStyle(color: AppColors.raspberryLight)),
+              TextSpan(text: '✿ ', style: TextStyle(color: AppColors.raspberryLight)),
               TextSpan(text: name),
               if (suffix.isNotEmpty)
-                TextSpan(text: ' $suffix', style: const TextStyle(fontSize: 14, color: AppColors.inkSoft)),
+                TextSpan(text: ' $suffix', style: TextStyle(fontSize: 14, color: AppColors.inkSoft)),
             ]),
-            style: const TextStyle(color: AppColors.raspberry, fontSize: 19, fontWeight: FontWeight.bold, height: 1.4),
+            style: TextStyle(color: AppColors.raspberry, fontSize: 19, fontWeight: FontWeight.bold, height: 1.4),
           ),
         ],
       ),
@@ -124,7 +124,7 @@ class _Categories extends StatelessWidget {
                 color: AppColors.blush.withValues(alpha: 0.7),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(v.trim(), style: const TextStyle(color: AppColors.ink, fontSize: 11.5)),
+              child: Text(v.trim(), style: TextStyle(color: AppColors.ink, fontSize: 11.5)),
             ),
         ],
       ),
@@ -137,8 +137,8 @@ class _FlowerDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const line = Expanded(child: Divider(color: AppColors.blush, thickness: 1.2));
-    return const Padding(
+    final line = Expanded(child: Divider(color: AppColors.blush, thickness: 1.2));
+    return Padding(
       padding: EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [

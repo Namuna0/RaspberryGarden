@@ -28,7 +28,7 @@ class PageHeader extends StatelessWidget {
         child: Row(
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(color: AppColors.petal, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: AppColors.petal, shape: BoxShape.circle),
               child: Padding(
                 padding: const EdgeInsets.all(9),
                 child: Icon(
@@ -46,7 +46,7 @@ class PageHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -61,11 +61,11 @@ class PageHeader extends StatelessWidget {
                 child: GardenSprig(width: 59),
               ),
             if (onMenu != null) ...[
-              const SizedBox(height: 20, child: VerticalDivider(width: 1, color: AppColors.thread)),
+              SizedBox(height: 20, child: VerticalDivider(width: 1, color: AppColors.thread)),
               IconButton(
                 tooltip: 'メニュー',
                 onPressed: onMenu,
-                icon: const Icon(Icons.menu_rounded, color: AppColors.raspberry),
+                icon: Icon(Icons.menu_rounded, color: AppColors.raspberry),
               ),
             ],
           ],

@@ -11,8 +11,8 @@ class CharacterTextView extends StatelessWidget {
   static final _label = RegExp(r'【([^】]+)】');
   static final _item = RegExp(r'^《([^》]+)》(.*)$');
 
-  static const _valueStyle = TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.6);
-  static const _labelStyle = TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold);
+  static TextStyle get _valueStyle => TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.6);
+  static TextStyle get _labelStyle => TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold);
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +28,7 @@ class CharacterTextView extends StatelessWidget {
       } else if (line.startsWith('――')) {
         children.add(Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(line, style: const TextStyle(color: AppColors.inkSoft, fontSize: 12.5, height: 1.6)),
+          child: Text(line, style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5, height: 1.6)),
         ));
       } else if (_item.hasMatch(line)) {
         final m = _item.firstMatch(line)!;
@@ -52,9 +52,9 @@ class _Heading extends StatelessWidget {
       padding: const EdgeInsets.only(top: 12, bottom: 4),
       child: Row(
         children: [
-          Text(title, style: const TextStyle(color: AppColors.raspberry, fontSize: 14, fontWeight: FontWeight.bold)),
+          Text(title, style: TextStyle(color: AppColors.raspberry, fontSize: 14, fontWeight: FontWeight.bold)),
           const SizedBox(width: 8),
-          const Expanded(child: Divider(color: AppColors.blush, thickness: 1.2)),
+          Expanded(child: Divider(color: AppColors.blush, thickness: 1.2)),
         ],
       ),
     );
@@ -74,7 +74,7 @@ class _Chip extends StatelessWidget {
         margin: const EdgeInsets.only(top: 4, bottom: 2),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(color: AppColors.blush.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(10)),
-        child: Text(label, style: const TextStyle(color: AppColors.ink, fontSize: 11.5)),
+        child: Text(label, style: TextStyle(color: AppColors.ink, fontSize: 11.5)),
       ),
     );
   }
@@ -96,7 +96,7 @@ class _ItemRow extends StatelessWidget {
             child: Text(name, style: CharacterTextView._valueStyle.copyWith(fontWeight: FontWeight.bold)),
           ),
           if (rest.isNotEmpty)
-            Text(rest, style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold)),
+            Text(rest, style: TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold)),
         ],
       ),
     );

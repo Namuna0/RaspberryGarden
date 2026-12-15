@@ -72,10 +72,10 @@ class _Panel extends StatelessWidget {
       borderRadius: edge,
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(left: BorderSide(color: Color(0xF2FFFFFF), width: 1.25)),
           image: DecorationImage(
-            image: AssetImage('assets/images/main.webp'),
+            image: AssetImage(AppColors.wallpaper),
             fit: BoxFit.cover,
             opacity: .14,
           ),
@@ -91,7 +91,7 @@ class _Panel extends StatelessWidget {
                   children: [
                     const GardenSprig(width: 54),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -118,7 +118,7 @@ class _Panel extends StatelessWidget {
                     IconButton(
                       onPressed: onClose,
                       tooltip: '閉じる',
-                      icon: const Icon(Icons.close_rounded, color: AppColors.inkSoft),
+                      icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
                     ),
                   ],
                 ),
@@ -142,6 +142,77 @@ class _Panel extends StatelessWidget {
                 ],
                 const SizedBox(height: 8),
                 const GardenDivider(),
+                const SizedBox(height: 10),
+                const SkinSwitcher(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// メニューの下の、見た目（スキン）を切り換える小さなアイコン。苺色と黒を並べる。
+class SkinSwitcher extends StatelessWidget {
+  const SkinSwitcher({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<AppSkin>(
+    valueListenable: AppSkins.current,
+    builder: (context, current, _) => Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Text(
+          '見た目',
+          style: TextStyle(fontSize: 11, color: AppColors.inkSoft),
+        ),
+        const SizedBox(width: 6),
+        for (final skin in AppSkin.values)
+          _SkinDot(
+            skin: skin,
+            selected: skin == current,
+            onTap: () => AppSkins.select(skin),
+          ),
+      ],
+    ),
+  );
+}
+
+class _SkinDot extends StatelessWidget {
+  const _SkinDot({required this.skin, required this.selected, required this.onTap});
+
+  final AppSkin skin;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = SkinPalette.of(skin).swatch;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '見た目：${skin.label}',
+      child: InkResponse(
+        key: ValueKey('skin-${skin.name}'),
+        onTap: onTap,
+        radius: 18,
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              // 選んでいるスキンは、白い縁と外側の輪で示す
+              border: Border.all(color: Colors.white, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: selected ? AppColors.ink.withValues(alpha: 0.7) : Colors.black12,
+                  spreadRadius: selected ? 1.6 : 0.5,
+                ),
               ],
             ),
           ),

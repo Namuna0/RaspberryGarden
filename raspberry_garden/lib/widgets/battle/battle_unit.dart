@@ -291,7 +291,7 @@ class BattleUnit extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.ink,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -303,7 +303,7 @@ class BattleUnit extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               actor.state,
-              style: const TextStyle(color: AppColors.inkSoft, fontSize: 9.5),
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 9.5),
             ),
           ],
         ),
@@ -532,7 +532,7 @@ class _Portrait extends StatelessWidget {
                 ),
         ),
         if (actor.mine)
-          const Positioned(
+          Positioned(
             right: -4,
             top: -4,
             child: CircleAvatar(
@@ -682,7 +682,7 @@ class _Gauge extends StatelessWidget {
   static const double height = 12;
 
   // 白い影を四方に重ねて縁取りにする（文字を二重に置かない）。
-  static const _style = TextStyle(
+  static TextStyle get _style => TextStyle(
     fontSize: 9,
     height: 1.0,
     fontWeight: FontWeight.bold,

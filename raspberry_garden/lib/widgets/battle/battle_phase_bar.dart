@@ -50,7 +50,7 @@ class BattlePhaseBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.raspberry,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -84,7 +84,7 @@ class BattlePhaseBar extends StatelessWidget {
       who,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
+      style: TextStyle(
         color: AppColors.ink,
         fontSize: 12.5,
         fontWeight: FontWeight.bold,
@@ -167,7 +167,7 @@ class _Notice extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.campaign_rounded,
               size: 16,
               color: AppColors.raspberry,
@@ -178,7 +178,7 @@ class _Notice extends StatelessWidget {
                 notice.text,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.ink,
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
@@ -198,7 +198,7 @@ class _Busy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(

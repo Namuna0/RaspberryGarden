@@ -171,7 +171,7 @@ class _EmptyHint extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
         decoration: descriptionCard(),
-        child: const Column(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             GardenSprig(width: 74),
@@ -206,7 +206,7 @@ class _SuggestionChips extends StatelessWidget {
           for (final name in names)
             Material(
               color: Colors.white,
-              shape: const StadiumBorder(side: BorderSide(color: AppColors.blush, width: 1.5)),
+              shape: StadiumBorder(side: BorderSide(color: AppColors.blush, width: 1.5)),
               child: InkWell(
                 customBorder: const StadiumBorder(),
                 onTap: () => onTap(name),
@@ -215,7 +215,7 @@ class _SuggestionChips extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   child: Text(
                     name,
-                    style: const TextStyle(fontSize: 13, color: AppColors.raspberry, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 13, color: AppColors.raspberry, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),

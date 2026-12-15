@@ -188,7 +188,7 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
                         channel.isEmpty ? '' : '#$channel',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.inkSoft,
                           fontSize: 12,
                         ),
@@ -197,14 +197,14 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
                     if (log != null)
                       Text(
                         '${log.messages.length}件',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.inkSoft,
                           fontSize: 12,
                         ),
                       ),
                   ],
                 ),
-                const Divider(color: AppColors.blush),
+                Divider(color: AppColors.blush),
                 Expanded(
                   child: log == null
                       ? Center(
@@ -212,16 +212,16 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
                               ? Text(
                                   _loadError!,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.raspberry,
                                   ),
                                 )
-                              : const CircularProgressIndicator(
+                              : CircularProgressIndicator(
                                   color: AppColors.raspberry,
                                 ),
                         )
                       : newestFirst.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             'まだ記録がありません',
                             style: TextStyle(color: AppColors.inkSoft),
@@ -245,7 +245,7 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               _notice!,
-              style: const TextStyle(color: AppColors.raspberry, fontSize: 12),
+              style: TextStyle(color: AppColors.raspberry, fontSize: 12),
             ),
           ),
         const SizedBox(height: 6),
@@ -283,11 +283,11 @@ class _LogEntry extends StatelessWidget {
     children: [
       Text(
         '${message.user}  ${formatClock(message.time)}',
-        style: const TextStyle(color: AppColors.inkSoft, fontSize: 11),
+        style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
       ),
       SelectableText(
         message.content.replaceAll(mention, ''),
-        style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+        style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
       ),
     ],
   );

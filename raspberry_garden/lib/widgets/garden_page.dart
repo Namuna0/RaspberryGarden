@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import '../transitions/white_fade.dart';
 
 /// 画面の共通の枠。背景の絵・見出し・本文・下の入力欄を縦に並べる。
@@ -61,7 +62,7 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final background = Image.asset(
-      'assets/images/main.webp',
+      AppColors.wallpaper,
       fit: BoxFit.cover,
       color: widget.backgroundTint,
       colorBlendMode: BlendMode.srcOver,

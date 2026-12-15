@@ -44,10 +44,10 @@ class PillInputBar extends StatelessWidget {
                 focusNode: focusNode,
                 controller: controller,
                 textInputAction: textInputAction,
-                style: const TextStyle(color: AppColors.ink, fontSize: 15),
+                style: TextStyle(color: AppColors.ink, fontSize: 15),
                 decoration: InputDecoration(
                   hintText: hintText,
-                  hintStyle: const TextStyle(color: AppColors.inkSoft, fontSize: 14),
+                  hintStyle: TextStyle(color: AppColors.inkSoft, fontSize: 14),
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -61,7 +61,7 @@ class PillInputBar extends StatelessWidget {
               padding: const EdgeInsets.all(3),
               onPressed: onSubmit,
               icon: DecoratedBox(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: AppColors.gradient,
                 ),

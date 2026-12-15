@@ -106,20 +106,20 @@ class _Meta extends StatelessWidget {
               message.user,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.raspberry,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 6),
             child: Icon(Icons.circle, color: AppColors.gilt, size: 3),
           ),
           Text(
             formatClock(message.time),
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.inkSoft,
               fontSize: 11.5,
               fontFeatures: [FontFeature.tabularFigures()],

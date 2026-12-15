@@ -83,7 +83,7 @@ class _TitleAddSheetState extends State<_TitleAddSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('習得称号に追加します。名前は空白を含めず、一つの言葉で書いてください。', style: sheetHint),
+          Text('習得称号に追加します。名前は空白を含めず、一つの言葉で書いてください。', style: sheetHint),
           const SizedBox(height: 10),
           TextField(
             controller: _name,
@@ -146,7 +146,7 @@ class _ItemUpdateSheetState extends State<_ItemUpdateSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('リストを選び、アイテム名と増減個数を入れます。減らすときは「-」を付けます（例：-2）。', style: sheetHint),
+          Text('リストを選び、アイテム名と増減個数を入れます。減らすときは「-」を付けます（例：-2）。', style: sheetHint),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -242,7 +242,7 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
             width: 84,
             child: Text(
               equipmentSlotLabels[index],
-              style: const TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
+              style: TextStyle(color: AppColors.raspberry, fontSize: 13, fontWeight: FontWeight.bold),
             ),
           ),
           Expanded(
@@ -287,7 +287,7 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
       const SizedBox(height: 12),
       Text(
         '${equipmentSlotLabels[index]}に付ける品',
-        style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
+        style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 8),
       Wrap(
@@ -322,22 +322,22 @@ class _EquipmentSheetState extends State<_EquipmentSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             '「変える」で所有品の装備から選び、「外す」で空にします。（所有品の数は変わりません）\n'
             '両手武器などは、もう片方の欄を「複部位装備」にします。',
             style: sheetHint,
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+            Text(_error!, style: TextStyle(color: AppColors.danger, fontSize: 12.5)),
           ],
           if (items != null && items.isEmpty) ...[
             const SizedBox(height: 8),
-            const Text('所有品に装備がありません。', style: sheetHint),
+            Text('所有品に装備がありません。', style: sheetHint),
           ],
           const SizedBox(height: 8),
           if (slots.isEmpty)
-            const Text('装備を読めませんでした。', style: sheetHint)
+            Text('装備を読めませんでした。', style: sheetHint)
           else
             for (var i = 0; i < slots.length; i++) _slotRow(i, slots),
           if (_choosing != null && slots.isNotEmpty) ..._chooser(slots),
