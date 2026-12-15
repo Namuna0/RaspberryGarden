@@ -349,7 +349,8 @@ final chatCommandCatalog = <CommandCategory>[
   ]),
   CommandCategory('探索・戦闘', [
     _typed('探索を始める', '?enc', 'エリアの進行表を振って遭遇する'),
-    _plain('参加', '?add party', '戦闘に参加する'),
+    _plain('参加', '?add party', 'パーティーを結成・参加する（戦闘にも参加する）'),
+    _plain('離脱', '?leave party', 'パーティーから離脱する'),
     _plain('戦闘開始', '?battle start', '参加者がそろったら戦闘を始める'),
     _plain('行動宣言', '?dec', '使えるスキルを一覧で出す'),
     _plain('行動終了', '?end', 'このキャラクターの行動を終える'),

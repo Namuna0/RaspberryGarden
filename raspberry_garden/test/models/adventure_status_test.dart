@@ -3,6 +3,103 @@ import 'package:raspberry_garden/models/adventure_status.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 
 void main() {
+  test('修理は施設のまとまりに出し、施設のボタンから選べる', () {
+    const choices = [
+      BattleChoice(value: '1', label: '修理・鍛冶屋・鉄の剣（18ジルダ）'),
+      BattleChoice(value: '2', label: '修理・鍛冶屋・古い弓（18ジルダ）'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '鍛冶屋'));
+    expect([for (final c in group.choices) c.title], ['鉄の剣を修理', '古い弓を修理']);
+
+    final found = choicesForFacility(
+      choices,
+      facility: '鍛冶屋',
+      action: '修理',
+      area: 'アメフィス',
+    );
+    expect(
+      [for (final c in found) (c.value, c.title, c.price)],
+      [('1', '鉄の剣', 18), ('2', '古い弓', 18)],
+    );
+    expect(adventureDeclarableActions, contains('修理'));
+  });
+
+  test('治療は施設のまとまりに出し、施設のボタンから選べる', () {
+    const choices = [BattleChoice(value: '3', label: '治療・聖堂（6ジルダ）')];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '聖堂'));
+    expect(group.choices.single.title, '治療を受ける');
+
+    final found = choicesForFacility(
+      choices,
+      facility: '聖堂',
+      action: '治療',
+      area: 'アメフィス',
+    ).single;
+    expect((found.value, found.title, found.price), ('3', '聖堂で治療を受ける', 6));
+  });
+
+  test('食事は施設のまとまりに出し、施設のボタンから選べる', () {
+    const choices = [BattleChoice(value: '5', label: '食事・酒場宿・サンザルデ風ランチ')];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '酒場宿'));
+    expect(group.choices.single.title, 'サンザルデ風ランチを食べる');
+
+    final found = choicesForFacility(
+      choices,
+      facility: '酒場宿',
+      action: '食事',
+      area: 'サウスオーバス',
+    ).single;
+    expect((found.value, found.title, found.price), ('5', 'サンザルデ風ランチ', null));
+    expect(adventureDeclarableActions, contains('食事'));
+  });
+
+  test('特殊行動は採取と同じ並びにまとめ、エリア全体のボタンから選べる', () {
+    const choices = [BattleChoice(value: '4', label: '特殊行動・まだ温かい遺体')];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.gathering, '特殊行動'));
+    expect(group.choices.single.title, 'まだ温かい遺体');
+
+    final found = choicesForFacility(
+      choices,
+      facility: 'ジョーロンの森',
+      action: '特殊行動',
+      area: 'ジョーロンの森',
+    ).single;
+    expect((found.value, found.title), ('4', 'まだ温かい遺体'));
+  });
+
+  test('移動は種類「移動」にまとめ、施設と行き先から宣言の手段を見つける', () {
+    const choices = [
+      BattleChoice(value: '1', label: '移動・港・ルケルケ島（8ジルダ）'),
+      BattleChoice(value: '2', label: '移動・サブロスク・セーム平原'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect(group.kind, AdventureChoiceKind.travel);
+    expect(
+      [for (final c in group.choices) c.title],
+      ['ルケルケ島へ（港）', 'セーム平原へ（サブロスク）'],
+    );
+    expect(group.choices.first.price, 8);
+
+    final found = travelChoiceFor(
+      choices,
+      facility: '港',
+      destination: 'ルケルケ島',
+    )!;
+    expect((found.value, found.price), ('1', 8));
+    expect(
+      travelChoiceFor(choices, facility: 'サブロスク', destination: 'セーム平原')!.value,
+      '2',
+    );
+    expect(
+      travelChoiceFor(choices, facility: '港', destination: 'セーム平原'),
+      isNull,
+    );
+  });
+
   test('冒険の状態を読む（エリア・施設・案内）', () {
     final s = AdventureStatus.fromJson({
       'name': 'ゾルファ',

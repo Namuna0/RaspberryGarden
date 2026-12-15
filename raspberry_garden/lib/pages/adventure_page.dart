@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../models/adventure_status.dart';
 import '../models/battle_status.dart';
@@ -11,7 +10,7 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../utils/discord_text.dart';
-import '../widgets/adventure/adventure_log_sheet.dart';
+import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -73,8 +72,23 @@ class _AdventurePageState extends State<AdventurePage> {
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
   static final _mention = RegExp(r'<@[!&]?\d+>\s*');
 
+  /// 左端のなぞりを受ける帯の幅。
+  static const double _edgeWidth = 24;
+
   Timer? _timer;
   bool _refreshing = false;
+
+  /// 行き先への移動を送っているあいだ（二重に送らない）。
+  bool _traveling = false;
+
+  /// ログの画面を出しているか。
+  bool _logMode = false;
+
+  /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
+  bool _shopOpen = false;
+
+  /// 今のなぞりで、もう切り替えたか（1 回のなぞりで何度も切り替えない）。
+  bool _edgeSwiped = false;
   AdventureStatus? _status;
   String? _error;
   bool _needsLogin = false;
@@ -88,9 +102,6 @@ class _AdventurePageState extends State<AdventurePage> {
 
   /// 施設のボタンからの宣言を進めているあいだ。
   bool _declaring = false;
-
-  /// ログの窓を開いているあいだ（二重に開かない）。
-  bool _logOpen = false;
 
   /// 操作を送る前からあった発言（これ以外の Bot の新しい発言を、最新のできごととして出す）。
   Set<DiscordMessage> _seen = {};
@@ -358,6 +369,127 @@ class _AdventurePageState extends State<AdventurePage> {
     if (ok == true && mounted) await _send('?dec close');
   }
 
+  /// パーティーから離脱する（?leave party）。確かめてから送る。
+  Future<void> _leaveParty() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('パーティーから離脱しますか？'),
+        content: const Text('離脱すると、仲間の移動や進行には同行しなくなります。あとからもう一度参加できます。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('やめる'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('離脱する'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _send('?leave party');
+  }
+
+  /// 宣言の一覧に無い行動（行き先・クエスト受注など）の、説明と行き先を開く。
+  /// 行き先を選んだら、確かめてから現在地を移す（?set area）。ほかは、ログの画面で宣言する。
+  Future<void> _showActionInfo(AdventureFacility facility, String action) async {
+    final status = _status;
+    if (status == null) return;
+    final detail = facility.detailOf(action);
+    final result = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _ActionInfoSheet(
+        facility: facility.name,
+        action: action,
+        detail: detail,
+        // 戦闘中・ほかの方の宣言中は移動できない
+        canTravel:
+            !status.battle && (status.prompt == null || status.prompt!.forMe),
+        onChoose: (value) => Navigator.of(sheetContext).pop(value),
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result is AdventureDestination) {
+      await _declareTravel(facility.name, result);
+    } else {
+      _setLogMode(true);
+    }
+  }
+
+  /// 行き先への移動を宣言する。宣言の一覧（?dec）にその行き先があれば、それを選ぶ
+  /// （料金の支払いと移動の条件は Bot が確かめ、いつもの確認へ進む）。
+  /// 一覧に無い行き先（条件を満たしていない、または Bot が自動で扱えない）は、手動の移動を確かめる。
+  Future<void> _declareTravel(
+    String facility,
+    AdventureDestination destination,
+  ) async {
+    if (_declaring || _processing) return;
+    AdventureChoice? choice;
+    setState(() => _declaring = true);
+    try {
+      final status = await _ensureMenu();
+      if (status == null || !mounted) return;
+      choice = travelChoiceFor(
+        status.prompt!.choices,
+        facility: facility,
+        destination: destination.name,
+      );
+      if (choice != null) {
+        await _send('?s ${choice.value}');
+        return;
+      }
+    } finally {
+      if (mounted) setState(() => _declaring = false);
+    }
+    if (mounted) await _travelTo(destination);
+  }
+
+  /// 宣言の一覧に無い行き先へ、手動で移る。料金や移動の条件は確かめられないので、その旨を出して確かめてから ?set area を送る。
+  Future<void> _travelTo(AdventureDestination destination) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('「${destination.name}」へ移動しますか？'),
+        content: Text(
+          'この行き先は、今の宣言の一覧にありません（移動の条件を満たしていないか、自動では扱えない行き先です）。\n'
+          '手動で現在地を「${destination.name}」に登録します（?set area）。\n'
+          '${destination.fare.isEmpty ? '' : '料金（${destination.fare}）の支払いと、'}'
+          '進行ロールなどの移動の条件は自動では確かめません。条件を満たしてから移動してください。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('やめる'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('移動する'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted || _traveling) return;
+    setState(() => _traveling = true);
+    try {
+      await widget.session.adventure.send(
+        message: '?set area ${destination.name}',
+        appUserId: widget.session.userId,
+      );
+      // Bot が現在地を書き換えるのを少し待ってから読み直す
+      await Future<void>.delayed(_settleDelay);
+      if (mounted) await _refresh();
+    } catch (e) {
+      debugPrint('adventure travel error: $e');
+      _notice(failureText('移動できませんでした', e));
+    } finally {
+      if (mounted) setState(() => _traveling = false);
+    }
+  }
+
   /// 施設のボタンで宣言する。一覧（?dec）が開いていなければ開き、その施設の手段を選ぶ。
   /// 手段が1つならそのまま選び、いくつもあれば窓で選んでもらう。宣言の確認は、いつもの窓で開く。
   Future<void> _declareFacility(String facility, String action) async {
@@ -366,26 +498,8 @@ class _AdventurePageState extends State<AdventurePage> {
     if (current == null || current.battle) return;
     setState(() => _declaring = true);
     try {
-      if (!current.hasMenu) {
-        if (current.prompt != null) {
-          _notice('宣言の途中です。先に続きを済ませてください。');
-          return;
-        }
-        if (!await _send('?dec')) return;
-        final deadline = DateTime.now().add(_answerWait);
-        while (mounted &&
-            !(_status?.hasMenu ?? false) &&
-            DateTime.now().isBefore(deadline)) {
-          await Future<void>.delayed(_menuPoll);
-          await _refresh();
-        }
-      }
-      final status = _status;
-      if (!mounted) return;
-      if (status == null || !status.hasMenu || !status.prompt!.forMe) {
-        _notice('宣言の一覧を開けませんでした。少し待ってから、もう一度お試しください。');
-        return;
-      }
+      final status = await _ensureMenu();
+      if (status == null || !mounted) return;
       final matches = choicesForFacility(
         status.prompt!.choices,
         facility: facility,
@@ -395,6 +509,17 @@ class _AdventurePageState extends State<AdventurePage> {
       );
       if (matches.isEmpty) {
         _notice('今は「$facility」で$actionを宣言できません。');
+        // 条件や、自動では扱えない内容を確かめられるように、説明を開く
+        for (final f in [
+          ...status.area.facilities,
+          ...status.area.commonShop,
+        ]) {
+          if (f.name == facility && f.detailOf(action) != null) {
+            setState(() => _declaring = false);
+            await _showActionInfo(f, action);
+            break;
+          }
+        }
         return;
       }
       final chosen = matches.length == 1
@@ -405,6 +530,33 @@ class _AdventurePageState extends State<AdventurePage> {
     } finally {
       if (mounted) setState(() => _declaring = false);
     }
+  }
+
+  /// 宣言の一覧（?dec）が開いていなければ開き、開いた状態を返す。開けなければ知らせを出して null。
+  Future<AdventureStatus?> _ensureMenu() async {
+    final current = _status;
+    if (current == null || current.battle) return null;
+    if (!current.hasMenu) {
+      if (current.prompt != null) {
+        _notice('宣言の途中です。先に続きを済ませてください。');
+        return null;
+      }
+      if (!await _send('?dec')) return null;
+      final deadline = DateTime.now().add(_answerWait);
+      while (mounted &&
+          !(_status?.hasMenu ?? false) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(_menuPoll);
+        await _refresh();
+      }
+    }
+    final status = _status;
+    if (!mounted) return null;
+    if (status == null || !status.hasMenu || !status.prompt!.forMe) {
+      _notice('宣言の一覧を開けませんでした。少し待ってから、もう一度お試しください。');
+      return null;
+    }
+    return status;
   }
 
   /// 施設の手段（お買い物の品・採取の対象など）を窓で選ぶ。やめたら null。
@@ -428,65 +580,123 @@ class _AdventurePageState extends State<AdventurePage> {
     );
   }
 
-  /// 「ログ」：現在地のエリアのチャンネルの記録を開く。
-  Future<void> _openLog() async {
-    if (_logOpen) return;
-    _logOpen = true;
-    try {
-      Future<AdventureLog> load() =>
-          widget.session.adventure.log(me: widget.session.userId);
-      final log = await load();
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => AdventureLogSheet(
-          initial: log,
-          load: load,
-          send: (message) => widget.session.adventure.send(
-            message: message,
-            appUserId: widget.session.userId,
-          ),
-        ),
-      );
-    } catch (e) {
-      debugPrint('adventure log error: $e');
-      _notice(failureText('ログを読めませんでした', e));
-    } finally {
-      _logOpen = false;
-    }
+  /// 「ログ」：ログの画面（現在地のエリアのチャンネルの記録と入力）と、冒険の画面を切り替える。
+  void _setLogMode(bool on) {
+    if (_logMode == on || !_canShowLog) return;
+    if (!on) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _logMode = on);
   }
+
+  void _openLog() => _setLogMode(true);
+
+  /// ログインして現在地が分かっているときだけ、ログの画面を出せる。
+  bool get _canShowLog => _status != null && !_needsLogin;
 
   @override
   Widget build(BuildContext context) {
     final status = _status;
-    return GardenPage(
-      header: PageHeader(
-        title: '冒険',
-        icon: Icons.explore_rounded,
-        onMenu: widget.onOpenMenu,
-      ),
-      body: _body(),
-      footer: [
-        if (status != null && !_needsLogin)
-          Row(
-            children: [
-              BattleLogButton(onTap: _openLog),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  status.channel.isEmpty ? '' : '#${status.channel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.inkSoft,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
+    final logMode = _logMode && _canShowLog;
+    return Stack(
+      children: [
+        GardenPage(
+          header: PageHeader(
+            title: logMode ? '冒険ログ' : '冒険',
+            icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
+            onMenu: widget.onOpenMenu,
           ),
+          // ログの画面では、上半分にログ、下半分に冒険の画面を出す。
+          // ログは置いたままにして、切り替えても入力や読んでいた位置が残るようにする。
+          // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
+          body: LayoutBuilder(
+            builder: (context, box) {
+              final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+              final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
+              return Stack(
+                children: [
+                  if (!logMode || !typing)
+                    Positioned(
+                      key: const ValueKey('adventure-body'),
+                      top: logMode ? logHeight : 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: _body(),
+                    ),
+                  if (_canShowLog)
+                    Positioned(
+                      key: const ValueKey('adventure-log'),
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: logHeight,
+                      child: Offstage(
+                        offstage: !logMode,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: AdventureLogPanel(
+                            active: widget.active && logMode,
+                            load: () => widget.session.adventure.log(
+                              me: widget.session.userId,
+                            ),
+                            send: (message) => widget.session.adventure.send(
+                              message: message,
+                              appUserId: widget.session.userId,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          footer: [
+            if (status != null && !_needsLogin)
+              Row(
+                children: [
+                  if (logMode)
+                    TextButton.icon(
+                      onPressed: () => _setLogMode(false),
+                      icon: const Icon(Icons.explore_rounded, size: 18),
+                      label: const Text('冒険へ'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.raspberry,
+                      ),
+                    )
+                  else
+                    BattleLogButton(onTap: _openLog),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      status.channel.isEmpty ? '' : '#${status.channel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.inkSoft,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        // メニュー（右端）と反対の左端を右へなぞると、ログの画面と冒険の画面を切り替える
+        Positioned(
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: _edgeWidth,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) => _edgeSwiped = false,
+            onHorizontalDragUpdate: (d) {
+              if (_edgeSwiped || d.delta.dx <= 2) return;
+              _edgeSwiped = true;
+              _setLogMode(!_logMode);
+            },
+          ),
+        ),
       ],
     );
   }
@@ -535,7 +745,8 @@ class _AdventurePageState extends State<AdventurePage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 20),
         children: [
-          AreaHero(area: area, character: status.name),
+          // ログの画面（下半分だけ）では、大きな絵を畳んで操作を先に出す
+          if (!_logMode) AreaHero(area: area, character: status.name),
           if (_error != null) ...[
             const SizedBox(height: 10),
             _ErrorCard(message: _error!, onRetry: _refresh),
@@ -549,6 +760,8 @@ class _AdventurePageState extends State<AdventurePage> {
               busy: _processing,
               onChoose: (value) => _send('?s $value'),
               onCancel: () => _send('?n'),
+              shopOpen: _shopOpen,
+              onToggleShop: () => setState(() => _shopOpen = !_shopOpen),
             )
           else if (prompt != null && !prompt.forMe)
             _WaitingCard(
@@ -576,6 +789,17 @@ class _AdventurePageState extends State<AdventurePage> {
               onClear: () => setState(() => _latest = null),
             ),
           ],
+          if (!status.battle) ...[
+            const SizedBox(height: 14),
+            _PartyCard(
+              party: status.party,
+              me: status.name,
+              // 宣言の途中は、パーティーを変えない
+              busy: _processing || _declaring || prompt != null,
+              onJoin: () => _send('?add party'),
+              onLeave: _leaveParty,
+            ),
+          ],
           if (area.flavor.isNotEmpty) ...[
             const SizedBox(height: 14),
             _FlavorCard(text: area.flavor),
@@ -590,12 +814,101 @@ class _AdventurePageState extends State<AdventurePage> {
               onDeclare: status.battle || (prompt != null && !prompt.forMe)
                   ? null
                   : _declareFacility,
+              onInfo: _showActionInfo,
+            ),
+          ],
+          if (area.commonShop.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _CommonShopCard(
+              facilities: area.commonShop,
+              open: _shopOpen,
+              onToggle: () => setState(() => _shopOpen = !_shopOpen),
+              busy: _declaring || _processing,
+              onDeclare: status.battle || (prompt != null && !prompt.forMe)
+                  ? null
+                  : _declareFacility,
+              onInfo: _showActionInfo,
             ),
           ],
         ],
       ),
     );
   }
+}
+
+/// 共通商店を開く・閉じるボタン。
+class _CommonShopToggle extends StatelessWidget {
+  const _CommonShopToggle({required this.open, required this.onToggle});
+
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    key: const ValueKey('common-shop-toggle'),
+    onPressed: onToggle,
+    icon: Icon(
+      open ? Icons.expand_less_rounded : Icons.storefront_rounded,
+      size: 18,
+    ),
+    label: Text(open ? '共通商店を閉じる' : '共通商店を開く'),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: AppColors.ink,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: AppColors.blush),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+  );
+}
+
+/// 共通商店（町エリアなら何処でも利用できるお店）。ボタンで開くと、店ごとに「購入」を出す。
+class _CommonShopCard extends StatelessWidget {
+  const _CommonShopCard({
+    required this.facilities,
+    required this.open,
+    required this.onToggle,
+    required this.busy,
+    required this.onDeclare,
+    required this.onInfo,
+  });
+
+  final List<AdventureFacility> facilities;
+  final bool open;
+  final VoidCallback onToggle;
+  final bool busy;
+  final void Function(String facility, String action)? onDeclare;
+  final void Function(AdventureFacility facility, String action) onInfo;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle(
+          icon: Icons.storefront_rounded,
+          title: '共通商店',
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '町エリアなら何処でも利用できるお店です。',
+          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+        ),
+        const SizedBox(height: 8),
+        _CommonShopToggle(open: open, onToggle: onToggle),
+        if (open)
+          for (final f in facilities) ...[
+            const SizedBox(height: 8),
+            _FacilityTile(
+              facility: f,
+              onDeclare: busy || onDeclare == null
+                  ? null
+                  : (action) => onDeclare!(f.name, action),
+              onInfo: (action) => onInfo(f, action),
+            ),
+          ],
+      ],
+    ),
+  );
 }
 
 /// エリアの大きな絵。地方と「町」の印、エリアの名前を重ねる。
@@ -943,6 +1256,125 @@ class _ActionCard extends StatelessWidget {
   );
 }
 
+/// パーティー。メンバーを並べ、結成・参加・離脱のボタンを出す。
+/// だれもいなければ「結成」、ほかの人がいれば「参加」、入っていれば「離脱」。
+class _PartyCard extends StatelessWidget {
+  const _PartyCard({
+    required this.party,
+    required this.me,
+    required this.busy,
+    required this.onJoin,
+    required this.onLeave,
+  });
+
+  final AdventureParty party;
+  final String me;
+  final bool busy;
+  final VoidCallback onJoin;
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = party.locked.isNotEmpty;
+    final enabled = !busy && !locked;
+    final label = party.joined
+        ? '離脱する'
+        : party.members.isEmpty
+        ? 'パーティーを結成する'
+        : 'パーティーに参加する';
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SectionTitle(
+            icon: Icons.groups_rounded,
+            title: 'パーティー',
+            trailing: Text(
+              '${party.members.length}人',
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (party.members.isEmpty)
+            const Text(
+              'まだだれも組んでいません。結成すると、同じエリアの仲間が参加でき、移動や進行を一緒に行えます。',
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.inkSoft,
+                height: 1.5,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in party.members)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: m == me
+                          ? AppColors.blush.withValues(alpha: 0.6)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: m == me ? AppColors.raspberry : AppColors.blush,
+                      ),
+                    ),
+                    child: Text(
+                      m == me ? '$m（自分）' : m,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          if (locked) ...[
+            const SizedBox(height: 8),
+            Text(
+              party.locked,
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: party.joined
+                ? TextButton.icon(
+                    onPressed: enabled ? onLeave : null,
+                    icon: const Icon(Icons.logout_rounded, size: 18),
+                    label: Text(label),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                    ),
+                  )
+                : FilledButton.icon(
+                    onPressed: enabled ? onJoin : null,
+                    icon: Icon(
+                      party.members.isEmpty
+                          ? Icons.flag_rounded
+                          : Icons.group_add_rounded,
+                      size: 18,
+                    ),
+                    label: Text(label),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.raspberry,
+                      foregroundColor: AppColors.onAccent,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 種類ごとの色と印。
 (Color, IconData, String) _kindStyle(AdventureChoiceKind kind) =>
     switch (kind) {
@@ -960,6 +1392,11 @@ class _ActionCard extends StatelessWidget {
         const Color(0xFF4FBF9C),
         Icons.explore_rounded,
         '先へ進む',
+      ),
+      AdventureChoiceKind.travel => (
+        const Color(0xFF3FA7C9),
+        Icons.map_rounded,
+        'ほかのエリアへ移る',
       ),
       AdventureChoiceKind.gathering => (
         const Color(0xFF7CB956),
@@ -985,6 +1422,8 @@ class _ChoiceMenu extends StatelessWidget {
     required this.busy,
     required this.onChoose,
     required this.onCancel,
+    required this.shopOpen,
+    required this.onToggleShop,
   });
 
   final BattlePrompt prompt;
@@ -992,9 +1431,24 @@ class _ChoiceMenu extends StatelessWidget {
   final ValueChanged<String> onChoose;
   final VoidCallback onCancel;
 
+  /// 共通商店の品を開いているか（品が多いので、ふだんは畳んでおく）。
+  final bool shopOpen;
+  final VoidCallback onToggleShop;
+
   @override
   Widget build(BuildContext context) {
-    final groups = groupAdventureChoices(prompt.choices);
+    final all = groupAdventureChoices(prompt.choices);
+    bool isShop(AdventureChoiceGroup g) =>
+        g.kind == AdventureChoiceKind.shop &&
+        g.title.startsWith(commonShopPrefix);
+    final groups = [
+      for (final g in all)
+        if (!isShop(g)) g,
+    ];
+    final shop = [
+      for (final g in all)
+        if (isShop(g)) g,
+    ];
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1021,6 +1475,15 @@ class _ChoiceMenu extends StatelessWidget {
           for (final group in groups) ...[
             const SizedBox(height: 14),
             _ChoiceGroup(group: group, enabled: !busy, onChoose: onChoose),
+          ],
+          if (shop.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _CommonShopToggle(open: shopOpen, onToggle: onToggleShop),
+            if (shopOpen)
+              for (final group in shop) ...[
+                const SizedBox(height: 14),
+                _ChoiceGroup(group: group, enabled: !busy, onChoose: onChoose),
+              ],
           ],
         ],
       ),
@@ -1437,8 +1900,8 @@ IconData facilityActionIcon(String action) {
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の手段の種類。
 AdventureChoiceKind _actionKind(String action) => switch (action) {
   '宿泊' => AdventureChoiceKind.lodging,
-  '購入' => AdventureChoiceKind.shop,
-  '採取' => AdventureChoiceKind.gathering,
+  '購入' || '修理' || '治療' || '食事' => AdventureChoiceKind.shop,
+  '採取' || '特殊行動' => AdventureChoiceKind.gathering,
   _ => AdventureChoiceKind.skill,
 };
 
@@ -1449,6 +1912,7 @@ class _FacilityList extends StatelessWidget {
     required this.town,
     required this.busy,
     required this.onDeclare,
+    required this.onInfo,
   });
 
   final List<AdventureFacility> facilities;
@@ -1459,6 +1923,9 @@ class _FacilityList extends StatelessWidget {
 
   /// 施設の行動を宣言する（null なら押せない）。
   final void Function(String facility, String action)? onDeclare;
+
+  /// 宣言の一覧に無い行動の、説明と行き先を開く。
+  final void Function(AdventureFacility facility, String action) onInfo;
 
   @override
   Widget build(BuildContext context) => _Card(
@@ -1483,6 +1950,7 @@ class _FacilityList extends StatelessWidget {
             onDeclare: busy || onDeclare == null
                 ? null
                 : (action) => onDeclare!(f.name, action),
+            onInfo: (action) => onInfo(f, action),
           ),
         ],
       ],
@@ -1491,10 +1959,15 @@ class _FacilityList extends StatelessWidget {
 }
 
 class _FacilityTile extends StatelessWidget {
-  const _FacilityTile({required this.facility, required this.onDeclare});
+  const _FacilityTile({
+    required this.facility,
+    required this.onDeclare,
+    required this.onInfo,
+  });
 
   final AdventureFacility facility;
   final ValueChanged<String>? onDeclare;
+  final ValueChanged<String> onInfo;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1545,7 +2018,10 @@ class _FacilityTile extends StatelessWidget {
                 _FacilityActionButton(
                   action: a,
                   declarable: adventureDeclarableActions.contains(a),
-                  onTap: onDeclare == null ? null : () => onDeclare!(a),
+                  // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
+                  onTap: adventureDeclarableActions.contains(a)
+                      ? (onDeclare == null ? null : () => onDeclare!(a))
+                      : () => onInfo(a),
                 ),
             ],
           ),
@@ -1555,7 +2031,7 @@ class _FacilityTile extends StatelessWidget {
   );
 }
 
-/// 施設の行動のボタン。宣言できるものは苺色、まだのものは灰色で押せない。長い名前は折り返す。
+/// 施設の行動のボタン。宣言できるものは苺色。宣言の一覧に無いものは白で、押すと説明と行き先が開く。長い名前は折り返す。
 class _FacilityActionButton extends StatelessWidget {
   const _FacilityActionButton({
     required this.action,
@@ -1565,21 +2041,21 @@ class _FacilityActionButton extends StatelessWidget {
 
   final String action;
 
-  /// 宣言できる行動か（false はまだ未実装）。
+  /// 宣言の一覧から宣言できる行動か（false は、説明と行き先を開く）。
   final bool declarable;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = declarable && onTap != null;
-    final Color fg = declarable ? AppColors.raspberry : const Color(0xFFB4ABAF);
+    final enabled = onTap != null;
+    final Color fg = declarable ? AppColors.raspberry : AppColors.inkSoft;
     final label = Text(
       action,
       softWrap: true,
       style: TextStyle(
         fontSize: 12.5,
         fontWeight: declarable ? FontWeight.bold : FontWeight.normal,
-        color: declarable ? AppColors.ink : const Color(0xFF9E9599),
+        color: AppColors.ink,
         height: 1.35,
       ),
     );
@@ -1588,12 +2064,12 @@ class _FacilityActionButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: declarable
             ? AppColors.blush.withValues(alpha: enabled ? 0.55 : 0.3)
-            : const Color(0xFFF1EEEF),
+            : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: declarable
               ? AppColors.raspberry.withValues(alpha: enabled ? 0.45 : 0.2)
-              : const Color(0xFFE2DDDF),
+              : AppColors.inkSoft.withValues(alpha: 0.35),
         ),
       ),
       child: Row(
@@ -1602,22 +2078,24 @@ class _FacilityActionButton extends StatelessWidget {
           Icon(facilityActionIcon(action), size: 14, color: fg),
           const SizedBox(width: 4),
           Flexible(child: label),
-          if (declarable) ...[
-            const SizedBox(width: 2),
-            Icon(Icons.chevron_right_rounded, size: 15, color: fg),
-          ],
+          const SizedBox(width: 2),
+          Icon(
+            declarable ? Icons.chevron_right_rounded : Icons.info_outline_rounded,
+            size: declarable ? 15 : 13,
+            color: fg,
+          ),
         ],
       ),
     );
     return Tooltip(
-      message: declarable ? '$actionを宣言する' : 'まだ使えません',
+      message: declarable ? '$actionを宣言する' : '$actionの説明を見る',
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: enabled ? onTap : null,
+          onTap: onTap,
           child: Opacity(
-            opacity: enabled || !declarable ? 1 : 0.6,
+            opacity: enabled ? 1 : 0.6,
             child: body,
           ),
         ),
@@ -1674,6 +2152,156 @@ class _FacilityChoiceSheet extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    ),
+  );
+}
+
+/// 宣言の一覧に無い行動の説明。エリアのデータの文章と、行き先（あれば）を出す。
+/// 行き先を選ぶと [AdventureDestination]、「ログで宣言する」を押すと true を返す。
+class _ActionInfoSheet extends StatelessWidget {
+  const _ActionInfoSheet({
+    required this.facility,
+    required this.action,
+    required this.detail,
+    required this.canTravel,
+    required this.onChoose,
+  });
+
+  final String facility;
+  final String action;
+  final AdventureActionDetail? detail;
+  final bool canTravel;
+  final ValueChanged<Object> onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = detail?.text ?? '';
+    final destinations = detail?.destinations ?? const <AdventureDestination>[];
+    return SafeArea(
+      child: GardenPopup(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+        ),
+        margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SectionTitle(
+              icon: facilityActionIcon(action),
+              title: '$facility：$action',
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (text.isNotEmpty)
+                    SelectableText(
+                      text,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.6,
+                        color: AppColors.ink,
+                      ),
+                    )
+                  else if (destinations.isEmpty)
+                    const Text(
+                      'この行動の説明は、まだ届いていません。',
+                      style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                    ),
+                  if (destinations.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      canTravel ? '行き先を選ぶと、移動を宣言します' : '今は移動できません',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                    for (final d in destinations)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: _DestinationTile(
+                          destination: d,
+                          onTap: canTravel ? () => onChoose(d) : null,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => onChoose(true),
+                icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                label: const Text('ログで宣言する'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.raspberry,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DestinationTile extends StatelessWidget {
+  const _DestinationTile({required this.destination, required this.onTap});
+
+  final AdventureDestination destination;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(14),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.blush),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.map_rounded,
+              size: 18,
+              color: onTap == null ? AppColors.inkSoft : AppColors.raspberry,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                destination.name,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            if (destination.fare.isNotEmpty)
+              Text(
+                destination.fare,
+                style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+              ),
+            if (onTap != null)
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.raspberry,
+              ),
+          ],
+        ),
       ),
     ),
   );

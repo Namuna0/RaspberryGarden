@@ -8,12 +8,14 @@ class AdventureStatus {
     this.battle = false,
     this.channel = '',
     this.areaChannel = false,
+    this.party = const AdventureParty(),
     this.prompt,
   });
 
   factory AdventureStatus.fromJson(Map<String, dynamic> json) {
     final area = json['area'];
     final prompt = json['prompt'];
+    final party = json['party'];
     return AdventureStatus(
       name: json['name']?.toString() ?? '',
       area: area is Map<String, dynamic>
@@ -22,6 +24,9 @@ class AdventureStatus {
       battle: json['battle'] == true,
       channel: json['channel']?.toString() ?? '',
       areaChannel: json['areaChannel'] == true,
+      party: party is Map<String, dynamic>
+          ? AdventureParty.fromJson(party)
+          : const AdventureParty(),
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
           : null,
@@ -43,6 +48,9 @@ class AdventureStatus {
   /// エリアのチャンネルか（false ならエリアにチャンネルが登録されておらず、アプリのチャンネル）。
   final bool areaChannel;
 
+  /// このチャンネルのパーティー。
+  final AdventureParty party;
+
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
 
@@ -63,6 +71,7 @@ class AdventureArea {
     this.town = false,
     this.flavor = '',
     this.facilities = const [],
+    this.commonShop = const [],
   });
 
   factory AdventureArea.fromJson(Map<String, dynamic> json) => AdventureArea(
@@ -75,6 +84,10 @@ class AdventureArea {
     flavor: json['flavor']?.toString() ?? '',
     facilities: [
       for (final f in json['facilities'] as List<dynamic>? ?? [])
+        AdventureFacility.fromJson(f as Map<String, dynamic>),
+    ],
+    commonShop: [
+      for (final f in json['commonShop'] as List<dynamic>? ?? [])
         AdventureFacility.fromJson(f as Map<String, dynamic>),
     ],
   );
@@ -91,11 +104,47 @@ class AdventureArea {
   /// エリアの説明の文章。
   final String flavor;
   final List<AdventureFacility> facilities;
+
+  /// 共通商店の施設（町エリアなら何処でも利用できる。名前は「共通商店：武器屋」）。
+  final List<AdventureFacility> commonShop;
+}
+
+/// 共通商店の施設と、その品の見出しに付く頭。
+const commonShopPrefix = '共通商店：';
+
+/// 今いるチャンネルのパーティー（?add party で集まったキャラクター）。
+class AdventureParty {
+  const AdventureParty({
+    this.members = const [],
+    this.joined = false,
+    this.locked = '',
+  });
+
+  factory AdventureParty.fromJson(Map<String, dynamic> json) => AdventureParty(
+    members: [
+      for (final m in json['members'] as List<dynamic>? ?? []) m.toString(),
+    ],
+    joined: json['joined'] == true,
+    locked: json['locked']?.toString() ?? '',
+  );
+
+  /// メンバーの名前（参加した順）。
+  final List<String> members;
+
+  /// 自分のキャラクターが入っているか。
+  final bool joined;
+
+  /// 今は参加・離脱できない理由（できるなら空）。
+  final String locked;
 }
 
 /// エリアの施設と、そこでできること（宿泊・購入など）。
 class AdventureFacility {
-  const AdventureFacility({required this.name, this.actions = const []});
+  const AdventureFacility({
+    required this.name,
+    this.actions = const [],
+    this.details = const [],
+  });
 
   factory AdventureFacility.fromJson(Map<String, dynamic> json) =>
       AdventureFacility(
@@ -103,14 +152,73 @@ class AdventureFacility {
         actions: [
           for (final a in json['actions'] as List<dynamic>? ?? []) a.toString(),
         ],
+        details: [
+          for (final d in json['details'] as List<dynamic>? ?? [])
+            if (d is Map<String, dynamic>) AdventureActionDetail.fromJson(d),
+        ],
       );
 
   final String name;
   final List<String> actions;
+
+  /// 行動ごとの説明と行き先（古い Bot からは届かない）。
+  final List<AdventureActionDetail> details;
+
+  /// 行動の説明。届いていなければ null。
+  AdventureActionDetail? detailOf(String action) {
+    for (final d in details) {
+      if (d.name == action) return d;
+    }
+    return null;
+  }
 }
 
-/// 宣言できる手段のまとまり（宿泊・お店・進行・採取・捕獲・スキル）。
-enum AdventureChoiceKind { lodging, shop, progress, gathering, capture, skill }
+/// 施設の行動の説明（エリアのデータの文章）と、「行き先」などで移れるエリア。
+class AdventureActionDetail {
+  const AdventureActionDetail({
+    required this.name,
+    this.text = '',
+    this.destinations = const [],
+  });
+
+  factory AdventureActionDetail.fromJson(Map<String, dynamic> json) =>
+      AdventureActionDetail(
+        name: json['name']?.toString() ?? '',
+        text: json['text']?.toString() ?? '',
+        destinations: [
+          for (final d in json['destinations'] as List<dynamic>? ?? [])
+            if (d is Map<String, dynamic> &&
+                (d['name']?.toString() ?? '').isNotEmpty)
+              AdventureDestination(
+                name: d['name'].toString(),
+                fare: d['fare']?.toString() ?? '',
+              ),
+        ],
+      );
+
+  final String name;
+  final String text;
+  final List<AdventureDestination> destinations;
+}
+
+/// 行き先のエリア。fare は料金の表示（「8ジルダ」など。無ければ空）。
+class AdventureDestination {
+  const AdventureDestination({required this.name, this.fare = ''});
+
+  final String name;
+  final String fare;
+}
+
+/// 宣言できる手段のまとまり（宿泊・お店・進行・移動・採取・捕獲・スキル）。
+enum AdventureChoiceKind {
+  lodging,
+  shop,
+  progress,
+  travel,
+  gathering,
+  capture,
+  skill,
+}
 
 /// 宣言できる手段の1つ。value は ?s に渡す番号。
 class AdventureChoice {
@@ -170,9 +278,40 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
         '進行',
         parts.sublist(1).join('・'),
       ),
+      // 「治療・聖堂」は、その施設のまとまりに「治療を受ける」で出す
+      '治療' when parts.length >= 2 => (
+        AdventureChoiceKind.shop,
+        parts.sublist(1).join('・'),
+        '治療を受ける',
+      ),
+      // 「食事・酒場宿・旅のランチ」は、その施設のまとまりに「旅のランチを食べる」で出す
+      // （選ぶと、料理を1品ずつ選ぶ案内に進む。代金は選んだ料理で決まる）
+      '食事' when parts.length >= 3 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        '${parts.sublist(2).join('・')}を食べる',
+      ),
+      // 「修理・鍛冶屋・鉄の剣」は、その施設のまとまりに「鉄の剣を修理」で出す
+      '修理' when parts.length >= 3 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        '${parts.sublist(2).join('・')}を修理',
+      ),
+      // 「移動・港・ルケルケ島」は「ルケルケ島へ（港）」にする
+      '移動' when parts.length >= 3 => (
+        AdventureChoiceKind.travel,
+        '移動',
+        '${parts.sublist(2).join('・')}へ（${parts[1]}）',
+      ),
       '捕獲' when parts.length >= 2 => (
         AdventureChoiceKind.capture,
         '捕獲',
+        parts.sublist(1).join('・'),
+      ),
+      // 「特殊行動・まだ温かい遺体」は、採取と同じ並びに「特殊行動」でまとめる
+      '特殊行動' when parts.length >= 2 => (
+        AdventureChoiceKind.gathering,
+        '特殊行動',
         parts.sublist(1).join('・'),
       ),
       _ when label.startsWith('採取') => (
@@ -202,8 +341,29 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
   ];
 }
 
+/// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。
+AdventureChoice? travelChoiceFor(
+  List<BattleChoice> choices, {
+  required String facility,
+  required String destination,
+}) {
+  for (final c in choices) {
+    var label = c.label.trim();
+    int? price;
+    final m = _price.firstMatch(label);
+    if (m != null) {
+      price = int.tryParse(m.group(1)!);
+      label = label.substring(0, m.start);
+    }
+    if (label == '移動・$facility・$destination') {
+      return AdventureChoice(value: c.value, title: destination, price: price);
+    }
+  }
+  return null;
+}
+
 /// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。
-const adventureDeclarableActions = {'宿泊', '購入', '採取'};
+const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治療', '食事', '特殊行動'};
 
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
 /// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
@@ -230,11 +390,16 @@ List<AdventureChoice> choicesForFacility(
     switch (action) {
       case '宿泊':
         if (rest.join('・') == facility) title = '$facilityに泊まる';
+      case '治療':
+        if (rest.join('・') == facility) title = '$facilityで治療を受ける';
       case '購入':
+      case '修理':
+      case '食事':
       case '採取':
+      case '特殊行動':
         if (rest.length >= 2 && rest.first == facility) {
           title = rest.sublist(1).join('・');
-        } else if (action == '採取' &&
+        } else if ((action == '採取' || action == '特殊行動') &&
             facility == area &&
             (rest.length == 1 || !facilities.contains(rest.first))) {
           // エリア全体の採取（施設の名前が付かない）

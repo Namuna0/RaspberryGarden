@@ -18,6 +18,7 @@ http.Response _json(Object? data, {int status = 200}) => http.Response.bytes(
 Map<String, Object?> _adventure({
   Map<String, Object?>? prompt,
   bool battle = false,
+  bool commonShop = false,
 }) => {
   'name': 'ゾルファ',
   'area': {
@@ -40,6 +41,13 @@ Map<String, Object?> _adventure({
         'actions': ['修理・武器や防具を、旅の前にていねいに手入れしてもらえる鍛冶屋の親方の自慢の技'],
       },
     ],
+    if (commonShop)
+      'commonShop': [
+        {
+          'name': '共通商店：武器屋',
+          'actions': ['購入'],
+        },
+      ],
   },
   'battle': battle,
   'channel': 'アルゼーペン',
@@ -337,7 +345,59 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('まだ宣言できない行動は押せず、長い名前は折り返す（狭い画面でもはみ出さない）', (tester) async {
+  testWidgets('共通商店はボタンで開き、店の「購入」から品を選べる', (tester) async {
+    const menu = {
+      'text': '<@1>\n>> 使用するスキルを選択してください。',
+      'kind': 'choice',
+      'forMe': true,
+      'choices': [
+        {'value': '1', 'label': '宿泊・酒場宿（50ジルダ）'},
+        {'value': '2', 'label': '購入・共通商店：武器屋・ダガー×1（54ジルダ）'},
+        {'value': '3', 'label': '購入・共通商店：武器屋・木刀×1（54ジルダ）'},
+      ],
+      'buttons': [
+        {'label': '取消', 'command': '?n', 'style': 'danger'},
+      ],
+    };
+    final server = _Server()
+      ..adventure = _adventure(prompt: menu, commonShop: true);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 一覧の共通商店は畳んである
+    expect(find.text('ダガー×1'), findsNothing);
+    final toggle = find.byKey(const ValueKey('common-shop-toggle'));
+    await tester.ensureVisible(toggle.first);
+    await tester.pump();
+    await tester.tap(toggle.first);
+    await _settle(tester);
+    expect(find.text('ダガー×1'), findsOneWidget);
+    expect(find.text('共通商店を閉じる'), findsWidgets);
+
+    // 施設のまとまりの「購入」からも、その店の品を窓で選べる
+    const caption = '町エリアなら何処でも利用できるお店です。';
+    await tester.scrollUntilVisible(find.text(caption), 300);
+    await tester.pump();
+    final card = find.ancestor(
+      of: find.text(caption),
+      matching: find.byType(Column),
+    );
+    final buy = find.descendant(of: card.first, matching: find.text('購入'));
+    await tester.ensureVisible(buy);
+    await tester.pump();
+    await tester.tap(buy);
+    await _settle(tester, 10);
+    final sheet = find.byType(BottomSheet);
+    await tester.tap(find.descendant(of: sheet, matching: find.text('木刀×1')));
+    await _settle(tester);
+    expect(server.sent, ['?s 3']);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('宣言の一覧に無い行動は説明を開き、長い名前は折り返す（狭い画面でもはみ出さない）', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -353,7 +413,13 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(repair, warnIfMissed: false);
     await _settle(tester, 10);
+    // 宣言は送らず、説明の窓が開く。「ログで宣言する」でログの画面へ移る
     expect(server.sent, isEmpty);
+    expect(find.text('この行動の説明は、まだ届いていません。'), findsOneWidget);
+    await tester.tap(find.text('ログで宣言する'));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -386,6 +452,197 @@ void main() {
     final first = tester.getTopLeft(find.text('ふたつめ')).dy;
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));
+
+    // ログは上半分、冒険の画面は下半分に並ぶ
+    expect(
+      tester.getTopLeft(find.text('ふたつめ')).dy,
+      lessThan(tester.getTopLeft(find.text('町で過ごす')).dy),
+    );
+
+    // 左下の「冒険へ」で、もとの画面に戻る
+    await tester.tap(find.text('冒険へ'));
+    await _settle(tester, 5);
+    expect(find.text('冒険ログ'), findsNothing);
+    expect(find.text('ログ'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 港に「行き先」がある町。travel が true なら、宣言の一覧に移動がある。
+  Map<String, Object?> portTown({bool menu = false, bool travel = false}) {
+    final adventure = _adventure(
+      prompt: menu
+          ? {
+              ..._menu,
+              'choices': [
+                ...(_menu['choices'] as List<Object?>),
+                if (travel) {'value': '5', 'label': '移動・港・ルケルケ島（8ジルダ）'},
+              ],
+            }
+          : null,
+    );
+    (adventure['area'] as Map<String, dynamic>)['facilities'] = [
+      {
+        'name': '港',
+        'actions': ['行き先'],
+        'details': [
+          {
+            'name': '行き先',
+            'text': 'ルケルケ島：8ジルダ',
+            'destinations': [
+              {'name': 'ルケルケ島', 'fare': '8ジルダ'},
+            ],
+          },
+        ],
+      },
+    ];
+    return adventure;
+  }
+
+  testWidgets('行き先を選ぶと、宣言の一覧を開いて移動を宣言する', (tester) async {
+    final server = _Server()..adventure = portTown();
+    server.onCommand = (command) {
+      if (command == '?dec') {
+        server.adventure = portTown(menu: true, travel: true);
+      }
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final button = find.text('行き先');
+    await tester.scrollUntilVisible(button, 200);
+    await tester.tap(button);
+    await _settle(tester, 10);
+    expect(find.text('ルケルケ島：8ジルダ'), findsOneWidget);
+    await tester.tap(find.text('ルケルケ島'));
+    await _settle(tester, 60);
+    // 料金と条件は Bot が確かめるので、手動の ?set area は送らない
+    expect(server.sent, ['?dec', '?s 5']);
+    expect(server.posted, isEmpty);
+    await _settle(tester, 60);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('宣言の一覧に無い行き先は、確かめてから手動で ?set area を送る', (tester) async {
+    final server = _Server()..adventure = portTown();
+    server.onCommand = (command) {
+      if (command == '?dec') server.adventure = portTown(menu: true);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final button = find.text('行き先');
+    await tester.scrollUntilVisible(button, 200);
+    await tester.tap(button);
+    await _settle(tester, 10);
+    await tester.tap(find.text('ルケルケ島'));
+    await _settle(tester, 60);
+    // 一覧に移動が無いので、手動の移動を確かめる
+    expect(server.sent, ['?dec']);
+    expect(find.textContaining('料金（8ジルダ）'), findsOneWidget);
+    expect(server.posted, isEmpty);
+    await tester.tap(find.text('移動する'));
+    await _settle(tester, 60);
+    expect(server.posted, ['?set area ルケルケ島']);
+    expect(server.sent, ['?dec']);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('パーティーを結成・参加し、確かめてから離脱できる', (tester) async {
+    final server = _Server();
+    void setParty(List<String> members, {bool joined = false}) {
+      server.adventure = {
+        ..._adventure(),
+        'party': {'members': members, 'joined': joined, 'locked': ''},
+      };
+    }
+
+    setParty([]);
+    server.onCommand = (command) {
+      if (command == '?add party') setParty(['ゾルファ'], joined: true);
+      if (command == '?leave party') setParty(['チルピッピ']);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // だれもいなければ「結成」
+    final form = find.text('パーティーを結成する');
+    await tester.scrollUntilVisible(form, 200);
+    await tester.ensureVisible(form);
+    await _settle(tester, 5);
+    await tester.tap(form);
+    await _settle(tester, 60);
+    expect(server.sent, ['?add party']);
+    expect(find.text('ゾルファ（自分）'), findsOneWidget);
+
+    // 入っていれば「離脱」。やめれば送らない
+    await tester.tap(find.text('離脱する'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('やめる'));
+    await _settle(tester, 10);
+    expect(server.sent, ['?add party']);
+    await tester.tap(find.text('離脱する').first);
+    await _settle(tester, 10);
+    await tester.tap(find.text('離脱する').last);
+    await _settle(tester, 60);
+    expect(server.sent, ['?add party', '?leave party']);
+
+    // ほかの人のパーティーがあれば「参加」
+    expect(find.text('チルピッピ'), findsOneWidget);
+    expect(find.text('パーティーに参加する'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('戦闘や探索の途中は、パーティーを変えられない理由を出す', (tester) async {
+    final server = _Server()
+      ..adventure = {
+        ..._adventure(),
+        'party': {
+          'members': ['ゾルファ'],
+          'joined': true,
+          'locked': '進行ロールの途中は、パーティーを変えられません。',
+        },
+      };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final leave = find.text('離脱する');
+    await tester.scrollUntilVisible(leave, 200);
+    expect(find.text('進行ロールの途中は、パーティーを変えられません。'), findsOneWidget);
+    await tester.tap(leave, warnIfMissed: false);
+    await _settle(tester, 10);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('左端を右へなぞると、ログの画面と冒険の画面が切り替わる', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsNothing);
+
+    await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsOneWidget);
+    expect(find.text('#アルゼーペン に送る（コマンドも可）'), findsOneWidget);
+
+    await tester.dragFrom(const Offset(4, 300), const Offset(120, 0));
+    await _settle(tester, 10);
+    expect(find.text('冒険ログ'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
