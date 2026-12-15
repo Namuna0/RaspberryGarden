@@ -1770,7 +1770,7 @@ IconData facilityActionIcon(String action) {
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の手段の種類。
 AdventureChoiceKind _actionKind(String action) => switch (action) {
   '宿泊' => AdventureChoiceKind.lodging,
-  '購入' || '修理' => AdventureChoiceKind.shop,
+  '購入' || '修理' || '治療' => AdventureChoiceKind.shop,
   '採取' => AdventureChoiceKind.gathering,
   _ => AdventureChoiceKind.skill,
 };

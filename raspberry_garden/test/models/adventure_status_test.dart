@@ -25,6 +25,21 @@ void main() {
     expect(adventureDeclarableActions, contains('修理'));
   });
 
+  test('治療は施設のまとまりに出し、施設のボタンから選べる', () {
+    const choices = [BattleChoice(value: '3', label: '治療・聖堂（6ジルダ）')];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '聖堂'));
+    expect(group.choices.single.title, '治療を受ける');
+
+    final found = choicesForFacility(
+      choices,
+      facility: '聖堂',
+      action: '治療',
+      area: 'アメフィス',
+    ).single;
+    expect((found.value, found.title, found.price), ('3', '聖堂で治療を受ける', 6));
+  });
+
   test('移動は種類「移動」にまとめ、施設と行き先から宣言の手段を見つける', () {
     const choices = [
       BattleChoice(value: '1', label: '移動・港・ルケルケ島（8ジルダ）'),
