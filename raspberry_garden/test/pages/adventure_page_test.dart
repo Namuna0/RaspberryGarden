@@ -216,6 +216,71 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('目星など、目標値や名前を ?s で入れる案内では、窓に入力欄を出して送れる', (tester) async {
+    final server = _Server();
+    server.onCommand = (command) {
+      if (command == '?dec') server.adventure = _adventure(prompt: _menu);
+      if (command == '?s 1') {
+        server.adventure = _adventure(
+          prompt: {
+            'text': '<@1>\n>> GMまたはエリア指定の目標値を入力してください。（?s 数値）',
+            'kind': 'choice',
+            'forMe': true,
+            'choices': [],
+            'buttons': [],
+            'input': 'number',
+          },
+        );
+      }
+      if (command == '?s 12') {
+        server.adventure = _adventure(
+          prompt: {
+            'text':
+                '<@1>\n>> 対象を選択してください。\n>> 調べる物・場所の名前で指定する場合は ?s 名前 と入力してください。',
+            'kind': 'choice',
+            'forMe': true,
+            'choices': [
+              {'value': '1', 'label': 'ゾルファ'},
+            ],
+            'buttons': [
+              {'label': '取消', 'command': '?n', 'style': 'danger'},
+            ],
+            'input': 'text',
+          },
+        );
+      }
+      if (command == '?s 古い祠')
+        server.adventure = _adventure(prompt: _declaration);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('できることを見る'));
+    await _settle(tester);
+    await tester.tap(find.text('酒場宿に泊まる'));
+    await _settle(tester);
+    expect(find.textContaining('GMまたはエリア指定の目標値を入力してください。'), findsOneWidget);
+    // 選択肢もボタンも無い案内でも、入力欄が出る（止まらない）。
+    expect(find.text('数値を入力'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '12');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester);
+    expect(server.sent.last, '?s 12');
+
+    // 調べる物の名前でも指定できる（選択肢と入力欄の両方）。
+    expect(find.text('名前で指定するときは、ここに入力'), findsOneWidget);
+    expect(find.text('ゾルファ'), findsWidgets);
+    await tester.enterText(find.byType(TextField), '古い祠');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester);
+    expect(server.sent, ['?dec', '?s 1', '?s 12', '?s 古い祠']);
+    expect(find.text('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('一覧の「やめる」で取り消しを送る', (tester) async {
     final server = _Server()..adventure = _adventure(prompt: _menu);
     server.onCommand = (command) {

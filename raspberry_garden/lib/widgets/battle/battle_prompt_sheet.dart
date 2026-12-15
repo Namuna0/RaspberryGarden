@@ -182,13 +182,14 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                               onSend: widget.onAnswer,
                             ),
                           ],
-                          // 入力欄は、番号を入力してもらう案内のときだけ出す。
-                          if (prompt.typed) ...[
+                          // 入力欄は、番号・数値・名前を入力してもらう案内のときだけ出す。
+                          if (prompt.asksInput) ...[
                             const SizedBox(height: 10),
                             PillInputBar(
                               controller: _textCtrl,
                               focusNode: _focusNode,
-                              hintText: '番号を入力（複数は空白で区切る）',
+                              hintText: prompt.inputHint,
+                              keyboardType: prompt.input == 'number' ? const TextInputType.numberWithOptions(decimal: true) : null,
                               buttonIcon: Icons.north_east_rounded,
                               textInputAction: TextInputAction.send,
                               onSubmit: _submitText,
