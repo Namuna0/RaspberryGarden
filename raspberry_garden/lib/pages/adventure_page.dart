@@ -506,6 +506,14 @@ class _AdventurePageState extends State<AdventurePage> {
       );
       if (matches.isEmpty) {
         _notice('今は「$facility」で$actionを宣言できません。');
+        // 条件や、自動では扱えない内容を確かめられるように、説明を開く
+        for (final f in status.area.facilities) {
+          if (f.name == facility && f.detailOf(action) != null) {
+            setState(() => _declaring = false);
+            await _showActionInfo(f, action);
+            break;
+          }
+        }
         return;
       }
       final chosen = matches.length == 1
@@ -1771,7 +1779,7 @@ IconData facilityActionIcon(String action) {
 AdventureChoiceKind _actionKind(String action) => switch (action) {
   '宿泊' => AdventureChoiceKind.lodging,
   '購入' || '修理' || '治療' => AdventureChoiceKind.shop,
-  '採取' => AdventureChoiceKind.gathering,
+  '採取' || '特殊行動' => AdventureChoiceKind.gathering,
   _ => AdventureChoiceKind.skill,
 };
 

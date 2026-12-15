@@ -290,6 +290,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
         '捕獲',
         parts.sublist(1).join('・'),
       ),
+      // 「特殊行動・まだ温かい遺体」は、採取と同じ並びに「特殊行動」でまとめる
+      '特殊行動' when parts.length >= 2 => (
+        AdventureChoiceKind.gathering,
+        '特殊行動',
+        parts.sublist(1).join('・'),
+      ),
       _ when label.startsWith('採取') => (
         AdventureChoiceKind.gathering,
         '採取',
@@ -339,7 +345,14 @@ AdventureChoice? travelChoiceFor(
 }
 
 /// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。
-const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治療'};
+const adventureDeclarableActions = {
+  '宿泊',
+  '購入',
+  '採取',
+  '修理',
+  '治療',
+  '特殊行動',
+};
 
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
 /// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
@@ -371,9 +384,10 @@ List<AdventureChoice> choicesForFacility(
       case '購入':
       case '修理':
       case '採取':
+      case '特殊行動':
         if (rest.length >= 2 && rest.first == facility) {
           title = rest.sublist(1).join('・');
-        } else if (action == '採取' &&
+        } else if ((action == '採取' || action == '特殊行動') &&
             facility == area &&
             (rest.length == 1 || !facilities.contains(rest.first))) {
           // エリア全体の採取（施設の名前が付かない）

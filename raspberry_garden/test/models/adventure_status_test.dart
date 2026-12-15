@@ -40,6 +40,21 @@ void main() {
     expect((found.value, found.title, found.price), ('3', '聖堂で治療を受ける', 6));
   });
 
+  test('特殊行動は採取と同じ並びにまとめ、エリア全体のボタンから選べる', () {
+    const choices = [BattleChoice(value: '4', label: '特殊行動・まだ温かい遺体')];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.gathering, '特殊行動'));
+    expect(group.choices.single.title, 'まだ温かい遺体');
+
+    final found = choicesForFacility(
+      choices,
+      facility: 'ジョーロンの森',
+      action: '特殊行動',
+      area: 'ジョーロンの森',
+    ).single;
+    expect((found.value, found.title), ('4', 'まだ温かい遺体'));
+  });
+
   test('移動は種類「移動」にまとめ、施設と行き先から宣言の手段を見つける', () {
     const choices = [
       BattleChoice(value: '1', label: '移動・港・ルケルケ島（8ジルダ）'),
