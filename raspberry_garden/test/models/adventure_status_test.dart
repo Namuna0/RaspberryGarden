@@ -3,6 +3,28 @@ import 'package:raspberry_garden/models/adventure_status.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 
 void main() {
+  test('修理は施設のまとまりに出し、施設のボタンから選べる', () {
+    const choices = [
+      BattleChoice(value: '1', label: '修理・鍛冶屋・鉄の剣（18ジルダ）'),
+      BattleChoice(value: '2', label: '修理・鍛冶屋・古い弓（18ジルダ）'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '鍛冶屋'));
+    expect([for (final c in group.choices) c.title], ['鉄の剣を修理', '古い弓を修理']);
+
+    final found = choicesForFacility(
+      choices,
+      facility: '鍛冶屋',
+      action: '修理',
+      area: 'アメフィス',
+    );
+    expect(
+      [for (final c in found) (c.value, c.title, c.price)],
+      [('1', '鉄の剣', 18), ('2', '古い弓', 18)],
+    );
+    expect(adventureDeclarableActions, contains('修理'));
+  });
+
   test('移動は種類「移動」にまとめ、施設と行き先から宣言の手段を見つける', () {
     const choices = [
       BattleChoice(value: '1', label: '移動・港・ルケルケ島（8ジルダ）'),
