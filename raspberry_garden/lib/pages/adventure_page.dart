@@ -380,27 +380,57 @@ class _AdventurePageState extends State<AdventurePage> {
         facility: facility.name,
         action: action,
         detail: detail,
-        // 戦闘中は移動できない
-        canTravel: !status.battle,
+        // 戦闘中・ほかの方の宣言中は移動できない
+        canTravel:
+            !status.battle && (status.prompt == null || status.prompt!.forMe),
         onChoose: (value) => Navigator.of(sheetContext).pop(value),
       ),
     );
     if (!mounted || result == null) return;
     if (result is AdventureDestination) {
-      await _travelTo(result);
+      await _declareTravel(facility.name, result);
     } else {
       _setLogMode(true);
     }
   }
 
-  /// 行き先へ移る。料金や移動の条件は自動では確かめないので、その旨を出して確かめてから ?set area を送る。
+  /// 行き先への移動を宣言する。宣言の一覧（?dec）にその行き先があれば、それを選ぶ
+  /// （料金の支払いと移動の条件は Bot が確かめ、いつもの確認へ進む）。
+  /// 一覧に無い行き先（条件を満たしていない、または Bot が自動で扱えない）は、手動の移動を確かめる。
+  Future<void> _declareTravel(
+    String facility,
+    AdventureDestination destination,
+  ) async {
+    if (_declaring || _processing) return;
+    AdventureChoice? choice;
+    setState(() => _declaring = true);
+    try {
+      final status = await _ensureMenu();
+      if (status == null || !mounted) return;
+      choice = travelChoiceFor(
+        status.prompt!.choices,
+        facility: facility,
+        destination: destination.name,
+      );
+      if (choice != null) {
+        await _send('?s ${choice.value}');
+        return;
+      }
+    } finally {
+      if (mounted) setState(() => _declaring = false);
+    }
+    if (mounted) await _travelTo(destination);
+  }
+
+  /// 宣言の一覧に無い行き先へ、手動で移る。料金や移動の条件は確かめられないので、その旨を出して確かめてから ?set area を送る。
   Future<void> _travelTo(AdventureDestination destination) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('「${destination.name}」へ移動しますか？'),
         content: Text(
-          '現在地を「${destination.name}」に登録します（?set area）。\n'
+          'この行き先は、今の宣言の一覧にありません（移動の条件を満たしていないか、自動では扱えない行き先です）。\n'
+          '手動で現在地を「${destination.name}」に登録します（?set area）。\n'
           '${destination.fare.isEmpty ? '' : '料金（${destination.fare}）の支払いと、'}'
           '進行ロールなどの移動の条件は自動では確かめません。条件を満たしてから移動してください。',
         ),
@@ -442,26 +472,8 @@ class _AdventurePageState extends State<AdventurePage> {
     if (current == null || current.battle) return;
     setState(() => _declaring = true);
     try {
-      if (!current.hasMenu) {
-        if (current.prompt != null) {
-          _notice('宣言の途中です。先に続きを済ませてください。');
-          return;
-        }
-        if (!await _send('?dec')) return;
-        final deadline = DateTime.now().add(_answerWait);
-        while (mounted &&
-            !(_status?.hasMenu ?? false) &&
-            DateTime.now().isBefore(deadline)) {
-          await Future<void>.delayed(_menuPoll);
-          await _refresh();
-        }
-      }
-      final status = _status;
-      if (!mounted) return;
-      if (status == null || !status.hasMenu || !status.prompt!.forMe) {
-        _notice('宣言の一覧を開けませんでした。少し待ってから、もう一度お試しください。');
-        return;
-      }
+      final status = await _ensureMenu();
+      if (status == null || !mounted) return;
       final matches = choicesForFacility(
         status.prompt!.choices,
         facility: facility,
@@ -481,6 +493,33 @@ class _AdventurePageState extends State<AdventurePage> {
     } finally {
       if (mounted) setState(() => _declaring = false);
     }
+  }
+
+  /// 宣言の一覧（?dec）が開いていなければ開き、開いた状態を返す。開けなければ知らせを出して null。
+  Future<AdventureStatus?> _ensureMenu() async {
+    final current = _status;
+    if (current == null || current.battle) return null;
+    if (!current.hasMenu) {
+      if (current.prompt != null) {
+        _notice('宣言の途中です。先に続きを済ませてください。');
+        return null;
+      }
+      if (!await _send('?dec')) return null;
+      final deadline = DateTime.now().add(_answerWait);
+      while (mounted &&
+          !(_status?.hasMenu ?? false) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(_menuPoll);
+        await _refresh();
+      }
+    }
+    final status = _status;
+    if (!mounted) return null;
+    if (status == null || !status.hasMenu || !status.prompt!.forMe) {
+      _notice('宣言の一覧を開けませんでした。少し待ってから、もう一度お試しください。');
+      return null;
+    }
+    return status;
   }
 
   /// 施設の手段（お買い物の品・採取の対象など）を窓で選ぶ。やめたら null。
@@ -1096,6 +1135,11 @@ class _ActionCard extends StatelessWidget {
         const Color(0xFF4FBF9C),
         Icons.explore_rounded,
         '先へ進む',
+      ),
+      AdventureChoiceKind.travel => (
+        const Color(0xFF3FA7C9),
+        Icons.map_rounded,
+        'ほかのエリアへ移る',
       ),
       AdventureChoiceKind.gathering => (
         const Color(0xFF7CB956),
@@ -1888,7 +1932,7 @@ class _ActionInfoSheet extends StatelessWidget {
                   if (destinations.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Text(
-                      canTravel ? '行き先を選ぶと、現在地を移せます' : '戦闘中は移動できません',
+                      canTravel ? '行き先を選ぶと、移動を宣言します' : '今は移動できません',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.inkSoft,

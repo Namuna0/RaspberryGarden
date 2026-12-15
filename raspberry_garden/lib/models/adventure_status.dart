@@ -164,8 +164,16 @@ class AdventureDestination {
   final String fare;
 }
 
-/// 宣言できる手段のまとまり（宿泊・お店・進行・採取・捕獲・スキル）。
-enum AdventureChoiceKind { lodging, shop, progress, gathering, capture, skill }
+/// 宣言できる手段のまとまり（宿泊・お店・進行・移動・採取・捕獲・スキル）。
+enum AdventureChoiceKind {
+  lodging,
+  shop,
+  progress,
+  travel,
+  gathering,
+  capture,
+  skill,
+}
 
 /// 宣言できる手段の1つ。value は ?s に渡す番号。
 class AdventureChoice {
@@ -225,6 +233,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
         '進行',
         parts.sublist(1).join('・'),
       ),
+      // 「移動・港・ルケルケ島」は「ルケルケ島へ（港）」にする
+      '移動' when parts.length >= 3 => (
+        AdventureChoiceKind.travel,
+        '移動',
+        '${parts.sublist(2).join('・')}へ（${parts[1]}）',
+      ),
       '捕獲' when parts.length >= 2 => (
         AdventureChoiceKind.capture,
         '捕獲',
@@ -255,6 +269,27 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
     for (final e in entries)
       AdventureChoiceGroup(kind: e.key.$1, title: e.key.$2, choices: e.value),
   ];
+}
+
+/// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。
+AdventureChoice? travelChoiceFor(
+  List<BattleChoice> choices, {
+  required String facility,
+  required String destination,
+}) {
+  for (final c in choices) {
+    var label = c.label.trim();
+    int? price;
+    final m = _price.firstMatch(label);
+    if (m != null) {
+      price = int.tryParse(m.group(1)!);
+      label = label.substring(0, m.start);
+    }
+    if (label == '移動・$facility・$destination') {
+      return AdventureChoice(value: c.value, title: destination, price: price);
+    }
+  }
+  return null;
 }
 
 /// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。

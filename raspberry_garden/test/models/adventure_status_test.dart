@@ -3,6 +3,35 @@ import 'package:raspberry_garden/models/adventure_status.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 
 void main() {
+  test('移動は種類「移動」にまとめ、施設と行き先から宣言の手段を見つける', () {
+    const choices = [
+      BattleChoice(value: '1', label: '移動・港・ルケルケ島（8ジルダ）'),
+      BattleChoice(value: '2', label: '移動・サブロスク・セーム平原'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect(group.kind, AdventureChoiceKind.travel);
+    expect(
+      [for (final c in group.choices) c.title],
+      ['ルケルケ島へ（港）', 'セーム平原へ（サブロスク）'],
+    );
+    expect(group.choices.first.price, 8);
+
+    final found = travelChoiceFor(
+      choices,
+      facility: '港',
+      destination: 'ルケルケ島',
+    )!;
+    expect((found.value, found.price), ('1', 8));
+    expect(
+      travelChoiceFor(choices, facility: 'サブロスク', destination: 'セーム平原')!.value,
+      '2',
+    );
+    expect(
+      travelChoiceFor(choices, facility: '港', destination: 'セーム平原'),
+      isNull,
+    );
+  });
+
   test('冒険の状態を読む（エリア・施設・案内）', () {
     final s = AdventureStatus.fromJson({
       'name': 'ゾルファ',

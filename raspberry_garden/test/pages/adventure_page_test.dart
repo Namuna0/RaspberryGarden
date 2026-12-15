@@ -408,10 +408,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('行き先を選ぶと、確かめてから ?set area を送る', (tester) async {
-    final server = _Server();
-    final area = server.adventure['area'] as Map<String, dynamic>;
-    area['facilities'] = [
+  // 港に「行き先」がある町。travel が true なら、宣言の一覧に移動がある。
+  Map<String, Object?> portTown({bool menu = false, bool travel = false}) {
+    final adventure = _adventure(
+      prompt: menu
+          ? {
+              ..._menu,
+              'choices': [
+                ...(_menu['choices'] as List<Object?>),
+                if (travel) {'value': '5', 'label': '移動・港・ルケルケ島（8ジルダ）'},
+              ],
+            }
+          : null,
+    );
+    (adventure['area'] as Map<String, dynamic>)['facilities'] = [
       {
         'name': '港',
         'actions': ['行き先'],
@@ -426,6 +436,16 @@ void main() {
         ],
       },
     ];
+    return adventure;
+  }
+
+  testWidgets('行き先を選ぶと、宣言の一覧を開いて移動を宣言する', (tester) async {
+    final server = _Server()..adventure = portTown();
+    server.onCommand = (command) {
+      if (command == '?dec') {
+        server.adventure = portTown(menu: true, travel: true);
+      }
+    };
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
     );
@@ -437,20 +457,39 @@ void main() {
     await _settle(tester, 10);
     expect(find.text('ルケルケ島：8ジルダ'), findsOneWidget);
     await tester.tap(find.text('ルケルケ島'));
-    await _settle(tester, 10);
-    // やめれば何も送らない
-    expect(find.textContaining('料金（8ジルダ）'), findsOneWidget);
-    await tester.tap(find.text('やめる'));
-    await _settle(tester, 10);
+    await _settle(tester, 60);
+    // 料金と条件は Bot が確かめるので、手動の ?set area は送らない
+    expect(server.sent, ['?dec', '?s 5']);
     expect(server.posted, isEmpty);
+    await _settle(tester, 60);
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('宣言の一覧に無い行き先は、確かめてから手動で ?set area を送る', (tester) async {
+    final server = _Server()..adventure = portTown();
+    server.onCommand = (command) {
+      if (command == '?dec') server.adventure = portTown(menu: true);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final button = find.text('行き先');
+    await tester.scrollUntilVisible(button, 200);
     await tester.tap(button);
     await _settle(tester, 10);
     await tester.tap(find.text('ルケルケ島'));
-    await _settle(tester, 10);
+    await _settle(tester, 60);
+    // 一覧に移動が無いので、手動の移動を確かめる
+    expect(server.sent, ['?dec']);
+    expect(find.textContaining('料金（8ジルダ）'), findsOneWidget);
+    expect(server.posted, isEmpty);
     await tester.tap(find.text('移動する'));
-    await _settle(tester, 40);
+    await _settle(tester, 60);
     expect(server.posted, ['?set area ルケルケ島']);
+    expect(server.sent, ['?dec']);
 
     await tester.pumpWidget(const SizedBox());
   });
