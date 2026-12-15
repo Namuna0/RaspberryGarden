@@ -273,6 +273,13 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
         parts.sublist(1).join('・'),
         '治療を受ける',
       ),
+      // 「食事・酒場宿・旅のランチ」は、その施設のまとまりに「旅のランチを食べる」で出す
+      // （選ぶと、料理を1品ずつ選ぶ案内に進む。代金は選んだ料理で決まる）
+      '食事' when parts.length >= 3 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        '${parts.sublist(2).join('・')}を食べる',
+      ),
       // 「修理・鍛冶屋・鉄の剣」は、その施設のまとまりに「鉄の剣を修理」で出す
       '修理' when parts.length >= 3 => (
         AdventureChoiceKind.shop,
@@ -345,14 +352,7 @@ AdventureChoice? travelChoiceFor(
 }
 
 /// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。
-const adventureDeclarableActions = {
-  '宿泊',
-  '購入',
-  '採取',
-  '修理',
-  '治療',
-  '特殊行動',
-};
+const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治療', '食事', '特殊行動'};
 
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
 /// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
@@ -383,6 +383,7 @@ List<AdventureChoice> choicesForFacility(
         if (rest.join('・') == facility) title = '$facilityで治療を受ける';
       case '購入':
       case '修理':
+      case '食事':
       case '採取':
       case '特殊行動':
         if (rest.length >= 2 && rest.first == facility) {

@@ -40,6 +40,22 @@ void main() {
     expect((found.value, found.title, found.price), ('3', '聖堂で治療を受ける', 6));
   });
 
+  test('食事は施設のまとまりに出し、施設のボタンから選べる', () {
+    const choices = [BattleChoice(value: '5', label: '食事・酒場宿・サンザルデ風ランチ')];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '酒場宿'));
+    expect(group.choices.single.title, 'サンザルデ風ランチを食べる');
+
+    final found = choicesForFacility(
+      choices,
+      facility: '酒場宿',
+      action: '食事',
+      area: 'サウスオーバス',
+    ).single;
+    expect((found.value, found.title, found.price), ('5', 'サンザルデ風ランチ', null));
+    expect(adventureDeclarableActions, contains('食事'));
+  });
+
   test('特殊行動は採取と同じ並びにまとめ、エリア全体のボタンから選べる', () {
     const choices = [BattleChoice(value: '4', label: '特殊行動・まだ温かい遺体')];
     final group = groupAdventureChoices(choices).single;

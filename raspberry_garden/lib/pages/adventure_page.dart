@@ -389,7 +389,7 @@ class _AdventurePageState extends State<AdventurePage> {
     if (ok == true && mounted) await _send('?leave party');
   }
 
-  /// 宣言の一覧に無い行動（行き先・治療・食事など）の、説明と行き先を開く。
+  /// 宣言の一覧に無い行動（行き先・クエスト受注など）の、説明と行き先を開く。
   /// 行き先を選んだら、確かめてから現在地を移す（?set area）。ほかは、ログの画面で宣言する。
   Future<void> _showActionInfo(AdventureFacility facility, String action) async {
     final status = _status;
@@ -1778,7 +1778,7 @@ IconData facilityActionIcon(String action) {
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の手段の種類。
 AdventureChoiceKind _actionKind(String action) => switch (action) {
   '宿泊' => AdventureChoiceKind.lodging,
-  '購入' || '修理' || '治療' => AdventureChoiceKind.shop,
+  '購入' || '修理' || '治療' || '食事' => AdventureChoiceKind.shop,
   '採取' || '特殊行動' => AdventureChoiceKind.gathering,
   _ => AdventureChoiceKind.skill,
 };
