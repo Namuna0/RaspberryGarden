@@ -91,6 +91,27 @@ List<Map<String, Object?>> _choices({List<String> more = const []}) => [
   for (final label in more) {'label': label, 'area': true},
 ];
 
+/// 今の Bot の、宣言できることの1つ（宣言に要る入力の情報つき。1回で宣言する）。
+Map<String, Object?> _oneShot(
+  String label, {
+  bool area = true,
+  bool stepwise = false,
+  Map<String, Object?>? targets,
+  List<Map<String, Object?>> options = const [],
+  int rollChoices = 0,
+  String preview = '',
+}) => {
+  'label': label,
+  'area': area,
+  'stepwise': stepwise,
+  'number': false,
+  'targets': targets,
+  'dishes': <Object?>[],
+  'options': options,
+  'rollChoices': rollChoices,
+  'preview': preview,
+};
+
 class _Server {
   Map<String, Object?> adventure = _adventure();
   List<Map<String, Object?>> choices = _choices();
@@ -107,6 +128,12 @@ class _Server {
 
   /// 送られた操作に、Bot の代わりに返す。
   void Function(String command)? onCommand;
+
+  /// 1回の宣言（/api/adventure/declare）で送られたもの。
+  final List<Map<String, dynamic>> declares = [];
+
+  /// 1回の宣言に、Bot の代わりに返す。無ければ処理済み（処理結果1行）。
+  Map<String, Object?> Function(Map<String, dynamic> body)? onDeclare;
 
   AppSession session() => AppSession(
     api: ApiClient(
@@ -130,6 +157,16 @@ class _Server {
             sent.add(command);
             onCommand?.call(command);
             return _json({'ok': true});
+          case '/api/adventure/declare':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            declares.add(body);
+            return _json(
+              onDeclare?.call(body) ??
+                  {
+                    'status': 'done',
+                    'log': ['${body['label']}：処理しました'],
+                  },
+            );
           case '/api/adventure/send':
             final body = jsonDecode(req.body) as Map<String, dynamic>;
             posted.add(body['message'] as String);
@@ -343,6 +380,159 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     // もう採取できなくなったら、ボタンは消える
     expect(find.textContaining('続けて採取する'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('今の Bot には、確認を手元の窓で済ませて1回で宣言し、取消は送らない', (tester) async {
+    final server = _Server()
+      ..choices = [
+        _oneShot('宿泊・酒場宿（50ジルダ）', preview: 'ゾルファ：宿泊・酒場宿\n対象：ゾルファ'),
+      ];
+    server.onDeclare = (body) {
+      server.choices = [_oneShot('宿泊・酒場宿（50ジルダ）')];
+      return {
+        'status': 'done',
+        'log': ['ゾルファ：HP 10→20', 'ジルダ 100→50'],
+      };
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('宿泊'), 200);
+    await tester.pump();
+    await tester.tap(find.text('宿泊'));
+    await _settle(tester, 10);
+    // 宣言の確認は手元の窓。処理予定（Bot が一覧と一緒に送ったもの）を出す
+    expect(find.text('ゾルファ：宿泊・酒場宿\n対象：ゾルファ'), findsOneWidget);
+    // 取消はサーバーに何も送らない
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(server.declares, isEmpty);
+    expect(server.sent, isEmpty);
+
+    await tester.tap(find.text('宿泊'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    // 1回で宣言し、?dec・?y は送らない
+    expect(server.declares.single['label'], '宿泊・酒場宿（50ジルダ）');
+    expect(server.declares.single['appUserId'], 'U1');
+    expect(server.sent, isEmpty);
+    // 処理結果は返事のまま窓で見せる
+    expect(find.text('処理結果：宿泊・酒場宿（50ジルダ）'), findsOneWidget);
+    expect(find.text('ゾルファ：HP 10→20\nジルダ 100→50'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('対象は手元で選び、サーバーが足りない入力を返したら答えて送り直す', (tester) async {
+    final server = _Server()
+      ..choices = [
+        _oneShot(
+          '《ヒール》',
+          area: false,
+          targets: {
+            'kind': 'targets',
+            'title': '対象を選択してください。',
+            'choices': [
+              {'value': 'ゾルファ', 'label': 'ゾルファ'},
+              {'value': 'ミナ', 'label': 'ミナ'},
+            ],
+            'max': 1,
+          },
+        ),
+      ];
+    server.onDeclare = (body) => body['option'] == null
+        ? {
+            'status': 'need',
+            'need': {
+              'kind': 'option',
+              'title': '使用方法を選択してください。',
+              'choices': [
+                {'value': '0', 'label': 'ミナ, 杖'},
+                {'value': '1', 'label': 'ミナ, 素手'},
+              ],
+            },
+          }
+        : {
+            'status': 'done',
+            'log': ['ミナ：HP 5→15'],
+          };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('ミナ'));
+    await _settle(tester, 10);
+    expect(find.text('対象：ミナ'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['targets'], ['ミナ']);
+    // 対象で変わる使用方法は、サーバーに聞かれてから選ぶ
+    await tester.tap(find.text('ミナ, 素手'));
+    await _settle(tester, 10);
+    expect(server.declares.length, 2);
+    expect(server.declares.last['targets'], ['ミナ']);
+    expect(server.declares.last['option'], 1);
+    expect(find.text('ミナ：HP 5→15'), findsOneWidget);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('1回で宣言できないもの（レシピなど）は、Bot の案内に答えながら宣言する', (tester) async {
+    final server = _Server()
+      ..choices = [_oneShot('《ポーション調合》', area: false, stepwise: true)];
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('《ポーション調合》'));
+    await _settle(tester, 10);
+    expect(server.declares, isEmpty);
+    expect(server.sent, ['?dec 《ポーション調合》']);
+    await _settle(tester, 60);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('採取は、処理結果の窓の「続けて採取する」で確認なしに続けられる', (tester) async {
+    final server = _Server()..choices = [_oneShot('採取・浜辺の貝殻')];
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('浜辺の貝殻'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.length, 1);
+    await tester.tap(find.widgetWithText(FilledButton, '続けて採取する'));
+    await _settle(tester, 10);
+    // 2回目は確認の窓を出さずに宣言し、結果の窓を出す
+    expect(server.declares.length, 2);
+    expect(find.text('処理結果：採取・浜辺の貝殻'), findsOneWidget);
+    expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
   });

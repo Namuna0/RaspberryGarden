@@ -10,6 +10,7 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
+import '../widgets/adventure/declaration_sheets.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -18,9 +19,10 @@ import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 冒険の画面。今いるエリアの絵と説明・施設を見せ、戦闘の外でできること（宿泊・お買い物・進行・採取・スキルなど）を宣言する。
-/// 宣言できることは、チャンネルに何も出さずに読み（/api/adventure/choices）、施設の下に並べておく。
-/// 施設やスキルのボタンを押して初めて ?dec 行動名 を送り、宣言の確認や判定の窓が開く。
-/// 町ではほかの人も遊んでいるので、長い一覧（?dec）はチャンネルに流さない。結果は現在地のエリアのチャンネルに出て、「ログ」で見る。
+/// ゲームの処理はサーバー（Bot）だけで済み、Discord は結果を流す先の1つ（ログはそれを読んで見せるだけ）。
+/// 宣言できることと、宣言に要る入力（対象・料理・目標値など）は、チャンネルに何も出さずに読み（/api/adventure/choices）、施設の下に並べておく。
+/// ボタンを押したら、入力と宣言の確認は手元の窓で済ませ（取消はサーバーに送らない）、1回で宣言する（/api/adventure/declare）。
+/// 処理結果はそのまま返ってくるので、窓で見せる。レシピなど1回で宣言できないものだけ、?dec 行動名 で Bot の案内に答えながら宣言する。
 class AdventurePage extends StatefulWidget {
   const AdventurePage({
     super.key,
@@ -236,6 +238,9 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     }
   }
 
+  /// Bot が1回で宣言できる（宣言に要る入力の情報を送ってくる）か。
+  bool get _oneShot => _choices?.choices.any((c) => c.oneShot) ?? false;
+
   /// 宣言できること（一覧の名前）を、施設の手段を探す形にする。value も名前（?dec に付けて送る）。
   static List<BattleChoice> _asChoices(AdventureChoices choices) => [
     for (final c in choices.choices) BattleChoice(value: c.label, label: c.label),
@@ -389,12 +394,173 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     return true;
   }
 
-  /// 宣言できることの1つを、一覧を出さずに宣言する（?dec 行動名）。採取なら、続けて採取できるように覚える。
-  Future<void> _declare(String label) async {
+  /// 宣言できることの1つを宣言する。採取なら、続けて採取できるように覚える。
+  /// 入力の情報が届いていれば（今の Bot）、入力と確認を手元の窓で済ませて、1回で宣言する。やめてもサーバーには何も送らない。
+  /// 届いていなければ（古い Bot・レシピなど）、これまでどおり ?dec 行動名 を送り、Bot の案内に答えながら宣言する。
+  /// [quick] なら確認の窓を出さない（「続けて採取する」）。
+  Future<void> _declare(String label, {bool quick = false}) async {
     if (isGatheringLabel(label)) _repeatGather = label;
-    // 新しい宣言なので、前と同じ文面の案内でも、もう一度窓を開く
-    _shownKey = null;
-    await _send('?dec $label');
+    final info = _declarationOf(label);
+    if (info == null || !info.oneShot) {
+      // 新しい宣言なので、前と同じ文面の案内でも、もう一度窓を開く
+      _shownKey = null;
+      await _send('?dec $label');
+      return;
+    }
+    _autoConfirm = false;
+    if (_sending) return;
+    final request = AdventureDeclareRequest(label);
+    final picks = <String>[];
+    Future<bool> ask(AdventureNeed need) async {
+      final answer = await showAdventureNeed(context, need, heading: label);
+      if (answer == null || !mounted) return false;
+      request.answer(need, answer);
+      picks.add(adventureAnswerText(need, answer));
+      return true;
+    }
+
+    if (info.number &&
+        !await ask(
+          const AdventureNeed(
+            kind: 'number',
+            title: 'GMまたはエリア指定の目標値を入力してください。',
+          ),
+        )) {
+      return;
+    }
+    if (info.targets != null && !await ask(info.targets!)) return;
+    for (final dish in info.dishes) {
+      if (!await ask(dish)) return;
+    }
+    if (info.options.isNotEmpty &&
+        !await ask(
+          AdventureNeed(
+            kind: 'option',
+            title: '使用方法を選択してください。',
+            choices: info.options,
+          ),
+        )) {
+      return;
+    }
+    if (info.rollChoices > 0 &&
+        !await ask(
+          AdventureNeed(
+            kind: 'rollMode',
+            title: '判定方法を選択してください。',
+            choices: [
+              const AdventureNeedChoice(value: 'normal', label: '通常の判定'),
+              AdventureNeedChoice(
+                value: 'choose',
+                label: '${info.rollChoices}回振って選ぶ',
+              ),
+            ],
+          ),
+        )) {
+      return;
+    }
+    if (!quick) {
+      if (!mounted) return;
+      final ok = await showDeclarationConfirm(
+        context,
+        label: label,
+        preview: info.preview,
+        picks: picks,
+      );
+      if (!ok || !mounted) return;
+    }
+    await _submitDeclaration(request);
+  }
+
+  /// 宣言できることのうち、[label] のもの。読んでいなければ null。
+  AdventureDeclaration? _declarationOf(String label) {
+    for (final c in _choices?.choices ?? const <AdventureDeclaration>[]) {
+      if (c.label == label) return c;
+    }
+    return null;
+  }
+
+  /// 集めた入力で、1回で宣言する（/api/adventure/declare）。サーバーが入力の不足を返したら（対象で使用方法が変わる・
+  /// 「N回振って選ぶ」の判定など）、窓で答えてもらって送り直す。処理結果は窓で見せる。
+  Future<void> _submitDeclaration(AdventureDeclareRequest request) async {
+    if (_sending) return;
+    _sending = true;
+    setState(() {});
+    var fallback = false;
+    try {
+      for (var round = 0; round < 8; round++) {
+        final AdventureDeclareOutcome outcome;
+        try {
+          outcome = await widget.session.adventure.declare(
+            request,
+            appUserId: widget.session.userId,
+          );
+        } on ApiException catch (e) {
+          // 1回で宣言する API の無い古い Bot
+          if (e.statusCode != 404) rethrow;
+          fallback = true;
+          return;
+        }
+        if (!mounted) return;
+        switch (outcome.status) {
+          case 'done':
+            _watchUntil = DateTime.now().add(_watchFor);
+            await _refresh(fresh: true);
+            // 所持金や回数が変わったので、宣言できることを読み直す（続けて採取できるかも、これで分かる）
+            await _loadChoices();
+            // 進行から探索・戦闘が始まったら、バトルの画面へ移っている
+            if (!mounted || (_status?.battle ?? false)) return;
+            _sending = false;
+            setState(() {});
+            final againLabel = _gatherAgainLabel == request.label
+                ? '続けて採取する'
+                : null;
+            final again = await showDeclarationResult(
+              context,
+              label: request.label,
+              log: outcome.log,
+              againLabel: againLabel,
+            );
+            if (again && mounted) await _gatherAgain();
+            return;
+          case 'need':
+            final need = outcome.need;
+            if (need == null) {
+              _notice('宣言できませんでした。');
+              return;
+            }
+            // 振った判定から選ぶときは、もう振ってあるので、やめられない
+            final answer = await showAdventureNeed(
+              context,
+              need,
+              heading: request.label,
+              dismissible: need.kind != 'rollPick',
+            );
+            // やめたら、サーバーには何も送らない
+            if (answer == null || !mounted) return;
+            request.answer(need, answer);
+          case 'stepwise':
+            fallback = true;
+            return;
+          default:
+            _notice(
+              outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message,
+            );
+            unawaited(_loadChoices());
+            return;
+        }
+      }
+    } catch (e) {
+      debugPrint('adventure declare error: $e');
+      if (mounted) _notice(failureText('宣言できませんでした', e));
+    } finally {
+      _sending = false;
+      if (mounted) setState(() {});
+      // 1回で宣言できないものは、Bot の案内に答えながら宣言する
+      if (fallback && mounted) {
+        _shownKey = null;
+        await _send('?dec ${request.label}');
+      }
+    }
   }
 
   /// 「続けて採取する」：同じ採取をもう一度宣言し、宣言の確認は窓を開かずに済ませる。
@@ -402,7 +568,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     final label = _repeatGather;
     if (label == null || _processing || _declaring) return;
     _autoConfirm = true;
-    await _declare(label);
+    await _declare(label, quick: true);
   }
 
   /// 続けて採取できる採取（宣言できることにまだあるもの）。無ければ null。
@@ -645,11 +811,12 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     final current = _status;
     if (current == null || current.battle) return null;
     final prompt = current.prompt;
-    if (prompt != null && !prompt.forMe) {
+    // 1回で宣言できる Bot なら、ほかの方の宣言の途中でも宣言できる（処理はキャラクターごとに分かれている）
+    if (prompt != null && !prompt.forMe && !_oneShot) {
       _notice('ほかの方が宣言しています。終わってからお試しください。');
       return null;
     }
-    if (prompt != null && !current.hasMenu) {
+    if (prompt != null && prompt.forMe && !current.hasMenu) {
       _notice('宣言の途中です。先に続きを済ませてください。');
       return null;
     }
@@ -893,7 +1060,8 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     final area = status.area;
     final prompt = status.prompt;
     // 戦闘中・ほかの方の宣言中は、施設やスキルのボタンを押せない
-    final locked = status.battle || (prompt != null && !prompt.forMe);
+    final locked =
+        status.battle || (prompt != null && !prompt.forMe && !_oneShot);
     final busy = _declaring || _processing;
     return RefreshIndicator(
       onRefresh: () async {
