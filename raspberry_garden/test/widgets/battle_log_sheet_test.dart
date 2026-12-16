@@ -8,6 +8,7 @@ import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/api/chat_api.dart';
 import 'package:raspberry_garden/models/discord_message.dart';
 import 'package:raspberry_garden/widgets/battle/battle_log_sheet.dart';
+import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
 
 Widget _host(Widget child) => MaterialApp(
   home: Scaffold(
@@ -70,10 +71,9 @@ void main() {
     expect(requests.where((r) => r.method == 'GET'), isNotEmpty);
 
     expect(find.text('2件'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate((w) => w is SelectableText && w.data == '?s 1'),
-      findsOneWidget,
-    );
+    // チャットと同じ吹き出しで出す
+    expect(find.byType(ChatMessageRow), findsNWidgets(2));
+    expect(find.text('?s 1'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller?.text,
       '',

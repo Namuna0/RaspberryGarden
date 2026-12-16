@@ -9,7 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../models/command_catalog.dart';
 import '../command_list_sheet.dart';
 import '../../utils/app_lifecycle.dart';
-import '../../utils/format.dart';
+import '../chat/chat_message_list.dart';
 import '../pill_input_bar.dart';
 
 /// 冒険のログ（現在地のエリアのチャンネルの記録）。冒険の画面の「ログの画面」に置く。
@@ -227,13 +227,16 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
                             style: TextStyle(color: AppColors.inkSoft),
                           ),
                         )
-                      : ListView.separated(
+                      // チャットの画面と同じ吹き出しで出す（自分の発言は右）
+                      : ListView.builder(
                           itemCount: newestFirst.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (_, i) => _LogEntry(
-                            message: newestFirst[i],
-                            mention: _mention,
-                          ),
+                          itemBuilder: (_, i) {
+                            final m = newestFirst[i];
+                            return ChatMessageRow(
+                              message: withoutMentions(m, _mention),
+                              mine: m.mine ?? false,
+                            );
+                          },
                         ),
                 ),
               ],
@@ -271,24 +274,13 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
   }
 }
 
-class _LogEntry extends StatelessWidget {
-  const _LogEntry({required this.message, required this.mention});
-
-  final DiscordMessage message;
-  final RegExp mention;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        '${message.user}  ${formatClock(message.time)}',
-        style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
-      ),
-      SelectableText(
-        message.content.replaceAll(mention, ''),
-        style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
-      ),
-    ],
-  );
-}
+/// 宛先（<@…>）を外した発言。ログでは宛先の番号を見せない。
+DiscordMessage withoutMentions(DiscordMessage m, RegExp mention) => DiscordMessage(
+  user: m.user,
+  content: m.content.replaceAll(mention, ''),
+  time: m.time,
+  appUserId: m.appUserId,
+  iconUrl: m.iconUrl,
+  mine: m.mine,
+  fromApp: m.fromApp,
+);

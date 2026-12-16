@@ -9,6 +9,7 @@ import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
+import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
 
 http.Response _json(Object? data, {int status = 200}) => http.Response.bytes(
   utf8.encode(jsonEncode(data)),
@@ -235,6 +236,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('宣言の続きは、窓を閉じても画面の下に「続きを開く」を出し続ける', (tester) async {
+    final server = _Server()..adventure = _adventure(prompt: _declaration);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // 窓を閉じる（外を押す）
+    await tester.tapAt(const Offset(20, 20));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    final open = find.textContaining('続きを開く');
+    expect(open, findsOneWidget);
+    // 画面の下（ログの印の上）にあり、スクロールしなくても見える
+    final pageHeight = tester.getSize(find.byType(AdventurePage)).height;
+    expect(tester.getTopLeft(open).dy, greaterThan(pageHeight * 0.75));
+    expect(
+      tester.getTopLeft(open).dy,
+      lessThan(tester.getTopLeft(find.text('ログ')).dy),
+    );
+
+    await tester.tap(open);
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('宣言できない理由が届いたら、宣言できることの欄に出す', (tester) async {
     final server = _Server()
       ..choices = []
@@ -298,8 +328,9 @@ void main() {
     await tester.tap(skill);
     await _settle(tester);
     expect(find.textContaining('GMまたはエリア指定の目標値を入力してください。'), findsOneWidget);
-    // 選択肢もボタンも無い案内でも、入力欄が出る（止まらない）。
+    // 選択肢もボタンも無い案内でも、入力欄と「取消」が出る（止まらない）。
     expect(find.text('数値を入力'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '12');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await _settle(tester);
@@ -547,6 +578,8 @@ void main() {
     await tester.tap(find.text('ログ'));
     await _settle(tester, 10);
     expect(find.text('冒険ログ'), findsOneWidget);
+    // チャットと同じ吹き出し（顔アイコン・名前・時刻つき）で出し、宛先は外す
+    expect(find.byType(ChatMessageRow), findsNWidgets(2));
     final first = tester.getTopLeft(find.text('ふたつめ')).dy;
     final second = tester.getTopLeft(find.text('ひとつめ')).dy;
     expect(first, lessThan(second));

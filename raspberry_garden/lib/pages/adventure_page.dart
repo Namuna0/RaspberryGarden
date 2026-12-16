@@ -677,6 +677,15 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
             },
           ),
           footer: [
+            // 宣言の続き（確認・判定など）が届いていれば、バトルと同じように画面の下に出し続ける（探さずに開ける）
+            if (_sheetPrompt case final pending? when !_needsLogin) ...[
+              BattlePillButton(
+                label: _processing ? '処理中…' : '続きを開く（${pending.heading}）',
+                style: _processing ? 'secondary' : 'primary',
+                onTap: _processing ? null : _openSheet,
+              ),
+              const SizedBox(height: 4),
+            ],
             if (status != null && !_needsLogin)
               Row(
                 children: [
@@ -808,13 +817,6 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
               prompt: prompt,
               busy: _processing,
               onClose: _closeOthers,
-            ),
-          ] else if (_sheetPrompt != null) ...[
-            const SizedBox(height: 14),
-            _PendingCard(
-              prompt: _sheetPrompt!,
-              busy: _processing,
-              onOpen: _openSheet,
             ),
           ],
           if (area.facilities.isNotEmpty) ...[
@@ -1297,19 +1299,17 @@ class _GradientButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
-    this.busy = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
-  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null && !busy;
+    final enabled = onPressed != null;
     return Opacity(
-      opacity: enabled || busy ? 1 : 0.5,
+      opacity: enabled ? 1 : 0.5,
       child: Container(
         height: 54,
         decoration: BoxDecoration(
@@ -1329,30 +1329,21 @@ class _GradientButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(27),
             onTap: enabled ? onPressed : null,
             child: Center(
-              child: busy
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: AppColors.onAccent,
-                      ),
-                    )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, color: AppColors.onAccent, size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            color: AppColors.onAccent,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: AppColors.onAccent, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: AppColors.onAccent,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
                     ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1745,41 +1736,6 @@ class _ChoiceTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 宣言の確認・判定の案内が届いていて、窓を閉じているとき。
-class _PendingCard extends StatelessWidget {
-  const _PendingCard({
-    required this.prompt,
-    required this.busy,
-    required this.onOpen,
-  });
-
-  final BattlePrompt prompt;
-  final bool busy;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionTitle(icon: Icons.mail_rounded, title: prompt.heading),
-        const SizedBox(height: 6),
-        Text(
-          '宣言の続きが届いています。',
-          style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
-        ),
-        const SizedBox(height: 12),
-        _GradientButton(
-          label: '続きを開く',
-          icon: Icons.open_in_full_rounded,
-          busy: busy,
-          onPressed: onOpen,
-        ),
-      ],
-    ),
-  );
 }
 
 /// ほかの人の宣言の途中。宣言した人が離れて止まったときのために、だれでも閉じられる。

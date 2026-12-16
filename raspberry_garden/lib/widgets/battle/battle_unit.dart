@@ -70,7 +70,10 @@ class BattleUnit extends StatelessWidget {
   Widget build(BuildContext context) {
     final enemy = !actor.isAlly;
     final hp = actor.resource('HP');
-    final defeated = hp != null && hp.value <= 0;
+    // HP が 0（《戦闘不能》）か、《発狂》（SAN が 0）なら、倒れたものとして薄くする
+    final defeated =
+        (hp != null && hp.value <= 0) ||
+        actor.buffs.any((b) => b == '戦闘不能' || b == '発狂');
     final gauges = actor.resources.where((r) => r.name != 'ACT').toList();
     // ダメージ（回復ではない数字）があったとき、肖像を揺らす。最新の数字で揺れ直す。
     final hits = [
