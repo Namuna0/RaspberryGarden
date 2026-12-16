@@ -265,6 +265,52 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('採取は、終わったら「続けて採取する」で同じ採取を宣言の確認なしで続けられる', (tester) async {
+    final server = _Server()
+      ..choices = _choices(more: ['採取・浜辺の貝殻']);
+    var gathered = 0;
+    server.onCommand = (command) {
+      if (command == '?dec 採取・浜辺の貝殻') {
+        server.adventure = _adventure(
+          prompt: {..._declaration, 'text': '採取・浜辺の貝殻を宣言します。'},
+        );
+      }
+      if (command == '?y') {
+        server.adventure = _adventure();
+        // 2回目で今日の回数を使い切る
+        if (++gathered == 2) server.choices = _choices();
+      }
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    expect(find.textContaining('続けて採取する'), findsNothing);
+
+    final gather = find.text('浜辺の貝殻');
+    await tester.scrollUntilVisible(gather, 200);
+    await tester.pump();
+    await tester.tap(gather);
+    await _settle(tester);
+    // 1回目は、いつもどおり宣言の確認の窓で宣言する
+    expect(find.text('採取・浜辺の貝殻を宣言します。'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester);
+    expect(server.sent, ['?dec 採取・浜辺の貝殻', '?y']);
+
+    final again = find.text('続けて採取する（浜辺の貝殻）');
+    expect(again, findsOneWidget);
+    await tester.tap(again);
+    await _settle(tester, 80);
+    // 2回目からは、宣言の確認を窓なしで済ませる
+    expect(server.sent, ['?dec 採取・浜辺の貝殻', '?y', '?dec 採取・浜辺の貝殻', '?y']);
+    expect(find.byType(BottomSheet), findsNothing);
+    // もう採取できなくなったら、ボタンは消える
+    expect(find.textContaining('続けて採取する'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('宣言できない理由が届いたら、宣言できることの欄に出す', (tester) async {
     final server = _Server()
       ..choices = []

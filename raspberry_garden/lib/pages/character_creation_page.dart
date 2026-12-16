@@ -8,6 +8,7 @@ import '../services/creation_draft_store.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/clipboard.dart';
+import '../widgets/character/character_icon.dart';
 import '../widgets/creation/creation_parts.dart';
 import '../widgets/creation/creation_pickers.dart';
 import '../widgets/data/data_text_view.dart';
@@ -70,6 +71,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
 
   late final _nameCtrl = TextEditingController();
   late final _genderCtrl = TextEditingController();
+  late final _iconCtrl = TextEditingController();
   late final _birthCtrl = TextEditingController();
 
   @override
@@ -84,6 +86,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     _scroll.dispose();
     _nameCtrl.dispose();
     _genderCtrl.dispose();
+    _iconCtrl.dispose();
     _birthCtrl.dispose();
     super.dispose();
   }
@@ -108,6 +111,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     _draft = draft;
     _nameCtrl.text = draft.name;
     _genderCtrl.text = draft.gender;
+    _iconCtrl.text = draft.iconUrl;
     _birthCtrl.text = draft.birthPlace;
   }
 
@@ -280,6 +284,15 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
               onChanged: (v) => _change(() => _draft.gender = v),
             ),
           ],
+        ),
+      ),
+      CreationSection(
+        title: '顔アイコン（任意）',
+        hint: '画像の URL（https://）を入れると、登録の後にチャット・冒険・バトルの顔になります。あとからステータスの画面でも変えられます。',
+        child: CharacterIconField(
+          controller: _iconCtrl,
+          name: _draft.name,
+          onChanged: (v) => _change(() => _draft.iconUrl = v),
         ),
       ),
     ];
@@ -1037,6 +1050,20 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       final name = await widget.session.creation.create(
         sheet.request(widget.session.userId),
       );
+      // 顔アイコンは、登録（ログイン）できてから保存する。保存できなくても登録は済んでいる
+      final icon = _draft.iconUrl.trim();
+      var iconFailed = false;
+      if (icon.isNotEmpty && isCharacterIconUrl(icon)) {
+        try {
+          await widget.session.character.setIcon(
+            appUserId: widget.session.userId,
+            url: icon,
+          );
+        } catch (e) {
+          debugPrint('creation icon error: $e');
+          iconFailed = true;
+        }
+      }
       _saveTimer?.cancel();
       await widget.store.clear();
       if (!mounted) return;
@@ -1054,10 +1081,11 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
             size: 36,
           ),
           title: Text('《$name》を登録しました'),
-          content: const Text(
+          content: Text(
             'このキャラクターでログインしました。\n'
             'キャラクター作成のスレッドで宣言し、ステータス記録に投稿するのも忘れずに。'
-            'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！',
+            'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！'
+            '${iconFailed ? '\n\n顔アイコンは保存できませんでした。ステータスの画面から設定し直してください。' : ''}',
           ),
           actions: [
             TextButton(

@@ -412,3 +412,15 @@ List<AdventureChoice> choicesForFacility(
   }
   return result;
 }
+
+/// 宣言の一覧の名前が採取か（「採取・浜辺の貝殻」「採取（…）」など）。
+bool isGatheringLabel(String label) => label.trim().startsWith('採取');
+
+/// 採取の名前の、見出しを外した部分（「採取・浜辺の貝殻（…）」→「浜辺の貝殻」）。
+String gatheringTitle(String label) {
+  var text = label.trim();
+  final m = _price.firstMatch(text);
+  if (m != null) text = text.substring(0, m.start);
+  if (text.startsWith('採取・')) text = text.substring('採取・'.length);
+  return text.isEmpty ? label : text;
+}

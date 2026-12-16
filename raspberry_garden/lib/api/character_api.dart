@@ -19,6 +19,14 @@ class CharacterApi {
     return data['name']?.toString() ?? name;
   }
 
+  /// 顔アイコンを保存する（url が空なら消す）。保存した URL（消したら null）を返す。チャットには何も出ない。
+  Future<String?> setIcon({required String appUserId, required String url}) async {
+    final data = await _api.post('/api/character/icon', {'appUserId': appUserId, 'url': url})
+        as Map<String, dynamic>;
+    final saved = data['iconUrl'];
+    return saved is String && saved.isNotEmpty ? saved : null;
+  }
+
   /// 装備の設定（?set eqppage・?set eqp など）を送る。結果の案内はいつものチャットに出る。
   Future<void> command({required String message, required String appUserId}) async {
     await _api.post('/api/character/command', {'message': message, 'appUserId': appUserId});

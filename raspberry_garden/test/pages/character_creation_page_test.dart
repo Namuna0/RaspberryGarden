@@ -137,6 +137,7 @@ final _dataJson = {
 
 class _Server {
   final List<Map<String, dynamic>> created = [];
+  final List<Map<String, dynamic>> icons = [];
   bool exists = false;
 
   AppSession session() => AppSession(
@@ -156,6 +157,10 @@ class _Server {
             }
             created.add(body);
             return _json({'loggedIn': true, 'name': body['name']});
+          case '/api/character/icon':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            icons.add(body);
+            return _json({'name': '冒険者トニー', 'iconUrl': body['url']});
           default:
             if (req.url.path.startsWith('/api/database/')) {
               return _json({
@@ -367,7 +372,9 @@ void main() {
   testWidgets('確認で登録すると、Bot に作成を送り、作りかけを消す', (tester) async {
     final data = creationTestData();
     SharedPreferences.setMockInitialValues({
-      'character_creation_draft': jsonEncode(tonyDraft(data).toJson()),
+      'character_creation_draft': jsonEncode(
+        (tonyDraft(data)..iconUrl = 'https://example.com/tony.png').toJson(),
+      ),
     });
     final server = _Server();
     String? created;
@@ -376,6 +383,8 @@ void main() {
     await tester.tap(find.text('確認'));
     await _settle(tester);
     expect(find.text('冒険者トニー'), findsOneWidget); // 作りかけの続き（名前は確認の段階）
+    // 顔アイコンも確認の段階で入れられる（作りかけに残る）
+    expect(find.text('https://example.com/tony.png'), findsOneWidget);
     expect(find.textContaining('【種族】'), findsNothing); // 見出しと値に分けて出す
     // 作成のときの効果：自動で反映するものと、そのほかの効果
     await tester.scrollUntilVisible(
@@ -402,6 +411,10 @@ void main() {
     expect(server.created.single['exp'], 30);
     expect(server.created.single['det'], 30);
     expect(server.created.single['resourceAdds'], {'MP': 10});
+    // 登録（ログイン）の後に、顔アイコンを保存する
+    expect(server.icons, [
+      {'appUserId': 'U1', 'url': 'https://example.com/tony.png'},
+    ]);
     expect(find.text('《冒険者トニー》を登録しました'), findsOneWidget);
     await tester.tap(find.text('とじる'));
     await _settle(tester);

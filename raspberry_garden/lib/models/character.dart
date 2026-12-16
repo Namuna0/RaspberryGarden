@@ -1,14 +1,21 @@
 /// 今ログインしているキャラクター（/api/character/current）。
 class CurrentCharacter {
-  const CurrentCharacter({required this.loggedIn, this.name});
+  const CurrentCharacter({required this.loggedIn, this.name, this.iconUrl});
 
   factory CurrentCharacter.fromJson(Map<String, dynamic> json) => CurrentCharacter(
         loggedIn: json['loggedIn'] == true,
         name: json['name'] as String?,
+        iconUrl: switch (json['iconUrl']) {
+          final String url when url.isNotEmpty => url,
+          _ => null,
+        },
       );
 
   final bool loggedIn;
   final String? name;
+
+  /// 顔アイコンの URL（設定していなければ null）。
+  final String? iconUrl;
 }
 
 /// キャラクターの表示用の文章（ステータス・装備・所有品など）。

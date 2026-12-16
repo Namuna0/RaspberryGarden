@@ -114,6 +114,12 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
   /// 宣言できることを読んでいるあいだ。
   bool _loadingChoices = false;
 
+  /// 最後に宣言した採取（「続けて採取する」で、同じ採取をもう一度宣言する）。
+  String? _repeatGather;
+
+  /// 「続けて採取する」で送ったとき、次に届く宣言の確認（?y）を窓を開かずに送る。
+  bool _autoConfirm = false;
+
   bool _sheetOpen = false;
   BuildContext? _sheetContext;
   String? _shownKey;
@@ -156,6 +162,11 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       );
       if (!mounted) return;
       final wasBattle = _status?.battle ?? false;
+      // エリアを移ったら、続けての採取は終わり
+      if (_status != null && _status!.area.name != status.area.name) {
+        _repeatGather = null;
+        _autoConfirm = false;
+      }
       setState(() {
         _status = status;
         _error = null;
@@ -260,6 +271,21 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     } else if (prompt != null &&
         !processing &&
         widget.active &&
+        _autoConfirm &&
+        prompt.key != _shownKey) {
+      // 「続けて採取する」：宣言の確認だけは窓を開かずに宣言する。ほかの案内（判定の選択など）は、いつもどおり窓で開く
+      _autoConfirm = false;
+      if (prompt.kind == 'declaration' &&
+          prompt.buttons.any((b) => b.command == '?y')) {
+        _shownKey = prompt.key;
+        unawaited(_send('?y'));
+      } else {
+        _shownKey = prompt.key;
+        _openSheet();
+      }
+    } else if (prompt != null &&
+        !processing &&
+        widget.active &&
         prompt.key != _shownKey) {
       _shownKey = prompt.key;
       _openSheet();
@@ -348,6 +374,37 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     // 宣言のあと（所持金や状態が変わる）は、宣言できることを読み直す
     if (_status?.prompt == null) unawaited(_loadChoices());
     return true;
+  }
+
+  /// 宣言できることの1つを、一覧を出さずに宣言する（?dec 行動名）。採取なら、続けて採取できるように覚える。
+  Future<void> _declare(String label) async {
+    if (isGatheringLabel(label)) _repeatGather = label;
+    // 新しい宣言なので、前と同じ文面の案内でも、もう一度窓を開く
+    _shownKey = null;
+    await _send('?dec $label');
+  }
+
+  /// 「続けて採取する」：同じ採取をもう一度宣言し、宣言の確認は窓を開かずに済ませる。
+  Future<void> _gatherAgain() async {
+    final label = _repeatGather;
+    if (label == null || _processing || _declaring) return;
+    _autoConfirm = true;
+    await _declare(label);
+  }
+
+  /// 続けて採取できる採取（宣言できることにまだあるもの）。無ければ null。
+  String? get _gatherAgainLabel {
+    final label = _repeatGather;
+    final status = _status;
+    if (label == null || status == null || status.battle || status.prompt != null) {
+      return null;
+    }
+    final choices = _choices;
+    // 今日の回数を使い切ったなど、もう宣言できない採取は出さない
+    if (choices != null && !choices.choices.any((c) => c.label == label)) {
+      return null;
+    }
+    return label;
   }
 
   void _notice(String text) {
@@ -451,7 +508,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
         destination: destination.name,
       );
       if (choice != null) {
-        await _send('?dec ${choice.value}');
+        await _declare(choice.value);
         return;
       }
     } finally {
@@ -539,7 +596,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
           ? matches.single
           : await _pickFacilityChoice(facility, action, matches);
       if (chosen == null || !mounted) return;
-      await _send('?dec ${chosen.value}');
+      await _declare(chosen.value);
     } finally {
       if (mounted) setState(() => _declaring = false);
     }
@@ -677,6 +734,28 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
             },
           ),
           footer: [
+            // 採取は何度も続けることが多いので、終わったら同じ採取をすぐ宣言できるボタンを出しておく
+            if (_gatherAgainLabel case final gather? when !_needsLogin) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: BattlePillButton(
+                      label: _processing
+                          ? '処理中…'
+                          : '続けて採取する（${gatheringTitle(gather)}）',
+                      style: 'success',
+                      onTap: _processing || _declaring ? null : _gatherAgain,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '続けての採取をやめる',
+                    onPressed: () => setState(() => _repeatGather = null),
+                    icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+            ],
             // 宣言の続き（確認・判定など）が届いていれば、バトルと同じように画面の下に出し続ける（探さずに開ける）
             if (_sheetPrompt case final pending? when !_needsLogin) ...[
               BattlePillButton(
@@ -849,7 +928,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
               loaded: _choices != null,
               loading: _loadingChoices,
               busy: busy,
-              onChoose: locked ? null : (label) => _send('?dec $label'),
+              onChoose: locked ? null : _declare,
               onReload: _loadChoices,
             ),
           ],
