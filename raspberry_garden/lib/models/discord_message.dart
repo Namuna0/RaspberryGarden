@@ -1,49 +1,44 @@
 /// チャットの1件。Discord の発言、またはアプリから送った発言。
+/// 自分の発言か（[mine]）・アプリから送った発言か（[fromApp]）は Bot が決めて返す（ほかの人の利用者 ID は受け取らない）。
 class DiscordMessage {
   const DiscordMessage({
     required this.user,
     required this.content,
     required this.time,
-    this.appUserId,
     this.iconUrl,
-    this.mine,
-    this.fromApp,
+    this.mine = false,
+    this.fromApp = false,
   });
 
-  factory DiscordMessage.fromJson(Map<String, dynamic> json) {
-    final mine = json['mine'];
-    final fromApp = json['fromApp'];
-    return DiscordMessage(
-      user: json['user']?.toString() ?? '',
-      content: json['content']?.toString() ?? '',
-      time: DateTime.tryParse(json['time']?.toString() ?? '') ?? DateTime.now(),
-      appUserId: json['appUserId']?.toString(),
-      iconUrl: json['iconUrl']?.toString(),
-      mine: mine is bool ? mine : null,
-      fromApp: fromApp is bool ? fromApp : null,
-    );
-  }
+  factory DiscordMessage.fromJson(Map<String, dynamic> json) => DiscordMessage(
+    user: json['user']?.toString() ?? '',
+    content: json['content']?.toString() ?? '',
+    time: DateTime.tryParse(json['time']?.toString() ?? '') ?? DateTime.now(),
+    iconUrl: json['iconUrl']?.toString(),
+    mine: json['mine'] == true,
+    fromApp: json['fromApp'] == true,
+  );
 
   final String user;
   final String content;
   final DateTime time;
-
-  /// アプリの利用者 ID。古い Bot だけが返す（今の Bot は、ほかの人の ID を知らせないために返さず、
-  /// 代わりに [mine] と [fromApp] を返す）。
-  final String? appUserId;
   final String? iconUrl;
 
-  /// この端末の発言か（Bot が決めて返す）。古い Bot は返さないので null。
-  final bool? mine;
+  /// この端末の発言か。
+  final bool mine;
 
-  /// アプリから送った発言か（Bot が返す）。古い Bot は返さないので null。
-  final bool? fromApp;
+  /// アプリから送った発言か。
+  final bool fromApp;
 
-  /// アプリの利用者が送った発言か。
-  bool get isFromApp => fromApp ?? appUserId != null;
-
-  /// 自分（利用者 ID が [myUserId] の端末）の発言か。Bot が教えてくれないときは、利用者 ID を比べて決める。
-  bool isMine(String myUserId) => mine ?? (appUserId != null && appUserId == myUserId);
+  /// 中身を替えた発言（ログで宛先を外すときなど）。
+  DiscordMessage withContent(String content) => DiscordMessage(
+    user: user,
+    content: content,
+    time: time,
+    iconUrl: iconUrl,
+    mine: mine,
+    fromApp: fromApp,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -51,11 +46,10 @@ class DiscordMessage {
       other.user == user &&
       other.content == content &&
       other.time == time &&
-      other.appUserId == appUserId &&
       other.iconUrl == iconUrl &&
       other.mine == mine &&
       other.fromApp == fromApp;
 
   @override
-  int get hashCode => Object.hash(user, content, time, appUserId, iconUrl, mine, fromApp);
+  int get hashCode => Object.hash(user, content, time, iconUrl, mine, fromApp);
 }

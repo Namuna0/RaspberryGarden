@@ -127,7 +127,7 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
                       itemCount: newestFirst.length,
                       itemBuilder: (_, i) {
                         final m = newestFirst[i];
-                        return ChatMessageRow(message: m, mine: m.isMine(widget.appUserId));
+                        return ChatMessageRow(message: m);
                       },
                     ),
             ),

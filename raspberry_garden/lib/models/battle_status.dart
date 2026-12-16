@@ -1,3 +1,5 @@
+import '../utils/discord_text.dart';
+
 /// 戦況（/api/battle/status）。戦闘が無いときは inCombat が false。
 class BattleStatus {
   const BattleStatus({
@@ -251,7 +253,6 @@ class BattlePrompt {
     );
   }
 
-  static final _mention = RegExp(r'<@!?\d+>\s*');
   static final _commandParen = RegExp(r'[（(][^）)]*\?[^）)]*[）)]');
   static final _command = RegExp(r'\?[A-Za-z]');
 
@@ -259,7 +260,7 @@ class BattlePrompt {
   /// 操作はボタンと入力欄で示すため、書き方だけの行は出さない。
   static String cleanText(String text) {
     final lines = <String>[];
-    for (final raw in text.replaceAll(_mention, '').split('\n')) {
+    for (final raw in withoutMentions(text).split('\n')) {
       final line = raw.replaceAll(_commandParen, '').trimRight();
       if (_command.hasMatch(line)) continue;
       lines.add(line);
@@ -409,6 +410,24 @@ class BattleResource {
   final String name;
   final double value;
   final double max;
+
+  /// 資源の並びの決まり（HP・SAN・SP・MP・ACT）。ここに無い名前は、後ろにもとの順で出す。
+  static const order = ['HP', 'SAN', 'SP', 'MP', 'ACT'];
+
+  /// 決まった並びに直す（Bot の返す順には頼らない）。同じ順位の資源は、もとの順を保つ。
+  static List<BattleResource> ordered(List<BattleResource> resources) {
+    int rankOf(int index) {
+      final at = order.indexOf(resources[index].name);
+      return at < 0 ? order.length : at;
+    }
+
+    final indexes = [for (var i = 0; i < resources.length; i++) i];
+    indexes.sort((a, b) {
+      final byRank = rankOf(a).compareTo(rankOf(b));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    });
+    return [for (final i in indexes) resources[i]];
+  }
 }
 
 class BattleActor {

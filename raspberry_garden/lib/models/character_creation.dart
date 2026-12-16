@@ -56,13 +56,6 @@ int classRankLimit(int level) => level <= 3
     ? 5
     : 6;
 
-/// ルール（初期所有品）：作成したキャラクターが持っているアイテム。古いサーバーで一覧が無いときに使う。
-const creationStartingItems = [
-  CreationItem('ジルダ金貨', 3),
-  CreationItem('精霊石', 20),
-  CreationItem('封じられた精霊石', 30),
-];
-
 /// 基礎能力値のダイス（40+2d20）と基礎属性値のダイス（1d100）の範囲。
 const baseAbilityRange = (min: 42, max: 80);
 const baseElementRange = (min: 1, max: 100);
@@ -442,14 +435,13 @@ class CreationData {
     this.birthPlaces = const [],
     this.skillGroups = const [],
     this.skillRequirements = const {},
-    this.startingItems = creationStartingItems,
+    this.startingItems = const [],
   });
 
   factory CreationData.fromJson(Map<String, dynamic> json) {
     List<T> list<T>(String key, T Function(Map<String, dynamic>) read) =>
         _list(json[key], read);
     final requirements = json['skillRequirements'];
-    final items = list('startingItems', CreationItem.fromJson);
     return CreationData(
       races: list('races', CreationRace.fromJson),
       commons: list('commons', CreationRace.fromJson),
@@ -462,7 +454,7 @@ class CreationData {
           for (final e in requirements.entries)
             e.key.toString(): _list(e.value, CreationRequirement.fromJson),
       },
-      startingItems: items.isEmpty ? creationStartingItems : items,
+      startingItems: list('startingItems', CreationItem.fromJson),
     );
   }
 
@@ -472,7 +464,7 @@ class CreationData {
   /// スキルの習得条件（作成のときに確かめるもの）。無いスキルは条件なし。
   final Map<String, List<CreationRequirement>> skillRequirements;
 
-  /// ルールの初期所有品。
+  /// ルールの初期所有品（サーバーのルールのデータ）。
   final List<CreationItem> startingItems;
 
   CreationSkillGroup? skillGroup(String? name) =>

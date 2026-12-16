@@ -19,6 +19,9 @@ const _amber = Color(0xFFF3AA82);
 const _sky = Color(0xFF5E9BD1);
 const _gold = Color(0xFFFFE5C5);
 const _damage = Color(0xFFC8254F);
+
+/// 味方の HP のゲージ。スキンに関わらず同じ赤にする（黒のスキンでアクセント色にすると、バーが黒く沈むため）。
+const _hpAlly = Color(0xFFE2557F);
 const _heal = Color(0xFF2E9C73);
 // 攻撃を受けたときの衝撃。〈物理〉は赤、〈魔法〉は青。
 const _impactPhysical = Color(0xFFE5303A);
@@ -618,12 +621,9 @@ class _Gauges extends StatelessWidget {
   final List<BattleResource> resources;
   final bool enemy;
 
-  /// 資源の並びの決まり。ここに無い名前は、後ろにもとの順で出す。
-  static const _rank = ['HP', 'SAN', 'SP', 'MP'];
-
   @override
   Widget build(BuildContext context) {
-    final items = _ordered(resources);
+    final items = BattleResource.ordered(resources);
     if (items.isEmpty) return const SizedBox.shrink();
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -651,27 +651,13 @@ class _Gauges extends StatelessWidget {
       _Gauge(resource: resource, color: _gaugeColor(resource.name, enemy));
 
   static Color _gaugeColor(String name, bool enemy) => switch (name) {
-    'HP' => enemy ? _plum : AppColors.raspberry,
+    'HP' => enemy ? _plum : _hpAlly,
     'SP' => _amber,
     'SAN' => _sky,
     'MP' => _lavender,
     _ => AppColors.inkSoft,
   };
 
-  /// 決まった並びに直す。同じ順位の資源は、もとの順を保つ。
-  static List<BattleResource> _ordered(List<BattleResource> resources) {
-    int rankOf(int index) {
-      final at = _rank.indexOf(resources[index].name);
-      return at < 0 ? _rank.length : at;
-    }
-
-    final order = [for (var i = 0; i < resources.length; i++) i];
-    order.sort((a, b) {
-      final byRank = rankOf(a).compareTo(rankOf(b));
-      return byRank != 0 ? byRank : a.compareTo(b);
-    });
-    return [for (final i in order) resources[i]];
-  }
 }
 
 /// 資源1つのゲージ。「名前 現在/最大」を、バーの中に入れる（画面を取らないように）。

@@ -110,7 +110,7 @@ class BattleNeed {
   final bool repeat;
 }
 
-/// バトルの宣言の結果。status は need・confirm（preview が処理予定）・done・stepwise・error。
+/// バトルの宣言の結果。status は need・confirm（preview が処理予定）・done・error。
 class BattleDeclareOutcome {
   const BattleDeclareOutcome({
     required this.status,

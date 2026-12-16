@@ -301,14 +301,11 @@ void main() {
     await tester.pump();
     final actions = recorder.last!;
 
+    // 設定のあとの読み直しの返事を待っている間に、画面を閉じる。
+    gate = Completer<http.Response>();
     final sent = actions.send('?stgp 1 装備 鉄剣 1');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
-
-    // 2回目の読み直しの返事を待っている間に、画面を閉じる。
-    gate = Completer<http.Response>();
-    await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     gate.complete(_text(1));
     await tester.pump();

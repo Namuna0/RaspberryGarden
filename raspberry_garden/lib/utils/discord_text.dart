@@ -80,3 +80,8 @@ TextSpan discordInlineSpan(String text, TextStyle style, {Color? codeColor}) {
   if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
   return TextSpan(style: style, children: spans);
 }
+
+final _mention = RegExp(r'<@[!&]?\d+>\s*');
+
+/// Discord 向けの宛先（<@123>・<@&123>）を外す。アプリでは宛先の番号を見せない。
+String withoutMentions(String text) => text.replaceAll(_mention, '');

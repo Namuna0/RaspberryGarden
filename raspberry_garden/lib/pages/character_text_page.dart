@@ -130,10 +130,6 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   /// 設定を送っている間は、続けて送らない。
   bool _sending = false;
 
-  /// 設定を送ってから、Bot が書き終わるころに読み直す（すぐと、少し後の2回）。
-  static const _reloadDelay = Duration(milliseconds: 600);
-  static const _settleDelay = Duration(milliseconds: 1500);
-
   bool get _paged => widget.pageCommand != null;
 
   @override
@@ -187,7 +183,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     }
   }
 
-  /// 設定（?set eqppage など）を送る。結果の案内はチャットに出るので、画面は送った後に読み直す。
+  /// 設定（?set eqppage など）を送る。Bot は処理し終えてから返事をするので、返事のあとすぐ読み直せば結果が見える。
   Future<void> _sendCommand(String text) => _sendCommands([text]);
 
   /// 設定をいくつか順に送り、送り終えてから読み直す。
@@ -217,10 +213,6 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
-    await Future<void>.delayed(_reloadDelay);
-    if (!mounted) return;
-    await _load();
-    await Future<void>.delayed(_settleDelay);
     if (!mounted) return;
     await _load();
   }

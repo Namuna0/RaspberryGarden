@@ -6,6 +6,12 @@ import 'package:raspberry_garden/models/character_creation.dart';
 
 /// テスト用の一覧（Bot の /api/character/creation-data と同じ形）。
 CreationData creationTestData() => CreationData.fromJson({
+  // ルールの初期所有品（サーバーが返す）
+  'startingItems': [
+    {'name': 'ジルダ金貨', 'count': 3},
+    {'name': '精霊石', 'count': 20},
+    {'name': '封じられた精霊石', 'count': 30},
+  ],
   'races': [
     {
       'name': '北方人',

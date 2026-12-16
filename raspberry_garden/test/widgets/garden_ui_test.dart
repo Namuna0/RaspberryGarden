@@ -65,7 +65,6 @@ void main() {
             DiscordMessage(user: 'ルシア', content: 'こんにちは', time: DateTime(2026), mine: false),
           ],
           scrollController: scroll,
-          myUserId: 'me',
         ),
       ),
     );
@@ -84,7 +83,6 @@ void main() {
             DiscordMessage(user: 'ルシア', content: 'いいね', time: DateTime(2026), mine: false),
           ],
           scrollController: scroll,
-          myUserId: 'me',
         ),
       ),
     );

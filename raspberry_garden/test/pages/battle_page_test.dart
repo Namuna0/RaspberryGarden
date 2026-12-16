@@ -514,24 +514,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('宣言の機能が無い古いサーバーでは、?dec から順に選ぶ', (tester) async {
-      final declares = <Map<String, dynamic>>[];
-      final commands = <String>[];
-      final session = sessionFor(() => myTurn(), declares, commands);
-
-      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('操作'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('宣言'));
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump(const Duration(seconds: 3));
-      expect(declares, hasLength(1));
-      expect(commands, ['?dec']);
-
-      await tester.pumpWidget(const SizedBox());
-    });
-
     testWidgets('ターン取得のボタンは送らず、そのキャラクターの宣言を手元で選ぶ', (tester) async {
       final declares = <Map<String, dynamic>>[];
       final commands = <String>[];
