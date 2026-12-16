@@ -153,8 +153,15 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    if (_refreshing) return;
+  /// 読み直す。[fresh] なら、読んでいる途中のもの（操作を送る前に読み始めたもの）が終わってから、もう一度読む。
+  Future<void> _refresh({bool fresh = false}) async {
+    if (_refreshing) {
+      if (!fresh) return;
+      while (_refreshing && mounted) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      if (!mounted) return;
+    }
     _refreshing = true;
     try {
       final status = await widget.session.adventure.status(
@@ -341,7 +348,8 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
   Future<bool> _send(String command) async {
     if (_sending) return false;
     _sending = true;
-    _answeredKey = _status?.prompt?.key;
+    final before = _status?.prompt?.key;
+    _answeredKey = before;
     _answeredAt = DateTime.now();
     setState(() {});
     _syncPrompt();
@@ -363,10 +371,15 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       return false;
     }
     _watchUntil = DateTime.now().add(_watchFor);
-    await Future<void>.delayed(_afterSendDelay);
-    await _refresh();
-    await Future<void>.delayed(_settleDelay);
-    await _refresh();
+    // Bot は処理し終えてから返事をするので、すぐに読み直せば結果（次の案内）が見える。
+    // 案内が変わっていなければ（Bot が混んでいて待たずに返した、または古い Bot）、少し待ってからもう一度読む。
+    await _refresh(fresh: true);
+    if (_status?.prompt?.key == before) {
+      await Future<void>.delayed(_afterSendDelay);
+      await _refresh();
+      await Future<void>.delayed(_settleDelay);
+      await _refresh();
+    }
     _sending = false;
     if (!mounted) return true;
     setState(() {});

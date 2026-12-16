@@ -236,6 +236,42 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Bot が処理し終えて返事をしたら、待たずに次の案内を出す', (tester) async {
+    final server = _Server();
+    server.onCommand = (command) {
+      if (command == '?dec 《ヒール》') {
+        server.adventure = _adventure(
+          prompt: {..._declaration, 'text': '《ヒール》を宣言します。'},
+        );
+      }
+      if (command == '?y') server.adventure = _adventure();
+    };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('《ヒール》'));
+    // 以前は送ってから 0.25 秒待って読み直していた。今は返事のすぐ後に読み直す
+    await _settle(tester, 4);
+    expect(find.text('《ヒール》を宣言します。'), findsOneWidget);
+
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 4);
+    expect(server.sent, ['?dec 《ヒール》', '?y']);
+    expect(find.byType(BottomSheet), findsNothing);
+    // 結果が見えたら、続けて次の宣言を送れる（以前は 1.75 秒のあいだ送れなかった）
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester, 4);
+    expect(server.sent, ['?dec 《ヒール》', '?y', '?dec 《ヒール》']);
+    await _settle(tester, 60);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('宣言の続きは、窓を閉じても画面の下に「続きを開く」を出し続ける', (tester) async {
     final server = _Server()..adventure = _adventure(prompt: _declaration);
     await tester.pumpWidget(
