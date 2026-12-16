@@ -10,12 +10,14 @@ class AdventureStatus {
     this.areaChannel = false,
     this.party = const AdventureParty(),
     this.prompt,
+    this.result,
   });
 
   factory AdventureStatus.fromJson(Map<String, dynamic> json) {
     final area = json['area'];
     final prompt = json['prompt'];
     final party = json['party'];
+    final result = json['result'];
     return AdventureStatus(
       name: json['name']?.toString() ?? '',
       area: area is Map<String, dynamic>
@@ -29,6 +31,9 @@ class AdventureStatus {
           : const AdventureParty(),
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
+          : null,
+      result: result is Map<String, dynamic>
+          ? AdventureResult.fromJson(result)
           : null,
     );
   }
@@ -54,12 +59,53 @@ class AdventureStatus {
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
 
+  /// このキャラクターが最後に済ませた宣言の結果（無ければ null）。まだ見せていないものを、結果の窓で見せる。
+  final AdventureResult? result;
+
   /// 宣言できる手段の一覧（?dec で開く「使用するスキルを選択してください。」）か。
   /// この案内は窓ではなく、冒険の画面の中に並べる。
   bool get hasMenu => prompt != null && isMenuPrompt(prompt!);
 
   static bool isMenuPrompt(BattlePrompt prompt) =>
       prompt.choices.isNotEmpty && prompt.text.contains('使用するスキルを選択');
+}
+
+/// 宣言の結果。処理結果の行（判定の成否・入手など）と、データベースに記録した内容。
+class AdventureResult {
+  const AdventureResult({
+    required this.id,
+    this.log = const [],
+    this.records = const [],
+  });
+
+  factory AdventureResult.fromJson(Map<String, dynamic> json) =>
+      AdventureResult(
+        id: json['id']?.toString() ?? '',
+        log: [for (final l in json['log'] as List<dynamic>? ?? []) l.toString()],
+        records: [
+          for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+        ],
+      );
+
+  /// 結果の番号（結果ごとに違う）。
+  final String id;
+
+  /// 処理結果の行。
+  final List<String> log;
+
+  /// データベースに記録した内容（HP などの増減・消費・支払いと、入手を記録した ?stg・?coin の表示）。
+  final List<String> records;
+
+  /// 結果の窓に出す文章。
+  String get text => [
+    if (log.isEmpty) '処理しました。' else ...log,
+    '',
+    '✥記録した内容',
+    if (records.isEmpty)
+      'アイテム・ジルダ・HPなどの増減はありません。'
+    else
+      ...records,
+  ].join('\n');
 }
 
 /// エリアの情報（ルールブックの記載）。

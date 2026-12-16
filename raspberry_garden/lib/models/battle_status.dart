@@ -315,6 +315,7 @@ class BattlePrompt {
     'other' => 'その他の処理',
     'execute' => '実行処理',
     'declaration' => 'スキルを宣言します',
+    'result' => '処理結果',
     _ => '今やること',
   };
 
@@ -330,19 +331,29 @@ class BattlePrompt {
   ].join('|');
 }
 
-/// 戦闘の結果。見出し（「エネミーを全て撃破しました。」など）と、この探索で得た品。
+/// 戦闘の結果。見出し（「エネミーを全て撃破しました。」など）と、この探索で得た品、入手を記録した内容。
 class BattleResult {
-  const BattleResult({required this.headline, this.loot = const []});
+  const BattleResult({
+    required this.headline,
+    this.loot = const [],
+    this.records = const [],
+  });
 
   factory BattleResult.fromJson(Map<String, dynamic> json) => BattleResult(
     headline: json['headline']?.toString() ?? '',
     loot: (json['loot'] as List<dynamic>? ?? [])
         .map((e) => BattleLoot.fromJson(e as Map<String, dynamic>))
         .toList(),
+    records: [
+      for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+    ],
   );
 
   final String headline;
   final List<BattleLoot> loot;
+
+  /// この戦闘で入手を記録したときの表示（実行した ?stg・?coin と、その結果）。
+  final List<String> records;
 }
 
 /// 獲得した品（名前と個数）。

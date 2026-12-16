@@ -4,7 +4,7 @@ import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import 'battle_controls.dart';
 
-/// 戦闘が終わったときの窓（戦場の代わりに出す）。見出しと獲得した品、閉じるボタン。
+/// 戦闘が終わったときの窓（戦場の代わりに出す）。見出しと獲得した品、データベースに記録した内容、閉じるボタン。
 /// 続きの探索があるときの次へ進む操作は、下の案内のボタンで出す。
 class BattleResultCard extends StatelessWidget {
   const BattleResultCard({super.key, required this.result, this.onClose});
@@ -20,6 +20,7 @@ class BattleResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final headline = result?.headline ?? '';
     final loot = result?.loot ?? const <BattleLoot>[];
+    final records = result?.records ?? const <String>[];
     final close = onClose;
     return Container(
       width: double.infinity,
@@ -89,6 +90,37 @@ class BattleResultCard extends StatelessWidget {
                   ),
               ],
             ),
+          // 入手を記録したとき（冒険から始めた戦闘）は、実行した ?stg・?coin とその結果を出す
+          if (records.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              '記録した内容',
+              style: TextStyle(
+                color: AppColors.inkSoft,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.cream.withValues(
+                  alpha: AppColors.descriptionOpacity,
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                records.join('\n\n'),
+                style: TextStyle(
+                  color: AppColors.ink,
+                  fontSize: 12.5,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ],
           if (close != null) ...[
             const SizedBox(height: 18),
             BattlePillButton(label: '閉じる', style: 'primary', onTap: close),

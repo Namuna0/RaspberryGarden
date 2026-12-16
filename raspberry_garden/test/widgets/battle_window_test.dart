@@ -98,6 +98,20 @@ void main() {
     expect(closed, 1);
   });
 
+  testWidgets('結果の窓は、入手を記録したときの表示も出す', (tester) async {
+    const result = BattleResult(
+      headline: 'エネミーを全て撃破しました。',
+      loot: [BattleLoot(name: '人肉', count: 2)],
+      records: ['?stg 素材 人肉 2\n【キャラクター】ゾルファ\n✥ページ1\n人肉×0 → 2', '?coin 12'],
+    );
+    await tester.pumpWidget(_host(const BattleResultCard(result: result)));
+
+    expect(find.text('記録した内容'), findsOneWidget);
+    expect(find.textContaining('?stg 素材 人肉 2'), findsOneWidget);
+    expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
+    expect(find.textContaining('?coin 12'), findsOneWidget);
+  });
+
   testWidgets('獲得した品が無いときは、その旨を出す', (tester) async {
     await tester.pumpWidget(
       _host(BattleResultCard(result: null, onClose: () {})),
@@ -105,6 +119,7 @@ void main() {
 
     expect(find.text('戦闘が終わりました。'), findsOneWidget);
     expect(find.text('獲得した品はありません。'), findsOneWidget);
+    expect(find.text('記録した内容'), findsNothing);
   });
 
   test('案内の種類と番号入力の要否、戦闘の結果を読み取る', () {

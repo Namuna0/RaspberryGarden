@@ -22,7 +22,7 @@ import '../widgets/page_header.dart';
 /// ゲームの処理はサーバー（Bot）だけで済み、Discord は結果を流す先の1つ（ログはそれを読んで見せるだけ）。
 /// 宣言できることと、宣言に要る入力（対象・料理・目標値など）は、チャンネルに何も出さずに読み（/api/adventure/choices）、施設の下に並べておく。
 /// ボタンを押したら、入力と宣言の確認は Bot の案内と同じ窓で手元で済ませ（取消はサーバーに送らない）、1回で宣言する（/api/adventure/declare）。
-/// 処理結果はログに出る。レシピなど1回で宣言できないものだけ、?dec 行動名 で Bot の案内に答えながら宣言する。
+/// 宣言を終えたら、結果（判定の成否・入手と、データベースに記録した内容）を窓で見せる（ログにも出る）。レシピなど1回で宣言できないものだけ、?dec 行動名 で Bot の案内に答えながら宣言する。
 class AdventurePage extends StatefulWidget {
   const AdventurePage({
     super.key,
@@ -123,6 +123,16 @@ class _AdventurePageState extends State<AdventurePage>
   /// 「続けて採取する」で送ったとき、次に届く宣言の確認（?y）を窓を開かずに送る。
   bool _autoConfirm = false;
 
+  /// 最後に宣言した行動（結果の窓に「続けて採取する」を出すかを決める）。
+  String? _lastDeclared;
+
+  /// もう見せた（または、画面を開く前からあった）宣言の結果の番号。新しい結果が届いたら、結果の窓で見せる。
+  String? _seenResultId;
+  bool _resultSeeded = false;
+
+  /// 結果の窓を出しているあいだ。
+  bool _showingResult = false;
+
   String? _shownKey;
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
 
@@ -180,6 +190,11 @@ class _AdventurePageState extends State<AdventurePage>
         _error = null;
         _needsLogin = false;
       });
+      // 画面を開く前からあった結果は、見せない
+      if (!_resultSeeded) {
+        _resultSeeded = true;
+        _seenResultId = status.result?.id;
+      }
       if (_answeredKey != null && status.prompt?.key != _answeredKey) {
         _answeredKey = null;
       }
@@ -191,6 +206,8 @@ class _AdventurePageState extends State<AdventurePage>
         widget.onOpenBattle?.call();
       }
       _syncPrompt();
+      // 案内に答えながら宣言したとき（レシピなど）の結果は、ここで届く
+      unawaited(_showNewResult());
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
           (_choices == null ||
@@ -469,9 +486,11 @@ class _AdventurePageState extends State<AdventurePage>
   /// 宣言できることの1つを宣言する。採取なら、続けて採取できるように覚える。
   /// 入力の情報が届いていれば（今の Bot）、入力と確認を Bot の案内と同じ窓で手元で済ませて、1回で宣言する。やめてもサーバーには何も送らない。
   /// 1回で宣言できないもの（レシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
+  /// 宣言を終えたら、結果（判定の成否・入手と、データベースに記録した内容）を窓で見せる。
   /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
   Future<void> _declare(String label, {bool quick = false}) async {
     if (isGatheringLabel(label)) _repeatGather = label;
+    _lastDeclared = label;
     final info = _declarationOf(label);
     if (info == null || !info.oneShot) {
       // 新しい宣言なので、前と同じ文面の案内でも、もう一度窓を開く
@@ -483,6 +502,7 @@ class _AdventurePageState extends State<AdventurePage>
     if (_sending || localPrompt != null) return;
     final request = AdventureDeclareRequest(label);
     final picks = <String>[];
+    AdventureDeclareOutcome? done;
     Future<bool> ask(AdventureNeed need) async {
       final answer = await _askNeed(need);
       if (answer == null || !mounted) return false;
@@ -546,10 +566,69 @@ class _AdventurePageState extends State<AdventurePage>
         );
         if (await askLocal(local) != '?y' || !mounted) return;
       }
-      await _submitDeclaration(request);
+      done = await _submitDeclaration(request);
     } finally {
       _endLocal();
     }
+    if (done != null && mounted) await _showResult(done.result);
+  }
+
+  /// 宣言の結果を窓で見せる：処理結果（判定の成否・入手など）と、データベースに記録した内容。
+  /// 採取の結果で、まだ続けて採取できるなら「続けて採取する」も出す。
+  Future<void> _showResult(AdventureResult result) async {
+    if (_showingResult || !mounted) return;
+    // 進行から探索・戦闘が始まったら、バトルの画面へ移っている。記録が無ければ、結果はバトルの画面のログで見る
+    if ((_status?.battle ?? false) && result.records.isEmpty) return;
+    _showingResult = true;
+    final gather = _gatherAgainLabel;
+    final repeat = gather != null && gather == _lastDeclared;
+    _lastDeclared = null;
+    var again = false;
+    try {
+      final local = LocalPrompt(
+        text: result.text,
+        kind: 'result',
+        buttons: [
+          if (repeat)
+            const BattlePromptButton(
+              label: '続けて採取する',
+              command: '?y',
+              style: 'success',
+            ),
+          const BattlePromptButton(
+            label: '閉じる',
+            command: '?n',
+            style: 'secondary',
+          ),
+        ],
+      );
+      again = await askLocal(local) == '?y';
+    } finally {
+      _showingResult = false;
+      _endLocal();
+    }
+    // 施設のボタンからの宣言の途中でも続けられるように、ここから同じ採取を宣言する（確認は出さない）
+    if (again && mounted && gather != null) {
+      _autoConfirm = true;
+      await _declare(gather, quick: true);
+    }
+  }
+
+  /// まだ見せていない宣言の結果が届いていたら、窓で見せる（案内に答えながら宣言したとき）。
+  /// ほかの窓を出しているあいだ・操作を送っているあいだは、終わってから見せる。
+  Future<void> _showNewResult() async {
+    final result = _status?.result;
+    if (result == null || result.id == _seenResultId) return;
+    if (!mounted ||
+        !widget.active ||
+        _showingResult ||
+        _sending ||
+        localPrompt != null ||
+        _sheetPrompt != null) {
+      return;
+    }
+    _seenResultId = result.id;
+    await _showResult(result);
   }
 
   /// 宣言できることのうち、[label] のもの。読んでいなければ null。
@@ -561,15 +640,19 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   /// 集めた入力で、1回で宣言する（/api/adventure/declare）。サーバーが入力の不足を返したら（対象で使用方法が変わる・
-  /// 「N回振って選ぶ」の判定など）、窓で答えてもらって送り直す。処理結果はログに出る。
-  Future<void> _submitDeclaration(AdventureDeclareRequest request) async {
+  /// 「N回振って選ぶ」の判定など）、窓で答えてもらって送り直す。処理し終えたら、その結果を返す（終えていなければ null）。
+  Future<AdventureDeclareOutcome?> _submitDeclaration(
+    AdventureDeclareRequest request,
+  ) async {
     var fallback = false;
     try {
       for (var round = 0; round < 8; round++) {
         final outcome = await _postDeclaration(request);
-        if (!mounted) return;
+        if (!mounted) return null;
         switch (outcome.status) {
           case 'done':
+            // この結果は、宣言を終えたところで窓に出す（読み直しで届いても、もう一度は出さない）
+            if (outcome.resultId.isNotEmpty) _seenResultId = outcome.resultId;
             _watchUntil = DateTime.now().add(_watchFor);
             _sending = true;
             try {
@@ -579,26 +662,26 @@ class _AdventurePageState extends State<AdventurePage>
             } finally {
               _sending = false;
             }
-            return;
+            return outcome;
           case 'need':
             final need = outcome.need;
             if (need == null) {
               _notice('宣言できませんでした。');
-              return;
+              return null;
             }
             // やめたら、サーバーには何も送らない
             final answer = await _askNeed(need);
-            if (answer == null || !mounted) return;
+            if (answer == null || !mounted) return null;
             request.answer(need, answer);
           case 'stepwise':
             fallback = true;
-            return;
+            return null;
           default:
             _notice(
               outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message,
             );
             unawaited(_loadChoices());
-            return;
+            return null;
         }
       }
     } catch (e) {
@@ -612,6 +695,7 @@ class _AdventurePageState extends State<AdventurePage>
         await _send('?dec ${request.label}');
       }
     }
+    return null;
   }
 
   /// 宣言をサーバーに送る（送っているあいだは処理中にする）。

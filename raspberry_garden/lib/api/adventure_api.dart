@@ -275,6 +275,8 @@ class AdventureDeclareOutcome {
     required this.status,
     this.message = '',
     this.log = const [],
+    this.records = const [],
+    this.resultId = '',
     this.need,
   });
 
@@ -283,6 +285,10 @@ class AdventureDeclareOutcome {
         status: json['status']?.toString() ?? 'error',
         message: json['message']?.toString() ?? '',
         log: [for (final l in json['log'] as List<dynamic>? ?? []) l.toString()],
+        records: [
+          for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+        ],
+        resultId: json['resultId']?.toString() ?? '',
         need: json['need'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
             : null,
@@ -291,5 +297,15 @@ class AdventureDeclareOutcome {
   final String status;
   final String message;
   final List<String> log;
+
+  /// データベースに記録した内容（HP などの増減・消費・支払いと、入手を記録した ?stg・?coin の表示）。
+  final List<String> records;
+
+  /// 結果の番号（冒険の状態の result.id と同じ。同じ結果を2回見せないために使う）。
+  final String resultId;
   final AdventureNeed? need;
+
+  /// 処理済みの結果（結果の窓に出す）。
+  AdventureResult get result =>
+      AdventureResult(id: resultId, log: log, records: records);
 }
