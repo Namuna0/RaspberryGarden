@@ -170,13 +170,19 @@ class _NeedSheetState extends State<_NeedSheet> {
       return;
     }
     setState(() {
-      if (_picked.contains(value)) {
+      // 重ねて選べるときは、押すたびに1回ずつ足す（やり直すで消す）
+      if (widget.need.repeat) {
+        if (_picked.length < widget.need.max) _picked.add(value);
+      } else if (_picked.contains(value)) {
         _picked.remove(value);
       } else if (_picked.length < widget.need.max) {
         _picked.add(value);
       }
     });
   }
+
+  /// 選んだ回数（重ねて選べるとき）。
+  int _count(String value) => _picked.where((v) => v == value).length;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +211,9 @@ class _NeedSheetState extends State<_NeedSheet> {
           ),
         if (_multi)
           Text(
-            need.min > 1
+            need.repeat
+                ? '同じものを重ねて、合わせて${need.max}回まで選べます（押すたびに1回）'
+                : need.min > 1
                 ? '${need.min}〜${need.max}つ選んでください'
                 : '${need.max}つまで選べます',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
@@ -222,7 +230,9 @@ class _NeedSheetState extends State<_NeedSheet> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: _ChoiceButton(
-              label: c.label,
+              label: need.repeat && _count(c.value) > 0
+                  ? '${c.label}　×${_count(c.value)}'
+                  : c.label,
               selected: _picked.contains(c.value),
               multi: _multi,
               onTap: () => _tap(c.value),
@@ -246,6 +256,11 @@ class _NeedSheetState extends State<_NeedSheet> {
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('やめる'),
+            ),
+          if (need.repeat && _picked.isNotEmpty)
+            TextButton(
+              onPressed: () => setState(_picked.clear),
+              child: const Text('やり直す'),
             ),
           const Spacer(),
           if (need.freeText && text.isNotEmpty)

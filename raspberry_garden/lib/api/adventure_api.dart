@@ -172,6 +172,7 @@ class AdventureNeed {
     this.min = 1,
     this.detail = '',
     this.inputLabel = '目標値',
+    this.repeat = false,
   });
 
   factory AdventureNeed.fromJson(Map<String, dynamic> json) => AdventureNeed(
@@ -207,6 +208,9 @@ class AdventureNeed {
 
   /// 数を入れてもらうときの入力欄の名前。
   final String inputLabel;
+
+  /// 同じものを重ねて選べる（同じ対象を何回も選ぶスキル）。選んだ回数だけ同じ値を返す。
+  final bool repeat;
 }
 
 class AdventureNeedChoice {

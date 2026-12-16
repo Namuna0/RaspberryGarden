@@ -65,7 +65,7 @@ class BattleDeclareRequest {
 }
 
 /// まだ足りない入力。kind は skill・target・cost・weapon・element・detail。
-/// min〜max 個選ぶ。number なら数量を入れる（max が上限）。decline は辞退のボタンの名前（辞退・行動終了）。
+/// min〜max 個選ぶ（repeat なら同じものを重ねて選べる）。number なら数量を入れる（max が上限）。decline は辞退のボタンの名前（辞退・行動終了）。
 class BattleNeed {
   const BattleNeed({
     required this.kind,
@@ -77,6 +77,7 @@ class BattleNeed {
     this.freeText = false,
     this.detail = '',
     this.decline = '',
+    this.repeat = false,
   });
 
   factory BattleNeed.fromJson(Map<String, dynamic> json) => BattleNeed(
@@ -92,6 +93,7 @@ class BattleNeed {
     freeText: json['freeText'] == true,
     detail: json['detail']?.toString() ?? '',
     decline: json['decline']?.toString() ?? '',
+    repeat: json['repeat'] == true,
   );
 
   final String kind;
@@ -104,6 +106,9 @@ class BattleNeed {
   final String detail;
   final String decline;
 
+  /// 同じ対象を重ねて選べる（選んだ回数だけ同じ値を送る）。
+  final bool repeat;
+
   /// 冒険の画面と同じ窓で選んでもらうための形。
   AdventureNeed toAdventureNeed() => AdventureNeed(
     kind: number ? 'number' : kind,
@@ -114,6 +119,7 @@ class BattleNeed {
     freeText: freeText,
     detail: detail,
     inputLabel: '数量',
+    repeat: repeat,
   );
 }
 

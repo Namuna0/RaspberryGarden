@@ -217,8 +217,15 @@ class _BattlePageState extends State<BattlePage> {
   }
 
   /// 戦況を読む。HP が変わった人には数字を出し、新しい出来事を画面に出して、少しして消す。
-  Future<void> _refresh() async {
-    if (_refreshing) return;
+  /// [fresh] なら、読んでいる途中のもの（操作を送る前に読み始めたもの）が終わってから、もう一度読む。
+  Future<void> _refresh({bool fresh = false}) async {
+    if (_refreshing) {
+      if (!fresh) return;
+      while (_refreshing && mounted) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      if (!mounted) return;
+    }
     _refreshing = true;
     try {
       final status = await widget.session.battle.status(
@@ -522,6 +529,14 @@ class _BattlePageState extends State<BattlePage> {
     if (_botPrompt?.forMe == false) return;
     // スキルの一覧で選んだスキルは、対象などを手元で選んでから1回で宣言する
     final bot = _botPrompt;
+    // ターン取得のボタン：ターンは宣言を送るときに取る（ここでは送らずに、そのキャラクターの宣言を手元で選ぶ）
+    if (bot != null && command.startsWith('?battle turn ')) {
+      final name = command.substring('?battle turn '.length).trim();
+      if (name.isNotEmpty) {
+        _declare(actor: name, fallback: command);
+        return;
+      }
+    }
     if (bot != null && bot.kind == 'skills' && command.startsWith('?s ')) {
       final value = command.substring(3).trim();
       final choice = bot.choices.where((c) => c.value == value).firstOrNull;
@@ -566,10 +581,15 @@ class _BattlePageState extends State<BattlePage> {
       ).showSnackBar(SnackBar(content: Text(failureText('送信に失敗しました', e))));
       return;
     }
-    await Future<void>.delayed(_afterSendDelay);
-    await _refresh();
-    await Future<void>.delayed(_settleDelay);
-    await _refresh();
+    // Bot は処理し終えてから返事をするので、すぐに読み直せば結果（次の案内）が見える。
+    // 案内が変わっていなければ（Bot が混んでいて待たずに返した、または古い Bot）、少し待ってからもう一度読む。
+    await _refresh(fresh: true);
+    if (_shownContent().prompt.key == _answeredKey) {
+      await Future<void>.delayed(_afterSendDelay);
+      await _refresh();
+      await Future<void>.delayed(_settleDelay);
+      await _refresh();
+    }
     _sending = false;
     if (!mounted) return;
     setState(() {});
@@ -588,12 +608,16 @@ class _BattlePageState extends State<BattlePage> {
 
   /// スキルを宣言する。スキル・対象・消費・武器・属性・使用方法は手元の窓で選び、処理予定を確かめてから1回で宣言する。
   /// 足りない入力はサーバーに聞く（聞くだけでは戦闘の状態は変わらない）。やめたら窓を閉じるだけで、何も送らない。
-  /// [skill] は一覧で選んだスキル、[fallback] は宣言の機能が無い古いサーバーのときに送る操作。
-  Future<void> _declare({String? skill, String fallback = '?dec'}) async {
+  /// [skill] は一覧で選んだスキル、[actor] は宣言するキャラクター（ターン取得で選んだとき）、[fallback] は宣言の機能が無い古いサーバーのときに送る操作。
+  Future<void> _declare({
+    String? skill,
+    String? actor,
+    String fallback = '?dec',
+  }) async {
     if (_declaring) return;
     _declaring = true;
     _closeSheet();
-    final request = BattleDeclareRequest(skill: skill);
+    final request = BattleDeclareRequest(skill: skill)..actor = actor;
     var sent = false;
     try {
       while (mounted) {

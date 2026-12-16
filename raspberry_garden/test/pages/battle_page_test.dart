@@ -524,5 +524,124 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets('ターン取得のボタンは送らず、そのキャラクターの宣言を手元で選ぶ', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final prompt = {
+        'text': 'ターン取得',
+        'kind': 'choice',
+        'forMe': true,
+        'buttons': [
+          {'label': 'ゾルファ', 'command': '?battle turn ゾルファ', 'style': 'Primary'},
+          {'label': '行動終了', 'command': '?n', 'style': 'Danger'},
+        ],
+      };
+      final session = sessionFor(() => myTurn(prompt: prompt), declares, commands, onDeclare: attack);
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('ゾルファ'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.single['actor'], 'ゾルファ');
+      await tester.tap(find.text('斬撃'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('スライム'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.widgetWithText(FilledButton, '宣言'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.last['confirm'], isTrue);
+      expect(declares.last['actor'], 'ゾルファ');
+      // ターン取得（?battle turn）は送らない。ターンは宣言のときにサーバーが取る
+      expect(commands, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('同じ対象を重ねて選ぶスキルは、押した回数だけ対象を送る', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final session = sessionFor(() => myTurn(), declares, commands, onDeclare: (body) {
+        if (body['targets'] == null) {
+          return {
+            'status': 'need',
+            'actor': 'ゾルファ',
+            'need': {
+              'kind': 'target',
+              'title': '対象を選択してください。',
+              'choices': [
+                {'value': '2', 'label': 'スライム'},
+              ],
+              'max': 3,
+              'repeat': true,
+            },
+          };
+        }
+        if (body['confirm'] != true) {
+          return {'status': 'confirm', 'actor': 'ゾルファ', 'skill': '狐火', 'preview': '処理予定'};
+        }
+        return {'status': 'done'};
+      });
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('宣言'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('スライム'));
+      await tester.pump();
+      await tester.tap(inSheet('スライム　×1'));
+      await tester.pump();
+      expect(inSheet('スライム　×2'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '決める'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.widgetWithText(FilledButton, '宣言'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.last['targets'], ['2', '2']);
+      expect(declares.last['confirm'], isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ボタンの操作は、返事が来たらすぐ読み直して次の案内を出す', (tester) async {
+      final commands = <String>[];
+      var answered = false;
+      final first = {
+        'text': '発動ロールをやり直しますか？',
+        'kind': 'choice',
+        'forMe': true,
+        'buttons': [
+          {'label': 'やり直さない', 'command': '?battle noreroll', 'style': 'Secondary'},
+        ],
+      };
+      final next = {
+        'text': '威力ロールを振り直しますか？',
+        'kind': 'choice',
+        'forMe': true,
+        'buttons': [
+          {'label': '振り直さない', 'command': '?battle nopowerreroll', 'style': 'Secondary'},
+        ],
+      };
+      final session = sessionFor(
+        () => myTurn(prompt: answered ? next : first),
+        [],
+        commands,
+        onDeclare: attack,
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('発動ロールをやり直しますか？'), findsOneWidget);
+      // 送ったら、処理し終えた状態（次の案内）になる
+      answered = true;
+      await tester.tap(find.text('やり直さない'));
+      // 待ち時間（0.25秒・1.5秒）を置かずに、次の案内が出る
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?battle noreroll']);
+      expect(find.text('威力ロールを振り直しますか？'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }
