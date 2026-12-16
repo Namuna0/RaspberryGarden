@@ -517,6 +517,9 @@ class CharacterDraft {
 
   String name = '';
   String gender = '';
+
+  /// 顔アイコンの URL（登録の後に保存する。空なら設定しない）。
+  String iconUrl = '';
   String? race;
   List<String> lifePaths = [];
   String birthPlace = '';
@@ -606,6 +609,7 @@ class CharacterDraft {
   Map<String, Object?> toJson() => {
     'name': name,
     'gender': gender,
+    'iconUrl': iconUrl,
     'race': race,
     'lifePaths': lifePaths,
     'birthPlace': birthPlace,
@@ -626,6 +630,7 @@ class CharacterDraft {
     return CharacterDraft()
       ..name = json['name']?.toString() ?? ''
       ..gender = json['gender']?.toString() ?? ''
+      ..iconUrl = json['iconUrl']?.toString() ?? ''
       ..race = json['race']?.toString()
       ..lifePaths = _strings(json['lifePaths']).toList()
       ..birthPlace = json['birthPlace']?.toString() ?? ''

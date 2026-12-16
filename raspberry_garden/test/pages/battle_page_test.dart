@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
+import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
@@ -360,5 +361,292 @@ void main() {
     expect(requests, 2);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('宣言（手元で選んで1回で宣言する）', () {
+    Map<String, Object?> myTurn({Map<String, Object?>? prompt}) => {
+      ..._status(prompt: prompt),
+      'activeTeam': '味方',
+      'actionable': ['ゾルファ'],
+    };
+
+    AppSession sessionFor(
+      Map<String, Object?> Function() status,
+      List<Map<String, dynamic>> declares,
+      List<String> commands, {
+      Map<String, Object?> Function(Map<String, dynamic>)? onDeclare,
+    }) => AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.url.path == '/api/battle/declare') {
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            declares.add(body);
+            if (onDeclare == null) return http.Response('', 404);
+            return _json(onDeclare(body));
+          }
+          if (req.url.path == '/api/battle/command') {
+            commands.add((jsonDecode(req.body) as Map<String, dynamic>)['message'] as String);
+            return _json({'ok': true});
+          }
+          return _json(status());
+        }),
+      ),
+      userId: 'U1',
+    );
+
+    Finder inSheet(String text) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(text),
+    );
+
+    Map<String, Object?> attack(Map<String, dynamic> body) {
+      if (body['skill'] == null) {
+        return {
+          'status': 'need',
+          'actor': 'ゾルファ',
+          'need': {
+            'kind': 'skill',
+            'title': '使用するスキルを選択してください。',
+            'choices': [
+              {'value': '斬撃', 'label': '斬撃'},
+            ],
+            'decline': '行動終了',
+          },
+        };
+      }
+      if (body['targets'] == null) {
+        return {
+          'status': 'need',
+          'actor': 'ゾルファ',
+          'need': {
+            'kind': 'target',
+            'title': '対象を選択してください。',
+            'choices': [
+              {'value': '2', 'label': 'スライム'},
+            ],
+            'detail': '斬撃の説明',
+          },
+        };
+      }
+      if (body['confirm'] != true) {
+        return {'status': 'confirm', 'actor': 'ゾルファ', 'skill': '斬撃', 'preview': '✥処理予定\n対象：スライム'};
+      }
+      return {'status': 'done', 'actor': 'ゾルファ', 'skill': '斬撃'};
+    }
+
+    testWidgets('スキルと対象を手元で選び、取消は送らず、宣言は1回で送る', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final session = sessionFor(() => myTurn(), declares, commands, onDeclare: attack);
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+      Future<void> chooseUntilConfirm() async {
+        // スキルの一覧・対象・実行の確認は、Bot の案内と同じ操作の窓・同じ文面で出す
+        expect(find.textContaining('>> 使用するスキルを選択してください。'), findsOneWidget);
+        expect(inSheet('行動終了'), findsOneWidget);
+        await tester.tap(inSheet('斬撃'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        expect(find.text('斬撃の説明'), findsOneWidget);
+        expect(find.textContaining('>> 対象を選択してください。'), findsOneWidget);
+        await tester.tap(inSheet('スライム'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        expect(find.textContaining('>> 実行しますか？'), findsOneWidget);
+        expect(find.textContaining('対象：スライム'), findsOneWidget);
+      }
+
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('宣言'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await chooseUntilConfirm();
+      // 確認で取消：スキルの一覧に戻るだけで、サーバーには何も送らない（聞いただけで、宣言していない）
+      await tester.tap(inSheet('取消'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.byType(BattlePromptSheet), findsOneWidget);
+      expect(declares.where((d) => d['confirm'] == true), isEmpty);
+      expect(commands, isEmpty);
+
+      await chooseUntilConfirm();
+      await tester.tap(inSheet('実行処理').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      final confirmed = declares.where((d) => d['confirm'] == true).toList();
+      expect(confirmed, hasLength(1));
+      expect(confirmed.single['skill'], '斬撃');
+      expect(confirmed.single['targets'], ['2']);
+      // ?dec・?s・?y・?n は送らない
+      expect(commands, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('スキルの一覧の案内で選んだスキルも、手元で選んで宣言する', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final prompt = {
+        'text': 'ゾルファ\n>> 使用するスキルを選択してください。',
+        'kind': 'skills',
+        'forMe': true,
+        'choices': [
+          {'value': '1', 'label': '斬撃'},
+        ],
+        'buttons': [
+          {'label': '辞退', 'command': '?n', 'style': 'Danger'},
+        ],
+      };
+      final session = sessionFor(() => myTurn(prompt: prompt), declares, commands, onDeclare: attack);
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('斬撃'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.first['skill'], '斬撃');
+      await tester.tap(inSheet('スライム'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('実行処理').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.where((d) => d['confirm'] == true), hasLength(1));
+      expect(commands, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('宣言の機能が無い古いサーバーでは、?dec から順に選ぶ', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final session = sessionFor(() => myTurn(), declares, commands);
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('宣言'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 3));
+      expect(declares, hasLength(1));
+      expect(commands, ['?dec']);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ターン取得のボタンは送らず、そのキャラクターの宣言を手元で選ぶ', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final prompt = {
+        'text': 'ターン取得',
+        'kind': 'choice',
+        'forMe': true,
+        'buttons': [
+          {'label': 'ゾルファ', 'command': '?battle turn ゾルファ', 'style': 'Primary'},
+          {'label': '行動終了', 'command': '?n', 'style': 'Danger'},
+        ],
+      };
+      final session = sessionFor(() => myTurn(prompt: prompt), declares, commands, onDeclare: attack);
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('ゾルファ'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.single['actor'], 'ゾルファ');
+      await tester.tap(inSheet('斬撃'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('スライム'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('実行処理').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.last['confirm'], isTrue);
+      expect(declares.last['actor'], 'ゾルファ');
+      // ターン取得（?battle turn）は送らない。ターンは宣言のときにサーバーが取る
+      expect(commands, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('同じ対象を重ねて選ぶスキルは、押した回数だけ対象を送る', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      final session = sessionFor(() => myTurn(), declares, commands, onDeclare: (body) {
+        if (body['targets'] == null) {
+          return {
+            'status': 'need',
+            'actor': 'ゾルファ',
+            'need': {
+              'kind': 'target',
+              'title': '対象を選択してください。',
+              'choices': [
+                {'value': '2', 'label': 'スライム'},
+              ],
+              'max': 3,
+              'repeat': true,
+            },
+          };
+        }
+        if (body['confirm'] != true) {
+          return {'status': 'confirm', 'actor': 'ゾルファ', 'skill': '狐火', 'preview': '処理予定'};
+        }
+        return {'status': 'done'};
+      });
+
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('宣言'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      // 同じ対象を重ねて選ぶときは、Bot の案内と同じく番号を入力する
+      expect(inSheet('1：スライム'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '1 1');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(inSheet('実行処理').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares.last['targets'], ['2', '2']);
+      expect(declares.last['confirm'], isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ボタンの操作は、返事が来たらすぐ読み直して次の案内を出す', (tester) async {
+      final commands = <String>[];
+      var answered = false;
+      final first = {
+        'text': '発動ロールをやり直しますか？',
+        'kind': 'choice',
+        'forMe': true,
+        'buttons': [
+          {'label': 'やり直さない', 'command': '?battle noreroll', 'style': 'Secondary'},
+        ],
+      };
+      final next = {
+        'text': '威力ロールを振り直しますか？',
+        'kind': 'choice',
+        'forMe': true,
+        'buttons': [
+          {'label': '振り直さない', 'command': '?battle nopowerreroll', 'style': 'Secondary'},
+        ],
+      };
+      final session = sessionFor(
+        () => myTurn(prompt: answered ? next : first),
+        [],
+        commands,
+        onDeclare: attack,
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('発動ロールをやり直しますか？'), findsOneWidget);
+      // 送ったら、処理し終えた状態（次の案内）になる
+      answered = true;
+      await tester.tap(find.text('やり直さない'));
+      // 待ち時間（0.25秒・1.5秒）を置かずに、次の案内が出る
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?battle noreroll']);
+      expect(find.text('威力ロールを振り直しますか？'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

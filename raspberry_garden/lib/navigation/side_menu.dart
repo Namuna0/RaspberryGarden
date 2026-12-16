@@ -127,7 +127,7 @@ class _Panel extends StatelessWidget {
                 const SizedBox(height: 10),
                 for (final section in AppSection.values) ...[
                   if (section == AppSection.status ||
-                      section == AppSection.battle ||
+                      section == AppSection.adventure ||
                       section == AppSection.rules)
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),

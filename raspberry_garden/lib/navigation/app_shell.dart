@@ -144,6 +144,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             CharacterSection('リソース', '/api/character/resources'),
           ],
           editor: const StatusEditor(),
+          showIcon: true,
           onOpenMenu: _open,
         ),
       AppSection.inventory => CharacterTextPage(

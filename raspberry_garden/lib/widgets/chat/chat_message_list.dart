@@ -37,14 +37,15 @@ class ChatMessageList extends StatelessWidget {
       itemCount: messages.length,
       itemBuilder: (context, index) {
         final msg = messages[index];
-        return _MessageRow(message: msg, mine: msg.isMine(myUserId));
+        return ChatMessageRow(message: msg, mine: msg.isMine(myUserId));
       },
     );
   }
 }
 
-class _MessageRow extends StatelessWidget {
-  const _MessageRow({required this.message, required this.mine});
+/// 発言1件（顔アイコン・名前と時刻・吹き出し）。チャットのほか、冒険やバトルのログでも使う。
+class ChatMessageRow extends StatelessWidget {
+  const ChatMessageRow({super.key, required this.message, required this.mine});
 
   final DiscordMessage message;
   final bool mine;

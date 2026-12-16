@@ -139,7 +139,7 @@ void main() {
       expect(find.text(section.label), findsOneWidget);
     }
     // キャラクター作成は装備のすぐ下。ログインの画面は無い。
-    const labels = ['チャット', 'データ検索', 'ステータス', '所有品', '装備', 'キャラクター作成', 'バトル', '冒険', 'エリア情報', 'ルール'];
+    const labels = ['チャット', 'データ検索', 'ステータス', '所有品', '装備', 'キャラクター作成', '冒険', 'バトル', 'エリア情報', 'ルール'];
     expect([for (final section in AppSection.values) section.label], labels);
     final tops = [for (final label in labels) tester.getTopLeft(find.text(label)).dy];
     expect(tops, [...tops]..sort());

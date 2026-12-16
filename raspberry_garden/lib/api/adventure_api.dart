@@ -16,7 +16,36 @@ class AdventureApi {
     return AdventureStatus.fromJson(data);
   }
 
-  /// 宣言の操作（?dec・?s 番号・?y・?n）を送る。結果は現在地のエリアのチャンネルに出る。
+  /// 今宣言できることと、宣言に要る入力（チャンネルには何も出さない）。
+  Future<AdventureChoices> choices({required String me}) async {
+    final data =
+        await _api.get('/api/adventure/choices', query: {'me': me})
+            as Map<String, dynamic>;
+    return AdventureChoices(
+      message: data['message']?.toString() ?? '',
+      choices: [
+        for (final c in data['choices'] as List<dynamic>? ?? [])
+          AdventureDeclaration.fromJson(c as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  /// 1回で宣言する。処理はサーバーだけで済み、結果（処理結果の行）がそのまま返る。
+  /// 入力が足りなければ need、アプリではまだ1回で宣言できないものは stepwise が返る。
+  Future<AdventureDeclareOutcome> declare(
+    AdventureDeclareRequest request, {
+    required String appUserId,
+  }) async {
+    final data =
+        await _api.post('/api/adventure/declare', {
+              'appUserId': appUserId,
+              ...request.toJson(),
+            })
+            as Map<String, dynamic>;
+    return AdventureDeclareOutcome.fromJson(data);
+  }
+
+  /// 宣言の操作（?dec・?dec 行動名・?s 番号・?y・?n）を送る。結果は現在地のエリアのチャンネルに出る。
   Future<void> command({
     required String command,
     required String appUserId,
@@ -59,4 +88,209 @@ class AdventureLog {
 
   final String channel;
   final List<DiscordMessage> messages;
+}
+
+/// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
+class AdventureChoices {
+  const AdventureChoices({required this.choices, this.message = ''});
+
+  final List<AdventureDeclaration> choices;
+  final String message;
+}
+
+/// 宣言できること1つ。label は一覧の名前、area はエリア・施設の行動か。
+/// ほかは宣言に要る入力（アプリが手元で集めてから、1回で宣言する）。
+class AdventureDeclaration {
+  const AdventureDeclaration({
+    required this.label,
+    this.area = false,
+    this.oneShot = false,
+    this.number = false,
+    this.targets,
+    this.dishes = const [],
+    this.options = const [],
+    this.rollChoices = 0,
+    this.preview = '',
+  });
+
+  factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
+      AdventureDeclaration(
+        label: json['label']?.toString() ?? '',
+        area: json['area'] == true,
+        // 古い Bot は入力の情報を送らない。そのときは、これまでどおり ?dec 行動名 で宣言する
+        oneShot: json.containsKey('stepwise') && json['stepwise'] != true,
+        number: json['number'] == true,
+        targets: json['targets'] is Map<String, dynamic>
+            ? AdventureNeed.fromJson(json['targets'] as Map<String, dynamic>)
+            : null,
+        dishes: [
+          for (final d in json['dishes'] as List<dynamic>? ?? [])
+            if (d is Map<String, dynamic>) AdventureNeed.fromJson(d),
+        ],
+        options: [
+          for (final o in json['options'] as List<dynamic>? ?? [])
+            if (o is Map<String, dynamic>) AdventureNeedChoice.fromJson(o),
+        ],
+        rollChoices: (json['rollChoices'] as num?)?.toInt() ?? 0,
+        preview: json['preview']?.toString() ?? '',
+      );
+
+  final String label;
+  final bool area;
+
+  /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
+  final bool oneShot;
+
+  /// GMまたはエリア指定の目標値を入れてもらう。
+  final bool number;
+
+  /// 選んでもらう対象。要らなければ null。
+  final AdventureNeed? targets;
+
+  /// 選んでもらう料理（区分ごと）。
+  final List<AdventureNeed> dishes;
+
+  /// 選んでもらう使用方法（2つ以上のときだけ）。
+  final List<AdventureNeedChoice> options;
+
+  /// 「N回振って選ぶ」の回数（できなければ 0）。
+  final int rollChoices;
+
+  /// 宣言の窓に出す文章（スキルと処理予定）。
+  final String preview;
+}
+
+/// 宣言に要る入力。kind は number・targets・dish・option・rollMode・rollPick。
+class AdventureNeed {
+  const AdventureNeed({
+    required this.kind,
+    required this.title,
+    this.choices = const [],
+    this.max = 1,
+    this.freeText = false,
+    this.category = '',
+  });
+
+  factory AdventureNeed.fromJson(Map<String, dynamic> json) => AdventureNeed(
+    kind: json['kind']?.toString() ?? '',
+    title: json['title']?.toString() ?? '',
+    choices: [
+      for (final c in json['choices'] as List<dynamic>? ?? [])
+        if (c is Map<String, dynamic>) AdventureNeedChoice.fromJson(c),
+    ],
+    max: (json['max'] as num?)?.toInt() ?? 1,
+    freeText: json['freeText'] == true,
+    category: json['category']?.toString() ?? '',
+  );
+
+  final String kind;
+  final String title;
+  final List<AdventureNeedChoice> choices;
+
+  /// 選べる数の上限（対象）。
+  final int max;
+
+  /// 名前を書いて指定してもよい（調べる物・場所など）。
+  final bool freeText;
+
+  /// 料理の区分。
+  final String category;
+}
+
+class AdventureNeedChoice {
+  const AdventureNeedChoice({required this.value, required this.label});
+
+  factory AdventureNeedChoice.fromJson(Map<String, dynamic> json) =>
+      AdventureNeedChoice(
+        value: json['value']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+      );
+
+  final String value;
+  final String label;
+}
+
+/// 1回の宣言。label のほかは、集めた入力（要らなければ null）。
+class AdventureDeclareRequest {
+  AdventureDeclareRequest(this.label);
+
+  final String label;
+  num? difficulty;
+  List<String>? targets;
+  String? targetText;
+  int? option;
+  final List<String> dishes = [];
+  bool? chooseRoll;
+  int? rollPick;
+
+  /// 窓で選んだ答えを入れる。
+  void answer(AdventureNeed need, AdventureAnswer answer) {
+    switch (need.kind) {
+      case 'number':
+        difficulty = num.tryParse(answer.values.firstOrNull ?? '');
+      case 'targets':
+        if (answer.text != null) {
+          targetText = answer.text;
+          targets = null;
+        } else {
+          targets = answer.values;
+          targetText = null;
+        }
+      case 'dish':
+        final prefix = '${need.category}・';
+        dishes
+          ..removeWhere((d) => d.startsWith(prefix))
+          ..addAll(answer.values);
+      case 'option':
+        option = int.tryParse(answer.values.firstOrNull ?? '');
+      case 'rollMode':
+        chooseRoll = answer.values.firstOrNull == 'choose';
+      case 'rollPick':
+        rollPick = int.tryParse(answer.values.firstOrNull ?? '');
+    }
+  }
+
+  Map<String, Object?> toJson() => {
+    'label': label,
+    'difficulty': ?difficulty,
+    'targets': ?targets,
+    'targetText': ?targetText,
+    'option': ?option,
+    if (dishes.isNotEmpty) 'dishes': dishes,
+    'chooseRoll': ?chooseRoll,
+    'rollPick': ?rollPick,
+  };
+}
+
+/// 窓で選んだ答え。values は選んだ値、text は書いた名前（対象を名前で指定したとき）。
+class AdventureAnswer {
+  const AdventureAnswer(this.values, {this.text});
+
+  final List<String> values;
+  final String? text;
+}
+
+/// 宣言の結果。status は done・need・stepwise・error。
+class AdventureDeclareOutcome {
+  const AdventureDeclareOutcome({
+    required this.status,
+    this.message = '',
+    this.log = const [],
+    this.need,
+  });
+
+  factory AdventureDeclareOutcome.fromJson(Map<String, dynamic> json) =>
+      AdventureDeclareOutcome(
+        status: json['status']?.toString() ?? 'error',
+        message: json['message']?.toString() ?? '',
+        log: [for (final l in json['log'] as List<dynamic>? ?? []) l.toString()],
+        need: json['need'] is Map<String, dynamic>
+            ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
+            : null,
+      );
+
+  final String status;
+  final String message;
+  final List<String> log;
+  final AdventureNeed? need;
 }

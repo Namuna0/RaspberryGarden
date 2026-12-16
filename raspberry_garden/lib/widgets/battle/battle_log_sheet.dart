@@ -5,7 +5,7 @@ import '../../api/chat_api.dart';
 import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
 import '../garden_popup.dart';
-import '../../utils/format.dart';
+import '../chat/chat_message_list.dart';
 import '../pill_input_bar.dart';
 
 /// 戦闘ログ（チャットの記録）。新しいものを上にして確認する。
@@ -122,24 +122,12 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
                   ? Center(
                       child: Text('まだ記録がありません', style: TextStyle(color: AppColors.inkSoft)),
                     )
-                  : ListView.separated(
+                  // チャットの画面と同じ吹き出しで出す（自分の発言は右）
+                  : ListView.builder(
                       itemCount: newestFirst.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (_, i) {
                         final m = newestFirst[i];
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${m.user}  ${formatClock(m.time)}',
-                              style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
-                            ),
-                            SelectableText(
-                              m.content,
-                              style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
-                            ),
-                          ],
-                        );
+                        return ChatMessageRow(message: m, mine: m.isMine(widget.appUserId));
                       },
                     ),
             ),

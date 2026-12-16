@@ -6,6 +6,7 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/battle/battle_controls.dart';
+import '../widgets/character/character_icon.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/character/character_text_view.dart';
 import '../widgets/garden_page.dart';
@@ -85,6 +86,7 @@ class CharacterTextPage extends StatefulWidget {
     this.onOpenMenu,
     this.pageCommand,
     this.editor,
+    this.showIcon = false,
   });
 
   final AppSession session;
@@ -101,6 +103,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// 文章の要素を押したときの操作（例：装備の欄の付け替え・アイテムの数の増減・設定クラスの付け外し）。
   final CharacterEditor? editor;
+
+  /// 上に顔アイコンの欄（見て、変えられる）を出すか（ステータスの画面）。
+  final bool showIcon;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -493,6 +498,12 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
+        if (widget.showIcon)
+          CharacterIconCard(
+            // キャラクターが変わったら読み直す
+            key: ValueKey(_results.values.firstOrNull?.name ?? ''),
+            session: widget.session,
+          ),
         for (final s in widget.sections) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),

@@ -58,6 +58,15 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
     super.dispose();
   }
 
+  /// 出すボタン。入力だけを求める案内（目星の目標値など）にボタンが無ければ、止まらないように「取消」（?n）を出す。
+  List<BattlePromptButton> get _buttons {
+    final prompt = widget.prompt;
+    if (prompt.buttons.isNotEmpty || !prompt.asksInput) return prompt.buttons;
+    return const [
+      BattlePromptButton(label: '取消', command: '?n', style: 'danger'),
+    ];
+  }
+
   void _submitText() {
     final text = _textCtrl.text.trim();
     if (text.isEmpty) return;
@@ -175,10 +184,10 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                               onSend: widget.onAnswer,
                             ),
                           ],
-                          if (prompt.buttons.isNotEmpty) ...[
+                          if (_buttons.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             BattleButtonRow(
-                              buttons: prompt.buttons,
+                              buttons: _buttons,
                               onSend: widget.onAnswer,
                             ),
                           ],
