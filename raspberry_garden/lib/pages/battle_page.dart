@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../api/battle_api.dart';
 import '../models/battle_status.dart';
+import '../models/pending_gain.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
@@ -16,6 +17,7 @@ import '../widgets/battle/battle_phase_bar.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/battle_result_card.dart';
 import '../widgets/battle/battle_start_card.dart';
+import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
@@ -60,7 +62,8 @@ class _Shown {
   final bool readOnly;
 }
 
-class _BattlePageState extends State<BattlePage> with PromptSheetHost {
+class _BattlePageState extends State<BattlePage>
+    with PromptSheetHost, GainFiling {
   static const _interval = Duration(seconds: 2);
 
   /// 数字の演出（battle_unit.dart の _FloatText、1.8 秒）が終わるまで残す。
@@ -448,7 +451,7 @@ class _BattlePageState extends State<BattlePage> with PromptSheetHost {
   void _syncPrompt() {
     if (!mounted) return;
     // 宣言の入力を手元で集めているあいだは、窓を開け閉めせず、処理中の印だけ変える
-    if (_declaring) {
+    if (_declaring || filingGains || localPrompt != null) {
       if (sheetOpen && localPrompt != null) {
         _sheet.value = _shownContent(busy: _processing);
       }
@@ -607,6 +610,46 @@ class _BattlePageState extends State<BattlePage> with PromptSheetHost {
       return;
     }
     await _send(command);
+  }
+
+  @override
+  Future<GainRecordOutcome> recordGain(String item, String list) =>
+      widget.session.character.recordGain(
+        appUserId: widget.session.userId,
+        item: item,
+        list: list,
+      );
+
+  /// 記録待ちの入手（ドロップなど）の記録先を、窓で選んでもらって記録する。記録したら、その内容を窓で見せる。
+  Future<void> _openGains() async {
+    if (_declaring || filingGains || localPrompt != null) return;
+    try {
+      final filing = await fileGains(_status.gains);
+      if (!mounted) return;
+      if (filing.records.isNotEmpty) {
+        await _refresh();
+        if (!mounted) return;
+        await askLocal(
+          LocalPrompt(
+            text: filing.lines.join('\n'),
+            kind: 'result',
+            buttons: const [
+              BattlePromptButton(
+                label: '閉じる',
+                command: '?n',
+                style: 'secondary',
+              ),
+            ],
+          ),
+        );
+      }
+    } finally {
+      endLocalPrompt();
+      if (mounted) {
+        setState(() {});
+        _syncPrompt();
+      }
+    }
   }
 
   /// スキルを宣言する。スキル・対象・消費・武器・属性・使用方法は操作の窓（Bot の案内と同じ見た目）で選び、
@@ -869,7 +912,11 @@ class _BattlePageState extends State<BattlePage> with PromptSheetHost {
       // 戦闘が終わったら、戦場の代わりに結果を出す（閉じるなどの操作は窓で出す）。
       body = Center(
         child: SingleChildScrollView(
-          child: BattleResultCard(result: _status.result),
+          child: BattleResultCard(
+            result: _status.result,
+            pending: _status.gains,
+            onFile: _processing || filingGains ? null : _openGains,
+          ),
         ),
       );
     } else {

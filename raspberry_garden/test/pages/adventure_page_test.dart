@@ -22,6 +22,8 @@ Map<String, Object?> _adventure({
   Map<String, Object?>? prompt,
   bool battle = false,
   bool commonShop = false,
+  Map<String, Object?>? result,
+  List<Map<String, Object?>> gains = const [],
 }) => {
   'name': 'ゾルファ',
   'area': {
@@ -56,6 +58,8 @@ Map<String, Object?> _adventure({
   'channel': 'アルゼーペン',
   'areaChannel': true,
   'prompt': prompt,
+  'result': result,
+  'gains': gains,
 };
 
 const _menu = {
@@ -94,6 +98,13 @@ List<Map<String, Object?>> _choices({List<String> more = const []}) => [
 ];
 
 /// 今の Bot の、宣言できることの1つ（宣言に要る入力の情報つき。1回で宣言する）。
+/// 記録待ちの入手（記録先は所有品の7つのリストから選ぶ）。
+const Map<String, Object?> _shell = {
+  'item': '貝殻',
+  'count': 1,
+  'lists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
+};
+
 Map<String, Object?> _oneShot(
   String label, {
   bool area = true,
@@ -137,6 +148,9 @@ class _Server {
   /// 1回の宣言に、Bot の代わりに返す。無ければ処理済み（処理結果1行）。
   Map<String, Object?> Function(Map<String, dynamic> body)? onDeclare;
 
+  /// 記録待ちの入手の記録（/api/character/gain）で送られたもの。
+  final List<Map<String, dynamic>> gainPosts = [];
+
   AppSession session() => AppSession(
     api: ApiClient(
       baseUrl: 'https://example.test',
@@ -169,6 +183,18 @@ class _Server {
                     'log': ['${body['label']}：処理しました'],
                   },
             );
+          case '/api/character/gain':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            gainPosts.add(body);
+            // 記録したら、記録待ちから外す
+            adventure = {...adventure, 'gains': <Map<String, Object?>>[]};
+            return _json({
+              'ok': true,
+              'message': '',
+              'record':
+                  '?stg ${body['list']} ${body['item']} 1\n【キャラクター】ゾルファ\n✥ページ1\n${body['item']}×${gainPosts.length - 1} → ${gainPosts.length}',
+              'gains': <Map<String, Object?>>[],
+            });
           case '/api/adventure/send':
             final body = jsonDecode(req.body) as Map<String, dynamic>;
             posted.add(body['message'] as String);
@@ -395,7 +421,9 @@ void main() {
       server.choices = [_oneShot('宿泊・酒場宿（50ジルダ）')];
       return {
         'status': 'done',
-        'log': ['ゾルファ：HP 10→20', 'ジルダ 100→50'],
+        'log': ['ゾルファ：《宿泊・酒場宿》'],
+        'records': ['ゾルファ：【HP】10 → 20、50ジルダを支払い'],
+        'resultId': '7',
       };
     };
     await tester.pumpWidget(
@@ -424,7 +452,16 @@ void main() {
     expect(server.declares.single['label'], '宿泊・酒場宿（50ジルダ）');
     expect(server.declares.single['appUserId'], 'U1');
     expect(server.sent, isEmpty);
-    // 処理結果はログに出る（結果の窓は出さない）
+    // 結果の窓に、処理結果とデータベースに記録した内容を出す
+    expect(find.text('処理結果'), findsOneWidget);
+    expect(
+      find.text('ゾルファ：《宿泊・酒場宿》\n\n✥記録した内容\nゾルファ：【HP】10 → 20、50ジルダを支払い'),
+      findsOneWidget,
+    );
+    // 採取ではないので、「続けて採取する」は出さない
+    expect(find.text('続けて採取する'), findsNothing);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
@@ -488,6 +525,13 @@ void main() {
     expect(server.declares.length, 2);
     expect(server.declares.last['targets'], ['ミナ']);
     expect(server.declares.last['option'], 1);
+    // 記録した内容が無くても、結果の窓は出す
+    expect(
+      find.text('ミナ：HP 5→15\n\n✥記録した内容\nアイテム・ジルダ・HPなどの増減はありません。'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);
     expect(server.sent, isEmpty);
 
@@ -514,8 +558,68 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('採取は、画面の「続けて採取する」で確認なしに1回で続けられる', (tester) async {
+  testWidgets('案内に答えながら宣言したとき（レシピなど）も、終わったら結果の窓を出す', (tester) async {
+    // 画面を開く前からあった結果（1）は見せない
+    final server = _Server()
+      ..adventure = _adventure(result: {'id': '1', 'log': ['前の結果'], 'records': <String>[]})
+      ..choices = [_oneShot('《ポーション調合》', area: false, stepwise: true)];
+    server.onCommand = (command) {
+      if (command == '?dec 《ポーション調合》') {
+        server.adventure = _adventure(
+          prompt: {..._declaration, 'text': '《ポーション調合》を宣言します。'},
+          result: {'id': '1', 'log': ['前の結果'], 'records': <String>[]},
+        );
+      }
+      if (command == '?y') {
+        server.adventure = _adventure(
+          result: {
+            'id': '2',
+            'log': ['ゾルファ：《ポーション》×1獲得'],
+            'records': ['ゾルファ：薬草を2個消費', '?stg 道具 ポーション 1\n【キャラクター】ゾルファ\n✥ページ1\nポーション×0 → 1'],
+          },
+        );
+      }
+    };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.textContaining('前の結果'), findsNothing);
+
+    await tester.tap(find.text('《ポーション調合》'));
+    await _settle(tester);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 80);
+    expect(server.sent, ['?dec 《ポーション調合》', '?y']);
+    expect(find.text('処理結果'), findsOneWidget);
+    expect(find.textContaining('ゾルファ：薬草を2個消費'), findsOneWidget);
+    expect(find.textContaining('ポーション×0 → 1'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    // 同じ結果は、読み直しても、もう出さない
+    await _settle(tester, 60);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('採取で得たアイテムは、記録先のリストを選んでから記録し、続けての採取では同じリストに入れる', (tester) async {
     final server = _Server()..choices = [_oneShot('採取・浜辺の貝殻')];
+    server.onDeclare = (body) {
+      // 入手したアイテムは、記録待ちになる（サーバーはまだ記録しない）
+      server.adventure = _adventure(gains: [_shell]);
+      return {
+        'status': 'done',
+        'log': ['ゾルファ：《採取・浜辺の貝殻》1d100(16)*5 => 80 目標60(Success)', 'ゾルファ：《貝殻》×1獲得'],
+        'records': <String>[],
+        'resultId': '${server.declares.length}',
+      };
+    };
     tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -529,13 +633,115 @@ void main() {
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     expect(server.declares.length, 1);
-    expect(find.byType(BottomSheet), findsNothing);
-    await tester.tap(find.text('続けて採取する（浜辺の貝殻）'));
-    await _settle(tester, 10);
-    // 2回目は確認の窓を出さずに宣言する
+    // まず、記録先のリストを選ぶ窓を出す（選ぶまでは記録しない）
+    expect(find.text('入手の記録'), findsOneWidget);
+    expect(find.textContaining('入手：貝殻×1'), findsOneWidget);
+    expect(find.text('ハウジング'), findsOneWidget);
+    expect(server.gainPosts, isEmpty);
+    await tester.tap(find.text('素材'));
+    await _settle(tester, 20);
+    expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '貝殻', 'list': '素材'});
+    // 結果の窓に、判定の成否・入手と、記録した ?stg の表示を出す
+    expect(find.text('処理結果'), findsOneWidget);
+    expect(find.textContaining('目標60(Success)'), findsOneWidget);
+    expect(find.textContaining('?stg 素材 貝殻 1'), findsOneWidget);
+    expect(find.textContaining('貝殻×0 → 1'), findsOneWidget);
+    // 結果の窓の「続けて採取する」は、確認も記録先も聞かずに宣言し、前に選んだリストへ記録して、また結果を出す
+    await tester.tap(find.text('続けて採取する'));
+    await _settle(tester, 20);
     expect(server.declares.length, 2);
+    expect(find.text('スキルを宣言します'), findsNothing);
+    expect(find.text('入手の記録'), findsNothing);
+    expect(server.gainPosts.length, 2);
+    expect(server.gainPosts.last['list'], '素材');
+    expect(find.textContaining('貝殻×1 → 2'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    // 画面の「続けて採取する」でも、確認の窓を出さずに宣言する
+    await tester.tap(find.text('続けて採取する（浜辺の貝殻）'));
+    await _settle(tester, 20);
+    expect(server.declares.length, 3);
+    expect(find.textContaining('貝殻×2 → 3'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);
     expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('記録先を「あとで記録する」にした入手は記録待ちに残り、「入手を記録する」から記録できる', (tester) async {
+    final server = _Server()..choices = [_oneShot('採取・浜辺の小石')];
+    server.onDeclare = (body) {
+      server.adventure = _adventure(gains: [{..._shell, 'item': '小石'}]);
+      return {
+        'status': 'done',
+        'log': ['ゾルファ：《小石》×1獲得'],
+        'records': <String>[],
+        'resultId': '1',
+      };
+    };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('浜辺の小石'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(find.textContaining('入手：小石×1'), findsOneWidget);
+    await tester.tap(find.text('あとで記録する'));
+    await _settle(tester, 10);
+    // 記録していないことを、結果の窓で伝える
+    expect(server.gainPosts, isEmpty);
+    expect(find.textContaining('✥記録待ち（まだ記録していません）'), findsOneWidget);
+    expect(find.textContaining('増減はありません'), findsNothing);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    // 読み直しでは聞き直さない。画面の下のボタンから、いつでも記録できる
+    await _settle(tester, 60);
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.tap(find.text('入手を記録する（1種類）'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('道具'));
+    await _settle(tester, 20);
+    expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '小石', 'list': '道具'});
+    expect(find.textContaining('?stg 道具 小石 1'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.textContaining('入手を記録する'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('戦闘のドロップなど、記録待ちの入手があれば、冒険の画面で記録先を選ぶ窓を出す', (tester) async {
+    final server = _Server()
+      ..adventure = _adventure(gains: [{..._shell, 'item': '人肉', 'count': 2}]);
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    expect(find.text('入手の記録'), findsOneWidget);
+    expect(find.textContaining('入手：人肉×2'), findsOneWidget);
+    await tester.tap(find.text('素材'));
+    await _settle(tester, 20);
+    expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '人肉', 'list': '素材'});
+    expect(find.textContaining('✥記録した内容'), findsOneWidget);
+    expect(find.textContaining('?stg 素材 人肉 1'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

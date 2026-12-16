@@ -1,4 +1,5 @@
 import 'battle_status.dart';
+import 'pending_gain.dart';
 
 /// 冒険の画面の状態。今いるエリアと、戦闘の外の宣言の案内。
 class AdventureStatus {
@@ -10,12 +11,15 @@ class AdventureStatus {
     this.areaChannel = false,
     this.party = const AdventureParty(),
     this.prompt,
+    this.result,
+    this.gains = const [],
   });
 
   factory AdventureStatus.fromJson(Map<String, dynamic> json) {
     final area = json['area'];
     final prompt = json['prompt'];
     final party = json['party'];
+    final result = json['result'];
     return AdventureStatus(
       name: json['name']?.toString() ?? '',
       area: area is Map<String, dynamic>
@@ -30,6 +34,10 @@ class AdventureStatus {
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
           : null,
+      result: result is Map<String, dynamic>
+          ? AdventureResult.fromJson(result)
+          : null,
+      gains: PendingGain.listFrom(json['gains']),
     );
   }
 
@@ -54,12 +62,71 @@ class AdventureStatus {
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
 
+  /// このキャラクターが最後に済ませた宣言の結果（無ければ null）。まだ見せていないものを、結果の窓で見せる。
+  final AdventureResult? result;
+
+  /// 記録待ちの入手（記録先のリストを、窓で選んでもらう）。
+  final List<PendingGain> gains;
+
   /// 宣言できる手段の一覧（?dec で開く「使用するスキルを選択してください。」）か。
   /// この案内は窓ではなく、冒険の画面の中に並べる。
   bool get hasMenu => prompt != null && isMenuPrompt(prompt!);
 
   static bool isMenuPrompt(BattlePrompt prompt) =>
       prompt.choices.isNotEmpty && prompt.text.contains('使用するスキルを選択');
+}
+
+/// 宣言の結果。処理結果の行（判定の成否・入手など）と、データベースに記録した内容。
+class AdventureResult {
+  const AdventureResult({
+    required this.id,
+    this.log = const [],
+    this.records = const [],
+  });
+
+  factory AdventureResult.fromJson(Map<String, dynamic> json) =>
+      AdventureResult(
+        id: json['id']?.toString() ?? '',
+        log: [for (final l in json['log'] as List<dynamic>? ?? []) l.toString()],
+        records: [
+          for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+        ],
+      );
+
+  /// 結果の番号（結果ごとに違う）。
+  final String id;
+
+  /// 処理結果の行。
+  final List<String> log;
+
+  /// データベースに記録した内容（HP などの増減・消費・支払いと、入手したジルダを記録した ?coin の表示）。
+  /// 入手したアイテムは、ここには入らない（記録先のリストを選んでから記録する）。
+  final List<String> records;
+
+  /// 結果の窓に出す文章。[filed] は、記録先を選んで記録した入手の表示。[pending] は、まだ記録していない入手。
+  String describe({
+    List<String> filed = const [],
+    List<String> pending = const [],
+  }) => [
+    if (log.isEmpty) '処理しました。' else ...log,
+    '',
+    '✥記録した内容',
+    if (records.isEmpty && filed.isEmpty)
+      pending.isEmpty ? 'アイテム・ジルダ・HPなどの増減はありません。' : 'まだ記録していません。'
+    else ...[
+      ...records,
+      ...filed,
+    ],
+    if (pending.isNotEmpty) ...[
+      '',
+      '✥記録待ち（まだ記録していません）',
+      ...pending,
+      '「入手を記録する」から、記録先を選んで記録できます。',
+    ],
+  ].join('\n');
+
+  /// 結果の窓に出す文章（入手の記録が無いとき）。
+  String get text => describe();
 }
 
 /// エリアの情報（ルールブックの記載）。
