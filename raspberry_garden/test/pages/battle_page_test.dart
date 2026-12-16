@@ -100,6 +100,70 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('戦闘の結果で、ドロップの記録先を選んで記録し、記録した内容を窓で見せる', (tester) async {
+    Map<String, Object?> status = {
+      ..._status(),
+      'resultPhase': true,
+      'result': {
+        'headline': 'エネミーを全て撃破しました。',
+        'loot': [
+          {'name': '人肉', 'count': 2},
+        ],
+        'records': <String>[],
+      },
+      'gains': [
+        {
+          'item': '人肉',
+          'count': 2,
+          'lists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
+        },
+      ],
+    };
+    final posts = <Map<String, dynamic>>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.url.path != '/api/character/gain') return _json(status);
+          posts.add(jsonDecode(req.body) as Map<String, dynamic>);
+          status = {...status, 'gains': <Map<String, Object?>>[]};
+          return _json({
+            'ok': true,
+            'message': '',
+            'record': '?stg 素材 人肉 2\n【キャラクター】ゾルファ\n✥ページ1\n人肉×0 → 2',
+            'gains': <Map<String, Object?>>[],
+          });
+        }),
+      ),
+      userId: 'U1',
+    );
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    // 選ぶまでは記録しない
+    expect(find.text('記録待ちの入手（まだ記録していません）'), findsOneWidget);
+    expect(posts, isEmpty);
+    await tester.tap(find.text('入手を記録する（記録先を選ぶ）'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.textContaining('入手：人肉×2'), findsOneWidget);
+    await tester.tap(find.text('素材'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(posts.single, {'appUserId': 'U1', 'item': '人肉', 'list': '素材'});
+    // 記録した内容を窓で見せる
+    expect(find.textContaining('✥記録した内容'), findsOneWidget);
+    expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('記録待ちの入手（まだ記録していません）'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('敵が続けて行動したときは、行動ごとに順に演出を出す', (tester) async {
     var status = _status();
     final session = AppSession(

@@ -6,6 +6,7 @@ import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../models/adventure_status.dart';
 import '../models/battle_status.dart';
+import '../models/pending_gain.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
@@ -13,6 +14,7 @@ import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
+import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/garden_page.dart';
@@ -56,7 +58,7 @@ class _SheetShown {
 }
 
 class _AdventurePageState extends State<AdventurePage>
-    with SingleTickerProviderStateMixin, PromptSheetHost {
+    with SingleTickerProviderStateMixin, PromptSheetHost, GainFiling {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -133,6 +135,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// 結果の窓を出しているあいだ。
   bool _showingResult = false;
 
+  /// もう記録先を聞いた記録待ちの入手（同じ顔ぶれのあいだは、自動では聞き直さない。「入手を記録する」からは開ける）。
+  String _askedGains = '';
+
   String? _shownKey;
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
 
@@ -207,7 +212,7 @@ class _AdventurePageState extends State<AdventurePage>
       }
       _syncPrompt();
       // 案内に答えながら宣言したとき（レシピなど）の結果は、ここで届く
-      unawaited(_showNewResult());
+      unawaited(_showNewResult().then((_) => _askNewGains()));
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
           (_choices == null ||
@@ -570,23 +575,45 @@ class _AdventurePageState extends State<AdventurePage>
     } finally {
       _endLocal();
     }
-    if (done != null && mounted) await _showResult(done.result);
+    if (done != null && mounted) await _showResult(done.result, reuse: quick);
   }
 
+  @override
+  Future<GainRecordOutcome> recordGain(String item, String list) =>
+      widget.session.character.recordGain(
+        appUserId: widget.session.userId,
+        item: item,
+        list: list,
+      );
+
+  /// 記録待ちの入手の鍵（顔ぶれが変わったかを見分ける）。
+  static String _gainsKey(List<PendingGain> gains) =>
+      [for (final g in gains) g.label].join('\n');
+
   /// 宣言の結果を窓で見せる：処理結果（判定の成否・入手など）と、データベースに記録した内容。
+  /// 入手したアイテムがあれば、先に記録先のリストを選んでもらって記録する（[reuse] なら、前に選んだアイテムは同じリストへ）。
   /// 採取の結果で、まだ続けて採取できるなら「続けて採取する」も出す。
-  Future<void> _showResult(AdventureResult result) async {
+  Future<void> _showResult(AdventureResult result, {bool reuse = false}) async {
     if (_showingResult || !mounted) return;
+    final battle = _status?.battle ?? false;
     // 進行から探索・戦闘が始まったら、バトルの画面へ移っている。記録が無ければ、結果はバトルの画面のログで見る
-    if ((_status?.battle ?? false) && result.records.isEmpty) return;
+    if (battle && result.records.isEmpty) return;
     _showingResult = true;
     final gather = _gatherAgainLabel;
     final repeat = gather != null && gather == _lastDeclared;
     _lastDeclared = null;
     var again = false;
     try {
+      // 戦闘が始まっていたら、入手の記録はバトルの画面（戦闘のあと）で選ぶ
+      final filing = battle
+          ? const GainFilingResult()
+          : await _fileGains(reuse: reuse);
+      if (!mounted) return;
       final local = LocalPrompt(
-        text: result.text,
+        text: result.describe(
+          filed: filing.records,
+          pending: [for (final g in filing.left) g.label],
+        ),
         kind: 'result',
         buttons: [
           if (repeat)
@@ -612,6 +639,68 @@ class _AdventurePageState extends State<AdventurePage>
       _autoConfirm = true;
       await _declare(gather, quick: true);
     }
+  }
+
+  /// 記録待ちの入手の記録先を選んでもらって記録し、読み直す。
+  Future<GainFilingResult> _fileGains({bool reuse = false}) async {
+    final gains = _status?.gains ?? const <PendingGain>[];
+    if (gains.isEmpty) return const GainFilingResult();
+    _askedGains = _gainsKey(gains);
+    final filing = await fileGains(gains, reuse: reuse);
+    _askedGains = _gainsKey(filing.left);
+    if (mounted && filing.records.isNotEmpty) {
+      _sending = true;
+      try {
+        await _refresh(fresh: true);
+      } finally {
+        _sending = false;
+      }
+    }
+    return filing;
+  }
+
+  /// 記録待ちの入手を記録する窓を開く（戦闘のあと・あとで記録するにしたもの）。記録したら、その内容を窓で見せる。
+  Future<void> _openGains() async {
+    if (_showingResult || !mounted) return;
+    _showingResult = true;
+    try {
+      final filing = await _fileGains();
+      if (!mounted || filing.records.isEmpty) return;
+      await askLocal(
+        LocalPrompt(
+          text: filing.lines.join('\n'),
+          kind: 'result',
+          buttons: const [
+            BattlePromptButton(
+              label: '閉じる',
+              command: '?n',
+              style: 'secondary',
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _showingResult = false;
+      _endLocal();
+    }
+  }
+
+  /// まだ聞いていない記録待ちの入手があれば、記録先を選ぶ窓を出す（戦闘で得たドロップなど）。
+  /// ほかの窓を出しているあいだ・操作を送っているあいだ・戦闘中は、終わってから出す。
+  Future<void> _askNewGains() async {
+    final status = _status;
+    if (status == null || status.gains.isEmpty || status.battle) return;
+    if (_gainsKey(status.gains) == _askedGains) return;
+    if (!mounted ||
+        !widget.active ||
+        _showingResult ||
+        _sending ||
+        _needsLogin ||
+        localPrompt != null ||
+        _sheetPrompt != null) {
+      return;
+    }
+    await _openGains();
   }
 
   /// まだ見せていない宣言の結果が届いていたら、窓で見せる（案内に答えながら宣言したとき）。
@@ -1114,6 +1203,21 @@ class _AdventurePageState extends State<AdventurePage>
                     icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
                   ),
                 ],
+              ),
+              const SizedBox(height: 4),
+            ],
+            // 記録待ちの入手があれば、記録先を選ぶ窓をいつでも開ける
+            if (status != null &&
+                !_needsLogin &&
+                !status.battle &&
+                status.gains.isNotEmpty &&
+                localPrompt == null) ...[
+              BattlePillButton(
+                label: _processing
+                    ? '処理中…'
+                    : '入手を記録する（${status.gains.length}種類）',
+                style: _processing ? 'secondary' : 'primary',
+                onTap: _processing || _showingResult ? null : _openGains,
               ),
               const SizedBox(height: 4),
             ],

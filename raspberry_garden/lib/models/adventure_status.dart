@@ -1,4 +1,5 @@
 import 'battle_status.dart';
+import 'pending_gain.dart';
 
 /// 冒険の画面の状態。今いるエリアと、戦闘の外の宣言の案内。
 class AdventureStatus {
@@ -11,6 +12,7 @@ class AdventureStatus {
     this.party = const AdventureParty(),
     this.prompt,
     this.result,
+    this.gains = const [],
   });
 
   factory AdventureStatus.fromJson(Map<String, dynamic> json) {
@@ -35,6 +37,7 @@ class AdventureStatus {
       result: result is Map<String, dynamic>
           ? AdventureResult.fromJson(result)
           : null,
+      gains: PendingGain.listFrom(json['gains']),
     );
   }
 
@@ -61,6 +64,9 @@ class AdventureStatus {
 
   /// このキャラクターが最後に済ませた宣言の結果（無ければ null）。まだ見せていないものを、結果の窓で見せる。
   final AdventureResult? result;
+
+  /// 記録待ちの入手（記録先のリストを、窓で選んでもらう）。
+  final List<PendingGain> gains;
 
   /// 宣言できる手段の一覧（?dec で開く「使用するスキルを選択してください。」）か。
   /// この案内は窓ではなく、冒険の画面の中に並べる。
@@ -93,19 +99,34 @@ class AdventureResult {
   /// 処理結果の行。
   final List<String> log;
 
-  /// データベースに記録した内容（HP などの増減・消費・支払いと、入手を記録した ?stg・?coin の表示）。
+  /// データベースに記録した内容（HP などの増減・消費・支払いと、入手したジルダを記録した ?coin の表示）。
+  /// 入手したアイテムは、ここには入らない（記録先のリストを選んでから記録する）。
   final List<String> records;
 
-  /// 結果の窓に出す文章。
-  String get text => [
+  /// 結果の窓に出す文章。[filed] は、記録先を選んで記録した入手の表示。[pending] は、まだ記録していない入手。
+  String describe({
+    List<String> filed = const [],
+    List<String> pending = const [],
+  }) => [
     if (log.isEmpty) '処理しました。' else ...log,
     '',
     '✥記録した内容',
-    if (records.isEmpty)
-      'アイテム・ジルダ・HPなどの増減はありません。'
-    else
+    if (records.isEmpty && filed.isEmpty)
+      pending.isEmpty ? 'アイテム・ジルダ・HPなどの増減はありません。' : 'まだ記録していません。'
+    else ...[
       ...records,
+      ...filed,
+    ],
+    if (pending.isNotEmpty) ...[
+      '',
+      '✥記録待ち（まだ記録していません）',
+      ...pending,
+      '「入手を記録する」から、記録先を選んで記録できます。',
+    ],
   ].join('\n');
+
+  /// 結果の窓に出す文章（入手の記録が無いとき）。
+  String get text => describe();
 }
 
 /// エリアの情報（ルールブックの記載）。

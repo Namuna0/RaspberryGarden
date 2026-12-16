@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/models/pending_gain.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/widgets/battle/battle_result_card.dart';
 
@@ -110,6 +111,28 @@ void main() {
     expect(find.textContaining('?stg 素材 人肉 2'), findsOneWidget);
     expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
     expect(find.textContaining('?coin 12'), findsOneWidget);
+  });
+
+  testWidgets('結果の窓は、記録待ちの入手と「入手を記録する」を出す', (tester) async {
+    var opened = 0;
+    const result = BattleResult(
+      headline: 'エネミーを全て撃破しました。',
+      loot: [BattleLoot(name: '人肉', count: 2)],
+    );
+    await tester.pumpWidget(
+      _host(
+        BattleResultCard(
+          result: result,
+          pending: const [PendingGain(item: '人肉', count: 2)],
+          onFile: () => opened++,
+        ),
+      ),
+    );
+
+    expect(find.text('記録待ちの入手（まだ記録していません）'), findsOneWidget);
+    expect(find.text('人肉×2'), findsOneWidget);
+    await tester.tap(find.text('入手を記録する（記録先を選ぶ）'));
+    expect(opened, 1);
   });
 
   testWidgets('獲得した品が無いときは、その旨を出す', (tester) async {

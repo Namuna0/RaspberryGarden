@@ -1,4 +1,5 @@
 import '../utils/discord_text.dart';
+import 'pending_gain.dart';
 
 /// 戦況（/api/battle/status）。戦闘が無いときは inCombat が false。
 class BattleStatus {
@@ -8,6 +9,7 @@ class BattleStatus {
     this.started = false,
     this.isHost = false,
     this.resultPhase = false,
+    this.gains = const [],
     this.result,
     this.turn = 0,
     this.finished = false,
@@ -38,6 +40,7 @@ class BattleStatus {
       started: json['started'] == true,
       isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
+      gains: PendingGain.listFrom(json['gains']),
       result: resultJson is Map<String, dynamic>
           ? BattleResult.fromJson(resultJson)
           : null,
@@ -86,6 +89,9 @@ class BattleStatus {
   /// 今の戦闘の進行役か（戦闘開始などを押せるのは進行役だけ）。
   final bool isHost;
   final bool resultPhase;
+
+  /// 自分の記録待ちの入手（記録先のリストを、窓で選んでもらう）。
+  final List<PendingGain> gains;
 
   /// 戦闘の結果（結果の段階のときだけ入る）。見出しと、この探索で得た品。
   final BattleResult? result;
@@ -316,6 +322,7 @@ class BattlePrompt {
     'execute' => '実行処理',
     'declaration' => 'スキルを宣言します',
     'result' => '処理結果',
+    'gain' => '入手の記録',
     _ => '今やること',
   };
 

@@ -1,4 +1,5 @@
 import '../models/character.dart';
+import '../models/pending_gain.dart';
 import 'api_client.dart';
 
 /// キャラクターの確認・ログイン・表示。チャットは使わず、アプリから直接呼ぶ。
@@ -25,6 +26,18 @@ class CharacterApi {
         as Map<String, dynamic>;
     final saved = data['iconUrl'];
     return saved is String && saved.isNotEmpty ? saved : null;
+  }
+
+  /// 記録待ちの入手を、選んだ記録先（所有品のリスト。硬貨は「所持金」も）に記録する。
+  /// サーバーがチャットの ?stg リスト名 アイテム名 個数 と同じ処理で記録し、その表示を返す。
+  Future<GainRecordOutcome> recordGain({
+    required String appUserId,
+    required String item,
+    required String list,
+  }) async {
+    final data = await _api.post('/api/character/gain', {'appUserId': appUserId, 'item': item, 'list': list})
+        as Map<String, dynamic>;
+    return GainRecordOutcome.fromJson(data);
   }
 
   /// 装備の設定（?set eqppage・?set eqp など）を送る。結果の案内はいつものチャットに出る。
