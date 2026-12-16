@@ -342,24 +342,87 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
 }
 
 /// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。
+/// 施設の名前の無い区画の行き先は、Bot がエリアの名前で出すので、[area] を渡せばその名前でも探す。
 AdventureChoice? travelChoiceFor(
   List<BattleChoice> choices, {
   required String facility,
   required String destination,
+  String? area,
 }) {
+  AdventureChoice? byArea;
   for (final c in choices) {
-    var label = c.label.trim();
-    int? price;
-    final m = _price.firstMatch(label);
-    if (m != null) {
-      price = int.tryParse(m.group(1)!);
-      label = label.substring(0, m.start);
+    final own = _travelFrom(c, facility);
+    if (own != null && own.destination == destination) {
+      return AdventureChoice(
+        value: c.value,
+        title: destination,
+        price: own.price,
+      );
     }
-    if (label == '移動・$facility・$destination') {
-      return AdventureChoice(value: c.value, title: destination, price: price);
+    final wide = area == null ? null : _travelFrom(c, area);
+    if (wide != null && wide.destination == destination) {
+      byArea ??= AdventureChoice(
+        value: c.value,
+        title: destination,
+        price: wide.price,
+      );
     }
   }
-  return null;
+  return byArea;
+}
+
+/// 宣言の一覧にある、[facility] からの移動の行き先（料金つき）。
+/// 施設の名前の無い区画の行き先（Bot はエリアの名前で出す）は、[known] にある行き先か、[facility] がエリアそのものなら含める。
+List<AdventureDestination> travelDestinationsFor(
+  List<BattleChoice> choices, {
+  required String facility,
+  required String area,
+  Iterable<String> known = const [],
+}) {
+  final knownSet = known.toSet();
+  final result = <String, AdventureDestination>{};
+  for (final c in choices) {
+    var t = _travelFrom(c, facility);
+    if (t == null && facility != area) {
+      final wide = _travelFrom(c, area);
+      if (wide != null && knownSet.contains(wide.destination)) t = wide;
+    }
+    if (t == null) continue;
+    final (:destination, :price) = t;
+    result.putIfAbsent(
+      destination,
+      () => AdventureDestination(
+        name: destination,
+        fare: price == null ? '' : '$priceジルダ',
+      ),
+    );
+  }
+  return result.values.toList();
+}
+
+/// 「移動・[facility]・行き先（料金）」なら、行き先と料金。[facility] からの移動でなければ null。
+({String destination, int? price})? _travelFrom(
+  BattleChoice c,
+  String facility,
+) {
+  var label = c.label.trim();
+  int? price;
+  final m = _price.firstMatch(label);
+  if (m != null) {
+    price = int.tryParse(m.group(1)!);
+    label = label.substring(0, m.start);
+  }
+  final head = '移動・$facility・';
+  if (facility.isEmpty || !label.startsWith(head)) return null;
+  final destination = label.substring(head.length);
+  if (destination.isEmpty) return null;
+  return (destination: destination, price: price);
+}
+
+/// 行き先を選ぶ行動（「行き先」「行き先（馬車）」「帰り道」など）か。
+bool isTravelAction(String action) {
+  final a = action.trim();
+  return a.startsWith('行き先') || a == '帰り道';
 }
 
 /// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。

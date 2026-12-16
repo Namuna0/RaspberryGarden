@@ -100,6 +100,43 @@ void main() {
     );
   });
 
+  test('施設からの移動の行き先を、宣言の一覧から集める（施設名の無い区画はエリアの名前で届く）', () {
+    const choices = [
+      BattleChoice(value: '1', label: '移動・港・ルケルケ島（8ジルダ）'),
+      BattleChoice(value: '2', label: '移動・サウスオーバス・セーム平原'),
+      BattleChoice(value: '3', label: '移動・サウスオーバス・北の森'),
+      BattleChoice(value: '4', label: '宿泊・酒場宿（6ジルダ）'),
+    ];
+    final port = travelDestinationsFor(
+      choices,
+      facility: '港',
+      area: 'サウスオーバス',
+      known: ['セーム平原'],
+    );
+    expect([for (final d in port) (d.name, d.fare)], [
+      ('ルケルケ島', '8ジルダ'),
+      ('セーム平原', ''),
+    ]);
+    final whole = travelDestinationsFor(
+      choices,
+      facility: 'サウスオーバス',
+      area: 'サウスオーバス',
+    );
+    expect([for (final d in whole) d.name], ['セーム平原', '北の森']);
+    expect(
+      travelChoiceFor(
+        choices,
+        facility: '港',
+        destination: 'セーム平原',
+        area: 'サウスオーバス',
+      )!.value,
+      '2',
+    );
+    expect(isTravelAction('行き先（馬車）'), isTrue);
+    expect(isTravelAction('帰り道'), isTrue);
+    expect(isTravelAction('宿泊'), isFalse);
+  });
+
   test('冒険の状態を読む（エリア・施設・案内）', () {
     final s = AdventureStatus.fromJson({
       'name': 'ゾルファ',

@@ -467,6 +467,29 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     final status = _status;
     if (status == null) return;
     final detail = facility.detailOf(action);
+    // 行き先は、エリアのデータから読めたものに、宣言の一覧にある移動を合わせる
+    // （説明が届かない古い Bot や、データの書き方で読めない行き先でも、宣言できる移動は選べるように）
+    var destinations = detail?.destinations ?? const <AdventureDestination>[];
+    if (isTravelAction(action) && !status.battle) {
+      if (_choices == null || _choicesArea != status.area.name) {
+        await _loadChoices();
+        if (!mounted) return;
+      }
+      final choices = _choices;
+      if (choices != null) {
+        final offered = travelDestinationsFor(
+          _asChoices(choices),
+          facility: facility.name,
+          area: status.area.name,
+          known: [for (final d in destinations) d.name],
+        );
+        destinations = [
+          ...offered,
+          for (final d in destinations)
+            if (!offered.any((o) => o.name == d.name)) d,
+        ];
+      }
+    }
     final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
@@ -475,6 +498,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
         facility: facility.name,
         action: action,
         detail: detail,
+        destinations: destinations,
         // 戦闘中・ほかの方の宣言中は移動できない
         canTravel:
             !status.battle && (status.prompt == null || status.prompt!.forMe),
@@ -506,6 +530,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
         choices,
         facility: facility,
         destination: destination.name,
+        area: _status?.area.name,
       );
       if (choice != null) {
         await _declare(choice.value);
@@ -2234,6 +2259,7 @@ class _ActionInfoSheet extends StatelessWidget {
     required this.facility,
     required this.action,
     required this.detail,
+    this.destinations = const [],
     required this.canTravel,
     required this.onChoose,
   });
@@ -2241,13 +2267,15 @@ class _ActionInfoSheet extends StatelessWidget {
   final String facility;
   final String action;
   final AdventureActionDetail? detail;
+
+  /// 選べる行き先（エリアのデータと、宣言の一覧の移動を合わせたもの）。
+  final List<AdventureDestination> destinations;
   final bool canTravel;
   final ValueChanged<Object> onChoose;
 
   @override
   Widget build(BuildContext context) {
     final text = detail?.text ?? '';
-    final destinations = detail?.destinations ?? const <AdventureDestination>[];
     return SafeArea(
       child: GardenPopup(
         constraints: BoxConstraints(

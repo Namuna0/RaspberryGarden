@@ -697,6 +697,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('行き先の説明が届かなくても、宣言の一覧にある移動を選べる', (tester) async {
+    final adventure = _adventure();
+    // 古い Bot（説明と行き先を送らない）
+    (adventure['area'] as Map<String, dynamic>)['facilities'] = [
+      {
+        'name': '港',
+        'actions': ['行き先'],
+      },
+    ];
+    final server = _Server()
+      ..adventure = adventure
+      ..choices = _choices(more: ['移動・港・ルケルケ島（8ジルダ）']);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final button = find.text('行き先');
+    await tester.scrollUntilVisible(button, 200);
+    await tester.tap(button);
+    await _settle(tester, 10);
+    expect(find.text('行き先を選ぶと、移動を宣言します'), findsOneWidget);
+    expect(find.text('8ジルダ'), findsOneWidget);
+    await tester.tap(find.text('ルケルケ島'));
+    await _settle(tester, 60);
+    expect(server.sent, ['?dec 移動・港・ルケルケ島（8ジルダ）']);
+    expect(server.posted, isEmpty);
+    await _settle(tester, 60);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('宣言の一覧に無い行き先は、確かめてから手動で ?set area を送る', (tester) async {
     final server = _Server()..adventure = portTown();
     await tester.pumpWidget(
