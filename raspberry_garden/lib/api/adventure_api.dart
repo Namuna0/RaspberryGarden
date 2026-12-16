@@ -169,6 +169,9 @@ class AdventureNeed {
     this.max = 1,
     this.freeText = false,
     this.category = '',
+    this.min = 1,
+    this.detail = '',
+    this.inputLabel = '目標値',
   });
 
   factory AdventureNeed.fromJson(Map<String, dynamic> json) => AdventureNeed(
@@ -195,6 +198,15 @@ class AdventureNeed {
 
   /// 料理の区分。
   final String category;
+
+  /// 選ぶ数の下限（消費する素材など）。
+  final int min;
+
+  /// 窓の上に出す説明（スキルの詳細など）。
+  final String detail;
+
+  /// 数を入れてもらうときの入力欄の名前。
+  final String inputLabel;
 }
 
 class AdventureNeedChoice {

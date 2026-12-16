@@ -186,15 +186,37 @@ class _NeedSheetState extends State<_NeedSheet> {
       icon: Icons.touch_app_rounded,
       title: widget.heading.isEmpty ? need.title : widget.heading,
       children: [
-        if (widget.heading.isNotEmpty)
+        if (need.detail.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              need.detail,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.5,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        if (widget.heading.isNotEmpty || need.detail.isNotEmpty)
           Text(
             need.title,
             style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
           ),
         if (_multi)
           Text(
-            '${need.max}つまで選べます',
+            need.min > 1
+                ? '${need.min}〜${need.max}つ選んでください'
+                : '${need.max}つまで選べます',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+          ),
+        if (need.choices.isEmpty && !need.freeText)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '選べるものがありません。',
+              style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
+            ),
           ),
         for (final c in need.choices)
           Padding(
@@ -234,7 +256,7 @@ class _NeedSheetState extends State<_NeedSheet> {
             )
           else if (_multi)
             FilledButton(
-              onPressed: _picked.isEmpty
+              onPressed: _picked.isEmpty || _picked.length < need.min
                   ? null
                   : () => widget.onAnswer(AdventureAnswer([..._picked])),
               child: const Text('決める'),
@@ -331,18 +353,34 @@ class _NumberDialogState extends State<_NumberDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.heading.isEmpty ? '目標値' : widget.heading),
+    title: Text(
+      widget.heading.isEmpty ? widget.need.inputLabel : widget.heading,
+    ),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.need.detail.isNotEmpty) ...[
+          Flexible(
+            child: SingleChildScrollView(
+              child: Text(
+                widget.need.detail,
+                style: const TextStyle(fontSize: 12, height: 1.5),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         Text(widget.need.title, style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 8),
         TextField(
           controller: _ctrl,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: '目標値', isDense: true),
+          decoration: InputDecoration(
+            labelText: widget.need.inputLabel,
+            isDense: true,
+          ),
           onChanged: (_) => setState(() {}),
         ),
       ],

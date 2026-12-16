@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
+import '../api/battle_api.dart';
 import '../models/battle_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adventure/declaration_sheets.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
@@ -177,6 +179,9 @@ class _BattlePageState extends State<BattlePage> {
 
   /// Bot が処理中（戦闘の状態が busy）のあいだ。
   bool _serverBusy = false;
+
+  /// 宣言の入力を手元で集めているあいだ（スキル・対象などの窓を出している）。このあいだは案内の窓を自動で開かない。
+  bool _declaring = false;
 
   @override
   void initState() {
@@ -430,7 +435,7 @@ class _BattlePageState extends State<BattlePage> {
   /// 自分宛ての案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたり他の人宛てに変わったら、自動で開いた窓は閉じる。
   /// 再生の途中は何もしない（再生が終わってから、もう一度ここで決める）。
   void _syncPrompt() {
-    if (!mounted) return;
+    if (!mounted || _declaring) return;
     final processing = _processing;
     if (_sheetOpen) {
       // 再生の途中でも、処理中の印は出す（押せないことを先に示す）。
@@ -515,6 +520,16 @@ class _BattlePageState extends State<BattlePage> {
   void _answer(String command) {
     // ほかの人宛ての案内の操作は押せない（見るだけ）
     if (_botPrompt?.forMe == false) return;
+    // スキルの一覧で選んだスキルは、対象などを手元で選んでから1回で宣言する
+    final bot = _botPrompt;
+    if (bot != null && bot.kind == 'skills' && command.startsWith('?s ')) {
+      final value = command.substring(3).trim();
+      final choice = bot.choices.where((c) => c.value == value).firstOrNull;
+      if (choice != null) {
+        _declare(skill: choice.label, fallback: command);
+        return;
+      }
+    }
     if (command == '?y') _closeSheet();
     _run(command);
   }
@@ -564,7 +579,104 @@ class _BattlePageState extends State<BattlePage> {
   /// ボタンや選択肢から操作を送る。戦闘を終了するときは、押し間違いを防ぐために確かめる。
   Future<void> _run(String command) async {
     if (command == '?battle close' && !await _confirmClose()) return;
+    if (command == '?dec') {
+      await _declare();
+      return;
+    }
     await _send(command);
+  }
+
+  /// スキルを宣言する。スキル・対象・消費・武器・属性・使用方法は手元の窓で選び、処理予定を確かめてから1回で宣言する。
+  /// 足りない入力はサーバーに聞く（聞くだけでは戦闘の状態は変わらない）。やめたら窓を閉じるだけで、何も送らない。
+  /// [skill] は一覧で選んだスキル、[fallback] は宣言の機能が無い古いサーバーのときに送る操作。
+  Future<void> _declare({String? skill, String fallback = '?dec'}) async {
+    if (_declaring) return;
+    _declaring = true;
+    _closeSheet();
+    final request = BattleDeclareRequest(skill: skill);
+    var sent = false;
+    try {
+      while (mounted) {
+        final outcome = await _ask(request);
+        if (outcome == null) {
+          // 古いサーバー：Bot の案内で順に選ぶ
+          _declaring = false;
+          await _send(fallback);
+          return;
+        }
+        if (!mounted) return;
+        switch (outcome.status) {
+          case 'need':
+            final need = outcome.need!;
+            if (need.kind == 'skill' && need.choices.isEmpty) {
+              _notice(need.title);
+              return;
+            }
+            final answer = await showAdventureNeed(
+              context,
+              need.toAdventureNeed(),
+              heading: outcome.actor,
+            );
+            if (answer == null) return;
+            request.answer(need, answer);
+          case 'confirm':
+            final ok = await showDeclarationConfirm(
+              context,
+              label: outcome.actor.isEmpty
+                  ? outcome.skill
+                  : '${outcome.actor}：${outcome.skill}',
+              preview: outcome.preview,
+            );
+            if (!ok) return;
+            request.confirm = true;
+          case 'done':
+            sent = true;
+            return;
+          case 'stepwise':
+            // 同じ対象を重ねて選ぶ宣言など：Bot の案内で順に選ぶ
+            _declaring = false;
+            await _send('?dec');
+            return;
+          default:
+            _notice(outcome.message.isEmpty ? '宣言できませんでした' : outcome.message);
+            return;
+        }
+      }
+    } catch (e) {
+      debugPrint('battle declare error: $e');
+      if (mounted) _notice(failureText('送信に失敗しました', e));
+    } finally {
+      _declaring = false;
+      if (mounted) {
+        // 宣言は処理し終えてから返事が来るので、すぐ読み直せば結果が見える（二重に送らないための待ちは要らない）
+        if (sent) await _refresh();
+        if (mounted) {
+          setState(() {});
+          _syncPrompt();
+        }
+      }
+    }
+  }
+
+  /// 宣言をサーバーに聞く（送っているあいだは処理中にする）。宣言の機能が無い古いサーバーなら null。
+  Future<BattleDeclareOutcome?> _ask(BattleDeclareRequest request) async {
+    setState(() => _sending = true);
+    try {
+      return await widget.session.battle.declare(
+        request,
+        appUserId: widget.session.userId,
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    } finally {
+      _sending = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _notice(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   /// 戦闘を終了する前の確認。「終了する」で終わり、「続ける」で何もしない。
