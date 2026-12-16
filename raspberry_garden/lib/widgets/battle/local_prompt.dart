@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
+
 import '../../api/adventure_api.dart';
 import '../../models/battle_status.dart';
 
@@ -94,3 +96,92 @@ const cancelButton = BattlePromptButton(
   command: '?n',
   style: 'danger',
 );
+
+/// 操作の窓（BattlePromptSheet）を出す画面に共通の、窓の開け閉めと手元の案内の受け渡し（バトル・冒険の画面）。
+/// 窓は1つだけで、案内が変わっても開いたまま中身を替える。人が窓を閉じたら手元の案内はやめる（何も送らない）。
+/// アプリが閉じたあと（実行処理で演出を見せるときなど）に次の手元の案内が来ていたら、閉じ終わってから開き直す。
+mixin PromptSheetHost<T extends StatefulWidget> on State<T> {
+  /// 操作の窓が開いているか（閉じかけを含む）。
+  bool sheetOpen = false;
+  BuildContext? _sheetContext;
+
+  /// アプリが窓を閉じたか（閉じたのが人なら、手元の案内をやめる）。
+  bool _closedByApp = false;
+
+  /// いま窓に出している手元の案内（宣言の入力など）。無ければ Bot の案内などを出す。
+  LocalPrompt? localPrompt;
+
+  /// 窓を開く（画面ごとの中身で。中で [showPromptSheet] を呼ぶ）。
+  void openPromptSheet();
+
+  /// 開いている窓の中身を、今の案内に替える。
+  void refreshPromptSheet();
+
+  /// 窓を出す。[builder] が窓の中身。
+  void showPromptSheet(WidgetBuilder builder) {
+    sheetOpen = true;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        _sheetContext = sheetContext;
+        return builder(sheetContext);
+      },
+    ).whenComplete(_sheetClosed);
+  }
+
+  void _sheetClosed() {
+    sheetOpen = false;
+    _sheetContext = null;
+    final byApp = _closedByApp;
+    _closedByApp = false;
+    final local = localPrompt;
+    if (local == null || local.answered) return;
+    if (byApp) {
+      // 閉じているあいだに次の手元の案内が来たら、開き直す
+      if (mounted) openPromptSheet();
+    } else {
+      // 人が窓を閉じたら、手元の案内をやめる（サーバーには何も送らない）
+      local.answer(null);
+    }
+  }
+
+  /// 開いている窓を閉じる。
+  void closePromptSheet() {
+    final sheet = _sheetContext;
+    _sheetContext = null;
+    if (sheet != null && sheet.mounted) {
+      _closedByApp = true;
+      Navigator.of(sheet).pop();
+    }
+  }
+
+  /// 手元の案内を窓に出して、押したものを待つ。窓が開いていれば中身だけ替える。
+  Future<String?> askLocal(LocalPrompt local) {
+    localPrompt?.answer(null);
+    localPrompt = local;
+    if (sheetOpen) {
+      refreshPromptSheet();
+    } else {
+      openPromptSheet();
+    }
+    return local.reply;
+  }
+
+  /// 手元の案内を終える（待っていれば null を返す）。
+  void endLocalPrompt() {
+    localPrompt?.answer(null);
+    localPrompt = null;
+  }
+
+  /// 窓で押したものを、手元の案内に渡す。手元の案内が無ければ false（Bot の案内への操作）。
+  /// 宣言・実行処理（?y）は、窓を閉じて結果や演出を見せる。
+  bool answerLocal(String command) {
+    final local = localPrompt;
+    if (local == null) return false;
+    local.answer(command);
+    if (command == '?y') closePromptSheet();
+    return true;
+  }
+}

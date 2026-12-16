@@ -5,25 +5,6 @@ import 'package:raspberry_garden/models/discord_message.dart';
 
 void main() {
   group('DiscordMessage', () {
-    test('JSON から作る。appUserId が無ければ Bot の発言', () {
-      final bot = DiscordMessage.fromJson({
-        'user': 'GM',
-        'content': '132 ダメージ！',
-        'time': '2026-12-10T09:03:00Z',
-        'appUserId': null,
-      });
-      final mine = DiscordMessage.fromJson({
-        'user': '【Raspberry Garden】',
-        'content': 'やった！',
-        'time': '2026-12-10T09:04:00Z',
-        'appUserId': 'me',
-      });
-
-      expect(bot.isFromApp, isFalse);
-      expect(mine.isFromApp, isTrue);
-      expect(mine.appUserId, 'me');
-    });
-
     test('自分の発言かどうかは、Bot の印（mine）で決める。ほかの人の利用者 ID は受け取らない', () {
       final mine = DiscordMessage.fromJson({
         'user': '【Raspberry Garden】ゾルファ',
@@ -47,32 +28,12 @@ void main() {
         'mine': false,
       });
 
-      expect(mine.isMine('me'), isTrue);
-      expect(others.isMine('me'), isFalse);
-      expect(discord.isMine('me'), isFalse);
-      expect(mine.isFromApp, isTrue);
-      expect(others.isFromApp, isTrue);
-      expect(discord.isFromApp, isFalse);
-      expect(others.appUserId, isNull);
-    });
-
-    test('印を返さない古い Bot のときは、利用者 ID を比べて自分の発言を決める', () {
-      final mine = DiscordMessage.fromJson({
-        'user': '【Raspberry Garden】',
-        'content': 'やった！',
-        'time': '2026-12-10T09:04:00Z',
-        'appUserId': 'me',
-      });
-      final bot = DiscordMessage.fromJson({
-        'user': 'GM',
-        'content': 'x',
-        'time': '2026-12-10T09:03:00Z',
-        'appUserId': null,
-      });
-
-      expect(mine.isMine('me'), isTrue);
-      expect(mine.isMine('someone-else'), isFalse);
-      expect(bot.isMine('me'), isFalse);
+      expect(mine.mine, isTrue);
+      expect(others.mine, isFalse);
+      expect(discord.mine, isFalse);
+      expect(mine.fromApp, isTrue);
+      expect(others.fromApp, isTrue);
+      expect(discord.fromApp, isFalse);
     });
 
     test('自分の発言の印が変わったら、別の中身として扱う（一覧を描き直す）', () {

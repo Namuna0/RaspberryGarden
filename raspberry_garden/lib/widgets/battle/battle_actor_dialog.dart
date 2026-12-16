@@ -34,27 +34,13 @@ class BattleActorDialog extends StatelessWidget {
   /// 状態の効果を読む。無ければ、状態の名前は押せない。
   final StateDescriber? describeState;
 
-  /// 資源の並びの決まり。ここに無い名前は、後ろにもとの順で出す。
-  static const _rank = ['HP', 'SAN', 'SP', 'MP', 'ACT'];
-
   List<BattleResource> get _resources {
-    int rankOf(BattleResource r) {
-      final at = _rank.indexOf(r.name);
-      return at < 0 ? _rank.length : at;
-    }
-
     final seen = <String>{};
-    final list = [
+    return BattleResource.ordered([
       ...actor.resources,
       // ACT は資源の一覧に無いことがあるので、別に足す。
       BattleResource(name: 'ACT', value: actor.act, max: 0),
-    ].where((r) => seen.add(r.name)).toList();
-    final order = [for (var i = 0; i < list.length; i++) i];
-    order.sort((a, b) {
-      final byRank = rankOf(list[a]).compareTo(rankOf(list[b]));
-      return byRank != 0 ? byRank : a.compareTo(b);
-    });
-    return [for (final i in order) list[i]];
+    ].where((r) => seen.add(r.name)).toList());
   }
 
   /// 付与されている状態。《接近》は状態の一覧に無いので、先頭に足す。

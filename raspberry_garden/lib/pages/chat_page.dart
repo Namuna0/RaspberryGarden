@@ -197,7 +197,6 @@ class _ChatPageState extends State<ChatPage> {
               child: ChatMessageList(
                 messages: _chat.messages,
                 scrollController: _scrollCtrl,
-                myUserId: widget.session.userId,
               ),
             ),
           ],

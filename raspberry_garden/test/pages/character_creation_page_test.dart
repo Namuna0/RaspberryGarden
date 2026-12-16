@@ -20,6 +20,12 @@ http.Response _json(Object? data, {int status = 200}) => http.Response.bytes(
 
 /// creation-data は creationTestData と同じ内容を返す。
 final _dataJson = {
+  // ルールの初期所有品（サーバーが返す）
+  'startingItems': [
+    {'name': 'ジルダ金貨', 'count': 3},
+    {'name': '精霊石', 'count': 20},
+    {'name': '封じられた精霊石', 'count': 30},
+  ],
   'races': [
     {
       'name': '北方人',

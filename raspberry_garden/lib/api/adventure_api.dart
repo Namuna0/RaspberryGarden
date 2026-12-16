@@ -117,8 +117,7 @@ class AdventureDeclaration {
       AdventureDeclaration(
         label: json['label']?.toString() ?? '',
         area: json['area'] == true,
-        // 古い Bot は入力の情報を送らない。そのときは、これまでどおり ?dec 行動名 で宣言する
-        oneShot: json.containsKey('stepwise') && json['stepwise'] != true,
+        oneShot: json['stepwise'] != true,
         number: json['number'] == true,
         targets: json['targets'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['targets'] as Map<String, dynamic>)

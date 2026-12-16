@@ -55,7 +55,8 @@ class _SheetShown {
   final bool busy;
 }
 
-class _AdventurePageState extends State<AdventurePage> with SingleTickerProviderStateMixin {
+class _AdventurePageState extends State<AdventurePage>
+    with SingleTickerProviderStateMixin, PromptSheetHost {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -122,14 +123,6 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
   /// 「続けて採取する」で送ったとき、次に届く宣言の確認（?y）を窓を開かずに送る。
   bool _autoConfirm = false;
 
-  bool _sheetOpen = false;
-  BuildContext? _sheetContext;
-
-  /// アプリが窓を閉じたか（閉じたのが人なら、手元の案内をやめる）。
-  bool _closedByApp = false;
-
-  /// 宣言の入力で、いま窓に出している手元の案内（対象・目標値・宣言の確認など）。
-  LocalPrompt? _local;
   String? _shownKey;
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
 
@@ -150,7 +143,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       _shownKey = null;
       _refresh().then((_) => _loadChoices());
     }
-    if (!widget.active && oldWidget.active) _closeSheet();
+    if (!widget.active && oldWidget.active) closePromptSheet();
   }
 
   @override
@@ -194,7 +187,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       // 自分の操作（進行など）で戦闘が始まったら、バトルの画面へ移る
       if (status.battle && !wasBattle && watching && widget.active) {
         _watchUntil = _epoch;
-        _closeSheet();
+        closePromptSheet();
         widget.onOpenBattle?.call();
       }
       _syncPrompt();
@@ -263,7 +256,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
 
   /// 窓で出す案内（自分宛てで、一覧ではないもの）。
   BattlePrompt? get _sheetPrompt {
-    final local = _local;
+    final local = localPrompt;
     if (local != null) return local.prompt;
     final status = _status;
     final prompt = status?.prompt;
@@ -278,15 +271,15 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     final prompt = _sheetPrompt;
     final processing = _processing;
     // 宣言の入力を手元で集めているあいだは、窓を開け閉めせず、処理中の印だけ変える
-    if (_local != null) {
-      if (_sheetOpen && prompt != null) {
+    if (localPrompt != null) {
+      if (sheetOpen && prompt != null) {
         _sheet.value = _SheetShown(prompt, busy: processing);
       }
       return;
     }
-    if (_sheetOpen) {
+    if (sheetOpen) {
       if (prompt == null) {
-        if (!processing) _closeSheet();
+        if (!processing) closePromptSheet();
         final shown = _sheet.value;
         if (shown != null) {
           _sheet.value = _SheetShown(shown.prompt, busy: processing);
@@ -321,16 +314,10 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
 
   void _openSheet() {
     final prompt = _sheetPrompt;
-    if (_sheetOpen || prompt == null) return;
-    _sheetOpen = true;
+    if (sheetOpen || prompt == null) return;
     _sheet.value = _SheetShown(prompt, busy: _processing);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        _sheetContext = sheetContext;
-        return ValueListenableBuilder<_SheetShown?>(
+    showPromptSheet(
+      (_) => ValueListenableBuilder<_SheetShown?>(
           valueListenable: _sheet,
           builder: (_, shown, _) {
             if (shown == null) return const SizedBox.shrink();
@@ -343,72 +330,35 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
               onSendText: _answerText,
             );
           },
-        );
-      },
-    ).whenComplete(() {
-      _sheetOpen = false;
-      _sheetContext = null;
-      final byApp = _closedByApp;
-      _closedByApp = false;
-      final local = _local;
-      if (local == null || local.answered) return;
-      if (byApp) {
-        // 閉じているあいだに次の手元の案内が来たら、開き直す
-        if (mounted) _openSheet();
-      } else {
-        // 人が窓を閉じたら、宣言をやめる（サーバーには何も送らない）
-        local.answer(null);
-      }
-    });
+        ),
+    );
   }
 
-  void _closeSheet() {
-    final sheet = _sheetContext;
-    _sheetContext = null;
-    if (sheet != null && sheet.mounted) {
-      _closedByApp = true;
-      Navigator.of(sheet).pop();
-    }
+  @override
+  void openPromptSheet() => _openSheet();
+
+  @override
+  void refreshPromptSheet() {
+    final prompt = _sheetPrompt;
+    if (prompt != null) _sheet.value = _SheetShown(prompt, busy: _processing);
   }
 
   /// 窓で選んだ操作。宣言（?y）は窓を閉じる（次の案内があれば、また開く）。
   void _answer(String command) {
-    final local = _local;
-    if (local != null) {
-      local.answer(command);
-      if (command == '?y') _closeSheet();
-      return;
-    }
-    if (command == '?y') _closeSheet();
+    if (answerLocal(command)) return;
+    if (command == '?y') closePromptSheet();
     _send(command);
   }
 
   /// 窓の入力欄の文字（?s 番号・目標値・名前など）。
   void _answerText(String text) {
-    final local = _local;
-    if (local != null) {
-      local.answer('?s $text');
-      return;
-    }
+    if (answerLocal('?s $text')) return;
     _send('?s $text');
-  }
-
-  /// 手元の案内を窓に出して、押したものを待つ。窓が開いていれば中身だけ替える。
-  Future<String?> _askLocal(LocalPrompt local) {
-    _local?.answer(null);
-    _local = local;
-    if (_sheetOpen) {
-      _sheet.value = _SheetShown(local.prompt, busy: _processing);
-    } else {
-      _openSheet();
-    }
-    return local.reply;
   }
 
   /// 手元の案内を終える。窓に Bot の案内が無ければ閉じる。
   void _endLocal() {
-    _local?.answer(null);
-    _local = null;
+    endLocalPrompt();
     if (!mounted) return;
     setState(() {});
     _syncPrompt();
@@ -430,7 +380,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
             : '',
         buttons: fixed ? const [] : const [cancelButton],
       );
-      final reply = await _askLocal(local);
+      final reply = await askLocal(local);
       if (reply == null) {
         if (need.kind == 'rollPick') continue;
         return null;
@@ -518,7 +468,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
 
   /// 宣言できることの1つを宣言する。採取なら、続けて採取できるように覚える。
   /// 入力の情報が届いていれば（今の Bot）、入力と確認を Bot の案内と同じ窓で手元で済ませて、1回で宣言する。やめてもサーバーには何も送らない。
-  /// 届いていなければ（古い Bot・レシピなど）、これまでどおり ?dec 行動名 を送り、Bot の案内に答えながら宣言する。
+  /// 1回で宣言できないもの（レシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
   /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
   Future<void> _declare(String label, {bool quick = false}) async {
     if (isGatheringLabel(label)) _repeatGather = label;
@@ -530,7 +480,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       return;
     }
     _autoConfirm = false;
-    if (_sending || _local != null) return;
+    if (_sending || localPrompt != null) return;
     final request = AdventureDeclareRequest(label);
     final picks = <String>[];
     Future<bool> ask(AdventureNeed need) async {
@@ -594,7 +544,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
             cancelButton,
           ],
         );
-        if (await _askLocal(local) != '?y' || !mounted) return;
+        if (await askLocal(local) != '?y' || !mounted) return;
       }
       await _submitDeclaration(request);
     } finally {
@@ -617,11 +567,6 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     try {
       for (var round = 0; round < 8; round++) {
         final outcome = await _postDeclaration(request);
-        if (outcome == null) {
-          // 1回で宣言する API の無い古い Bot
-          fallback = true;
-          return;
-        }
         if (!mounted) return;
         switch (outcome.status) {
           case 'done':
@@ -669,8 +614,8 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     }
   }
 
-  /// 宣言をサーバーに送る（送っているあいだは処理中にする）。宣言の API が無い古い Bot なら null。
-  Future<AdventureDeclareOutcome?> _postDeclaration(
+  /// 宣言をサーバーに送る（送っているあいだは処理中にする）。
+  Future<AdventureDeclareOutcome> _postDeclaration(
     AdventureDeclareRequest request,
   ) async {
     _sending = true;
@@ -681,9 +626,6 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
         request,
         appUserId: widget.session.userId,
       );
-    } on ApiException catch (e) {
-      if (e.statusCode == 404) return null;
-      rethrow;
     } finally {
       _sending = false;
       if (mounted) {

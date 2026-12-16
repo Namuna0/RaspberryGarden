@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../api/adventure_api.dart';
 import '../../api/api_client.dart';
-import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
 import '../../models/command_catalog.dart';
 import '../command_list_sheet.dart';
 import '../../utils/app_lifecycle.dart';
+import '../../utils/discord_text.dart';
 import '../chat/chat_message_list.dart';
 import '../pill_input_bar.dart';
 
@@ -41,7 +41,6 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
 
   /// 送ったあと、Bot の返事を待ってから記録を読み直す時間。
   static const _settleDelay = Duration(milliseconds: 800);
-  static final _mention = RegExp(r'<@[!&]?\d+>\s*');
 
   final _textCtrl = TextEditingController();
   final _focusNode = FocusNode();
@@ -233,8 +232,9 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
                           itemBuilder: (_, i) {
                             final m = newestFirst[i];
                             return ChatMessageRow(
-                              message: withoutMentions(m, _mention),
-                              mine: m.mine ?? false,
+                              message: m.withContent(
+                                withoutMentions(m.content),
+                              ),
                             );
                           },
                         ),
@@ -274,13 +274,3 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
   }
 }
 
-/// 宛先（<@…>）を外した発言。ログでは宛先の番号を見せない。
-DiscordMessage withoutMentions(DiscordMessage m, RegExp mention) => DiscordMessage(
-  user: m.user,
-  content: m.content.replaceAll(mention, ''),
-  time: m.time,
-  appUserId: m.appUserId,
-  iconUrl: m.iconUrl,
-  mine: m.mine,
-  fromApp: m.fromApp,
-);

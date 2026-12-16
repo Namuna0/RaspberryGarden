@@ -84,12 +84,13 @@ const _declaration = {
 };
 
 /// 宣言できること（/api/adventure/choices。チャンネルには出さずに読む）。
+/// ここでは、Bot の案内に答えながら宣言するもの（stepwise）にして、案内の窓の動きを確かめる。
 List<Map<String, Object?>> _choices({List<String> more = const []}) => [
-  {'label': '宿泊・酒場宿（50ジルダ）', 'area': true},
-  {'label': '購入・市場・ポーション×1（20ジルダ）', 'area': true},
-  {'label': '《ヒール》', 'area': false},
-  {'label': '購入・市場・毒消し×1（15ジルダ）', 'area': true},
-  for (final label in more) {'label': label, 'area': true},
+  {'label': '宿泊・酒場宿（50ジルダ）', 'area': true, 'stepwise': true},
+  {'label': '購入・市場・ポーション×1（20ジルダ）', 'area': true, 'stepwise': true},
+  {'label': '《ヒール》', 'area': false, 'stepwise': true},
+  {'label': '購入・市場・毒消し×1（15ジルダ）', 'area': true, 'stepwise': true},
+  for (final label in more) {'label': label, 'area': true, 'stepwise': true},
 ];
 
 /// 今の Bot の、宣言できることの1つ（宣言に要る入力の情報つき。1回で宣言する）。

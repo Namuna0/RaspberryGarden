@@ -20,14 +20,10 @@ class ChatMessageList extends StatelessWidget {
     super.key,
     required this.messages,
     required this.scrollController,
-    required this.myUserId,
   });
 
   final List<DiscordMessage> messages;
   final ScrollController scrollController;
-
-  /// この端末の利用者 ID。自分の発言かどうかの判定に使う。
-  final String myUserId;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +33,7 @@ class ChatMessageList extends StatelessWidget {
       itemCount: messages.length,
       itemBuilder: (context, index) {
         final msg = messages[index];
-        return ChatMessageRow(message: msg, mine: msg.isMine(myUserId));
+        return ChatMessageRow(message: msg);
       },
     );
   }
@@ -45,10 +41,12 @@ class ChatMessageList extends StatelessWidget {
 
 /// 発言1件（顔アイコン・名前と時刻・吹き出し）。チャットのほか、冒険やバトルのログでも使う。
 class ChatMessageRow extends StatelessWidget {
-  const ChatMessageRow({super.key, required this.message, required this.mine});
+  const ChatMessageRow({super.key, required this.message});
 
   final DiscordMessage message;
-  final bool mine;
+
+  /// 自分の発言（右に出す）。
+  bool get mine => message.mine;
 
   static const double _avatarSize = 39;
 
