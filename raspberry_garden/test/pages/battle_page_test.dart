@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
+import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
@@ -444,27 +445,33 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
       Future<void> chooseUntilConfirm() async {
-        await tester.tap(find.text('操作'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-        await tester.tap(find.text('宣言'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-        await tester.tap(find.text('斬撃'));
+        // スキルの一覧・対象・実行の確認は、Bot の案内と同じ操作の窓・同じ文面で出す
+        expect(find.textContaining('>> 使用するスキルを選択してください。'), findsOneWidget);
+        expect(inSheet('行動終了'), findsOneWidget);
+        await tester.tap(inSheet('斬撃'));
         await tester.pumpAndSettle(const Duration(milliseconds: 100));
         expect(find.text('斬撃の説明'), findsOneWidget);
+        expect(find.textContaining('>> 対象を選択してください。'), findsOneWidget);
         await tester.tap(inSheet('スライム'));
         await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        expect(find.textContaining('>> 実行しますか？'), findsOneWidget);
         expect(find.textContaining('対象：スライム'), findsOneWidget);
       }
 
-      await chooseUntilConfirm();
-      // 確認で取消：サーバーには何も送らない（聞いただけで、宣言していない）
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.text('操作'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('宣言'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await chooseUntilConfirm();
+      // 確認で取消：スキルの一覧に戻るだけで、サーバーには何も送らない（聞いただけで、宣言していない）
+      await tester.tap(inSheet('取消'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.byType(BattlePromptSheet), findsOneWidget);
       expect(declares.where((d) => d['confirm'] == true), isEmpty);
       expect(commands, isEmpty);
 
       await chooseUntilConfirm();
-      await tester.tap(find.widgetWithText(FilledButton, '宣言'));
+      await tester.tap(inSheet('実行処理').last);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       final confirmed = declares.where((d) => d['confirm'] == true).toList();
       expect(confirmed, hasLength(1));
@@ -499,7 +506,7 @@ void main() {
       expect(declares.first['skill'], '斬撃');
       await tester.tap(inSheet('スライム'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.widgetWithText(FilledButton, '宣言'));
+      await tester.tap(inSheet('実行処理').last);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares.where((d) => d['confirm'] == true), hasLength(1));
       expect(commands, isEmpty);
@@ -544,11 +551,11 @@ void main() {
       await tester.tap(inSheet('ゾルファ'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares.single['actor'], 'ゾルファ');
-      await tester.tap(find.text('斬撃'));
+      await tester.tap(inSheet('斬撃'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.tap(inSheet('スライム'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.widgetWithText(FilledButton, '宣言'));
+      await tester.tap(inSheet('実行処理').last);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares.last['confirm'], isTrue);
       expect(declares.last['actor'], 'ゾルファ');
@@ -589,14 +596,12 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.tap(find.text('宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(inSheet('スライム'));
-      await tester.pump();
-      await tester.tap(inSheet('スライム　×1'));
-      await tester.pump();
-      expect(inSheet('スライム　×2'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, '決める'));
+      // 同じ対象を重ねて選ぶときは、Bot の案内と同じく番号を入力する
+      expect(inSheet('1：スライム'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '1 1');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.widgetWithText(FilledButton, '宣言'));
+      await tester.tap(inSheet('実行処理').last);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares.last['targets'], ['2', '2']);
       expect(declares.last['confirm'], isTrue);

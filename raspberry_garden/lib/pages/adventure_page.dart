@@ -10,10 +10,10 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
-import '../widgets/adventure/declaration_sheets.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
+import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
@@ -21,8 +21,8 @@ import '../widgets/page_header.dart';
 /// 冒険の画面。今いるエリアの絵と説明・施設を見せ、戦闘の外でできること（宿泊・お買い物・進行・採取・スキルなど）を宣言する。
 /// ゲームの処理はサーバー（Bot）だけで済み、Discord は結果を流す先の1つ（ログはそれを読んで見せるだけ）。
 /// 宣言できることと、宣言に要る入力（対象・料理・目標値など）は、チャンネルに何も出さずに読み（/api/adventure/choices）、施設の下に並べておく。
-/// ボタンを押したら、入力と宣言の確認は手元の窓で済ませ（取消はサーバーに送らない）、1回で宣言する（/api/adventure/declare）。
-/// 処理結果はそのまま返ってくるので、窓で見せる。レシピなど1回で宣言できないものだけ、?dec 行動名 で Bot の案内に答えながら宣言する。
+/// ボタンを押したら、入力と宣言の確認は Bot の案内と同じ窓で手元で済ませ（取消はサーバーに送らない）、1回で宣言する（/api/adventure/declare）。
+/// 処理結果はログに出る。レシピなど1回で宣言できないものだけ、?dec 行動名 で Bot の案内に答えながら宣言する。
 class AdventurePage extends StatefulWidget {
   const AdventurePage({
     super.key,
@@ -124,6 +124,12 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
 
   bool _sheetOpen = false;
   BuildContext? _sheetContext;
+
+  /// アプリが窓を閉じたか（閉じたのが人なら、手元の案内をやめる）。
+  bool _closedByApp = false;
+
+  /// 宣言の入力で、いま窓に出している手元の案内（対象・目標値・宣言の確認など）。
+  LocalPrompt? _local;
   String? _shownKey;
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
 
@@ -257,6 +263,8 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
 
   /// 窓で出す案内（自分宛てで、一覧ではないもの）。
   BattlePrompt? get _sheetPrompt {
+    final local = _local;
+    if (local != null) return local.prompt;
     final status = _status;
     final prompt = status?.prompt;
     if (status == null || status.battle || prompt == null) return null;
@@ -269,6 +277,13 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     if (!mounted) return;
     final prompt = _sheetPrompt;
     final processing = _processing;
+    // 宣言の入力を手元で集めているあいだは、窓を開け閉めせず、処理中の印だけ変える
+    if (_local != null) {
+      if (_sheetOpen && prompt != null) {
+        _sheet.value = _SheetShown(prompt, busy: processing);
+      }
+      return;
+    }
     if (_sheetOpen) {
       if (prompt == null) {
         if (!processing) _closeSheet();
@@ -325,7 +340,7 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
               title: shown.prompt.heading,
               busy: shown.busy,
               onAnswer: _answer,
-              onSendText: (text) => _send('?s $text'),
+              onSendText: _answerText,
             );
           },
         );
@@ -333,19 +348,126 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
     ).whenComplete(() {
       _sheetOpen = false;
       _sheetContext = null;
+      final byApp = _closedByApp;
+      _closedByApp = false;
+      final local = _local;
+      if (local == null || local.answered) return;
+      if (byApp) {
+        // 閉じているあいだに次の手元の案内が来たら、開き直す
+        if (mounted) _openSheet();
+      } else {
+        // 人が窓を閉じたら、宣言をやめる（サーバーには何も送らない）
+        local.answer(null);
+      }
     });
   }
 
   void _closeSheet() {
     final sheet = _sheetContext;
     _sheetContext = null;
-    if (sheet != null && sheet.mounted) Navigator.of(sheet).pop();
+    if (sheet != null && sheet.mounted) {
+      _closedByApp = true;
+      Navigator.of(sheet).pop();
+    }
   }
 
   /// 窓で選んだ操作。宣言（?y）は窓を閉じる（次の案内があれば、また開く）。
   void _answer(String command) {
+    final local = _local;
+    if (local != null) {
+      local.answer(command);
+      if (command == '?y') _closeSheet();
+      return;
+    }
     if (command == '?y') _closeSheet();
     _send(command);
+  }
+
+  /// 窓の入力欄の文字（?s 番号・目標値・名前など）。
+  void _answerText(String text) {
+    final local = _local;
+    if (local != null) {
+      local.answer('?s $text');
+      return;
+    }
+    _send('?s $text');
+  }
+
+  /// 手元の案内を窓に出して、押したものを待つ。窓が開いていれば中身だけ替える。
+  Future<String?> _askLocal(LocalPrompt local) {
+    _local?.answer(null);
+    _local = local;
+    if (_sheetOpen) {
+      _sheet.value = _SheetShown(local.prompt, busy: _processing);
+    } else {
+      _openSheet();
+    }
+    return local.reply;
+  }
+
+  /// 手元の案内を終える。窓に Bot の案内が無ければ閉じる。
+  void _endLocal() {
+    _local?.answer(null);
+    _local = null;
+    if (!mounted) return;
+    setState(() {});
+    _syncPrompt();
+  }
+
+  /// 宣言に要る入力を、Bot の案内と同じ文面で窓に出して答えてもらう。やめたら null。
+  /// 振った判定から選ぶとき（rollPick）は、もう振ってあるので、窓を閉じても聞き直す。
+  Future<AdventureAnswer?> _askNeed(AdventureNeed need) async {
+    final fixed = need.kind == 'rollMode' || need.kind == 'rollPick';
+    while (mounted) {
+      final local = LocalPrompt(
+        text: '>> ${need.title}',
+        choices: need.choices,
+        max: need.max,
+        input: need.kind == 'number'
+            ? 'number'
+            : need.freeText
+            ? 'text'
+            : '',
+        buttons: fixed ? const [] : const [cancelButton],
+      );
+      final reply = await _askLocal(local);
+      if (reply == null) {
+        if (need.kind == 'rollPick') continue;
+        return null;
+      }
+      if (reply == '?n') return null;
+      final answer = local.read(reply);
+      if (answer == null) continue;
+      if (need.kind == 'number' &&
+          num.tryParse(answer.values.firstOrNull ?? '') == null) {
+        continue;
+      }
+      return answer;
+    }
+    return null;
+  }
+
+  /// 選んだ入力を、宣言の確認に添える一行にする。
+  static String _pickText(AdventureNeed need, AdventureAnswer answer) {
+    final head = switch (need.kind) {
+      'number' => '目標値',
+      'targets' => '対象',
+      'dish' => '〈${need.category}〉',
+      'option' => '使用方法',
+      'rollMode' => '判定方法',
+      _ => need.title,
+    };
+    final labels = answer.text != null
+        ? [answer.text!]
+        : [
+            for (final v in answer.values)
+              need.choices
+                      .where((c) => c.value == v)
+                      .map((c) => c.label)
+                      .firstOrNull ??
+                  v,
+          ];
+    return '$head：${labels.join('、')}';
   }
 
   /// 宣言の操作を送る（現在地のエリアのチャンネルで処理される）。Bot の返事を読み直して画面を更新する。
@@ -395,9 +517,9 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
   }
 
   /// 宣言できることの1つを宣言する。採取なら、続けて採取できるように覚える。
-  /// 入力の情報が届いていれば（今の Bot）、入力と確認を手元の窓で済ませて、1回で宣言する。やめてもサーバーには何も送らない。
+  /// 入力の情報が届いていれば（今の Bot）、入力と確認を Bot の案内と同じ窓で手元で済ませて、1回で宣言する。やめてもサーバーには何も送らない。
   /// 届いていなければ（古い Bot・レシピなど）、これまでどおり ?dec 行動名 を送り、Bot の案内に答えながら宣言する。
-  /// [quick] なら確認の窓を出さない（「続けて採取する」）。
+  /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
   Future<void> _declare(String label, {bool quick = false}) async {
     if (isGatheringLabel(label)) _repeatGather = label;
     final info = _declarationOf(label);
@@ -408,67 +530,76 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       return;
     }
     _autoConfirm = false;
-    if (_sending) return;
+    if (_sending || _local != null) return;
     final request = AdventureDeclareRequest(label);
     final picks = <String>[];
     Future<bool> ask(AdventureNeed need) async {
-      final answer = await showAdventureNeed(context, need, heading: label);
+      final answer = await _askNeed(need);
       if (answer == null || !mounted) return false;
       request.answer(need, answer);
-      picks.add(adventureAnswerText(need, answer));
+      picks.add(_pickText(need, answer));
       return true;
     }
 
-    if (info.number &&
-        !await ask(
-          const AdventureNeed(
-            kind: 'number',
-            title: 'GMまたはエリア指定の目標値を入力してください。',
-          ),
-        )) {
-      return;
+    try {
+      if (info.number &&
+          !await ask(
+            const AdventureNeed(
+              kind: 'number',
+              title: 'GMまたはエリア指定の目標値を入力してください。',
+            ),
+          )) {
+        return;
+      }
+      if (info.targets != null && !await ask(info.targets!)) return;
+      for (final dish in info.dishes) {
+        if (!await ask(dish)) return;
+      }
+      if (info.options.isNotEmpty &&
+          !await ask(
+            AdventureNeed(
+              kind: 'option',
+              title: '使用方法を選択してください。',
+              choices: info.options,
+            ),
+          )) {
+        return;
+      }
+      if (info.rollChoices > 0 &&
+          !await ask(
+            AdventureNeed(
+              kind: 'rollMode',
+              title: '判定方法を選択してください。',
+              choices: [
+                const AdventureNeedChoice(value: 'normal', label: '通常の判定'),
+                AdventureNeedChoice(
+                  value: 'choose',
+                  label: '${info.rollChoices}回振って選ぶ',
+                ),
+              ],
+            ),
+          )) {
+        return;
+      }
+      if (!quick) {
+        // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
+        final local = LocalPrompt(
+          text: [
+            info.preview.isEmpty ? label : info.preview,
+            ...picks,
+          ].join('\n'),
+          kind: 'declaration',
+          buttons: const [
+            BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
+            cancelButton,
+          ],
+        );
+        if (await _askLocal(local) != '?y' || !mounted) return;
+      }
+      await _submitDeclaration(request);
+    } finally {
+      _endLocal();
     }
-    if (info.targets != null && !await ask(info.targets!)) return;
-    for (final dish in info.dishes) {
-      if (!await ask(dish)) return;
-    }
-    if (info.options.isNotEmpty &&
-        !await ask(
-          AdventureNeed(
-            kind: 'option',
-            title: '使用方法を選択してください。',
-            choices: info.options,
-          ),
-        )) {
-      return;
-    }
-    if (info.rollChoices > 0 &&
-        !await ask(
-          AdventureNeed(
-            kind: 'rollMode',
-            title: '判定方法を選択してください。',
-            choices: [
-              const AdventureNeedChoice(value: 'normal', label: '通常の判定'),
-              AdventureNeedChoice(
-                value: 'choose',
-                label: '${info.rollChoices}回振って選ぶ',
-              ),
-            ],
-          ),
-        )) {
-      return;
-    }
-    if (!quick) {
-      if (!mounted) return;
-      final ok = await showDeclarationConfirm(
-        context,
-        label: label,
-        preview: info.preview,
-        picks: picks,
-      );
-      if (!ok || !mounted) return;
-    }
-    await _submitDeclaration(request);
   }
 
   /// 宣言できることのうち、[label] のもの。読んでいなければ null。
@@ -480,23 +611,14 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
   }
 
   /// 集めた入力で、1回で宣言する（/api/adventure/declare）。サーバーが入力の不足を返したら（対象で使用方法が変わる・
-  /// 「N回振って選ぶ」の判定など）、窓で答えてもらって送り直す。処理結果は窓で見せる。
+  /// 「N回振って選ぶ」の判定など）、窓で答えてもらって送り直す。処理結果はログに出る。
   Future<void> _submitDeclaration(AdventureDeclareRequest request) async {
-    if (_sending) return;
-    _sending = true;
-    setState(() {});
     var fallback = false;
     try {
       for (var round = 0; round < 8; round++) {
-        final AdventureDeclareOutcome outcome;
-        try {
-          outcome = await widget.session.adventure.declare(
-            request,
-            appUserId: widget.session.userId,
-          );
-        } on ApiException catch (e) {
+        final outcome = await _postDeclaration(request);
+        if (outcome == null) {
           // 1回で宣言する API の無い古い Bot
-          if (e.statusCode != 404) rethrow;
           fallback = true;
           return;
         }
@@ -504,23 +626,14 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
         switch (outcome.status) {
           case 'done':
             _watchUntil = DateTime.now().add(_watchFor);
-            await _refresh(fresh: true);
-            // 所持金や回数が変わったので、宣言できることを読み直す（続けて採取できるかも、これで分かる）
-            await _loadChoices();
-            // 進行から探索・戦闘が始まったら、バトルの画面へ移っている
-            if (!mounted || (_status?.battle ?? false)) return;
-            _sending = false;
-            setState(() {});
-            final againLabel = _gatherAgainLabel == request.label
-                ? '続けて採取する'
-                : null;
-            final again = await showDeclarationResult(
-              context,
-              label: request.label,
-              log: outcome.log,
-              againLabel: againLabel,
-            );
-            if (again && mounted) await _gatherAgain();
+            _sending = true;
+            try {
+              await _refresh(fresh: true);
+              // 所持金や回数が変わったので、宣言できることを読み直す（続けて採取できるかも、これで分かる）
+              await _loadChoices();
+            } finally {
+              _sending = false;
+            }
             return;
           case 'need':
             final need = outcome.need;
@@ -528,14 +641,8 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
               _notice('宣言できませんでした。');
               return;
             }
-            // 振った判定から選ぶときは、もう振ってあるので、やめられない
-            final answer = await showAdventureNeed(
-              context,
-              need,
-              heading: request.label,
-              dismissible: need.kind != 'rollPick',
-            );
             // やめたら、サーバーには何も送らない
+            final answer = await _askNeed(need);
             if (answer == null || !mounted) return;
             request.answer(need, answer);
           case 'stepwise':
@@ -553,12 +660,35 @@ class _AdventurePageState extends State<AdventurePage> with SingleTickerProvider
       debugPrint('adventure declare error: $e');
       if (mounted) _notice(failureText('宣言できませんでした', e));
     } finally {
-      _sending = false;
-      if (mounted) setState(() {});
       // 1回で宣言できないものは、Bot の案内に答えながら宣言する
       if (fallback && mounted) {
+        _endLocal();
         _shownKey = null;
         await _send('?dec ${request.label}');
+      }
+    }
+  }
+
+  /// 宣言をサーバーに送る（送っているあいだは処理中にする）。宣言の API が無い古い Bot なら null。
+  Future<AdventureDeclareOutcome?> _postDeclaration(
+    AdventureDeclareRequest request,
+  ) async {
+    _sending = true;
+    setState(() {});
+    _syncPrompt();
+    try {
+      return await widget.session.adventure.declare(
+        request,
+        appUserId: widget.session.userId,
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    } finally {
+      _sending = false;
+      if (mounted) {
+        setState(() {});
+        _syncPrompt();
       }
     }
   }

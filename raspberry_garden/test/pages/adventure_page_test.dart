@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
+import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
@@ -405,7 +406,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('宿泊'));
     await _settle(tester, 10);
-    // 宣言の確認は手元の窓。処理予定（Bot が一覧と一緒に送ったもの）を出す
+    // 宣言の確認は手元で、Bot の案内と同じ窓（宣言・取消）。処理予定（Bot が一覧と一緒に送ったもの）を出す
+    expect(find.byType(BattlePromptSheet), findsOneWidget);
     expect(find.text('ゾルファ：宿泊・酒場宿\n対象：ゾルファ'), findsOneWidget);
     // 取消はサーバーに何も送らない
     await tester.tap(find.text('取消'));
@@ -421,11 +423,7 @@ void main() {
     expect(server.declares.single['label'], '宿泊・酒場宿（50ジルダ）');
     expect(server.declares.single['appUserId'], 'U1');
     expect(server.sent, isEmpty);
-    // 処理結果は返事のまま窓で見せる
-    expect(find.text('処理結果：宿泊・酒場宿（50ジルダ）'), findsOneWidget);
-    expect(find.text('ゾルファ：HP 10→20\nジルダ 100→50'), findsOneWidget);
-    await tester.tap(find.text('閉じる'));
-    await _settle(tester, 10);
+    // 処理結果はログに出る（結果の窓は出さない）
     expect(find.byType(BottomSheet), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
@@ -474,19 +472,22 @@ void main() {
 
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester, 10);
+    // 対象は Bot の案内と同じ窓・同じ文面で選ぶ
+    expect(find.text('>> 対象を選択してください。'), findsOneWidget);
     await tester.tap(find.text('ミナ'));
     await _settle(tester, 10);
-    expect(find.text('対象：ミナ'), findsOneWidget);
+    expect(find.textContaining('対象：ミナ'), findsOneWidget);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     expect(server.declares.single['targets'], ['ミナ']);
     // 対象で変わる使用方法は、サーバーに聞かれてから選ぶ
+    expect(find.text('>> 使用方法を選択してください。'), findsOneWidget);
     await tester.tap(find.text('ミナ, 素手'));
     await _settle(tester, 10);
     expect(server.declares.length, 2);
     expect(server.declares.last['targets'], ['ミナ']);
     expect(server.declares.last['option'], 1);
-    expect(find.text('ミナ：HP 5→15'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
@@ -512,7 +513,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('採取は、処理結果の窓の「続けて採取する」で確認なしに続けられる', (tester) async {
+  testWidgets('採取は、画面の「続けて採取する」で確認なしに1回で続けられる', (tester) async {
     final server = _Server()..choices = [_oneShot('採取・浜辺の貝殻')];
     tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1;
@@ -527,11 +528,12 @@ void main() {
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     expect(server.declares.length, 1);
-    await tester.tap(find.widgetWithText(FilledButton, '続けて採取する'));
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.tap(find.text('続けて採取する（浜辺の貝殻）'));
     await _settle(tester, 10);
-    // 2回目は確認の窓を出さずに宣言し、結果の窓を出す
+    // 2回目は確認の窓を出さずに宣言する
     expect(server.declares.length, 2);
-    expect(find.text('処理結果：採取・浜辺の貝殻'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());

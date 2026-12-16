@@ -309,7 +309,6 @@ class BattlePrompt {
 
   /// 窓の見出し（案内の種類ごと）。
   String get heading => switch (kind) {
-    'skills' => 'スキルを選択',
     'declare' => 'スキルを宣言',
     'target' => '対象選択',
     'other' => 'その他の処理',

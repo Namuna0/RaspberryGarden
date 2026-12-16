@@ -7,7 +7,6 @@ import '../api/battle_api.dart';
 import '../models/battle_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adventure/declaration_sheets.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
@@ -17,6 +16,7 @@ import '../widgets/battle/battle_phase_bar.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/battle_result_card.dart';
 import '../widgets/battle/battle_start_card.dart';
+import '../widgets/battle/local_prompt.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -183,6 +183,12 @@ class _BattlePageState extends State<BattlePage> {
   /// 宣言の入力を手元で集めているあいだ（スキル・対象などの窓を出している）。このあいだは案内の窓を自動で開かない。
   bool _declaring = false;
 
+  /// 宣言の入力で、いま窓に出している手元の案内（対象・実行の確認など）。
+  LocalPrompt? _local;
+
+  /// アプリが窓を閉じたか（閉じたのが人なら、手元の案内をやめる）。
+  bool _closedByApp = false;
+
   @override
   void initState() {
     super.initState();
@@ -250,7 +256,9 @@ class _BattlePageState extends State<BattlePage> {
           .toList();
       // 演出があるときに窓が開いていたら、先に窓を閉じてから再生する（敵の行動などが窓に隠れないように）。
       // 閉じ終わるまでは画面を前のままにして、演出と数字の変化を一緒に見せる。
-      if ((floats.isNotEmpty || fresh.isNotEmpty) && _sheetOpen) {
+      if ((floats.isNotEmpty || fresh.isNotEmpty) &&
+          _sheetOpen &&
+          _local == null) {
         _closeSheetForPlayback();
         await Future<void>.delayed(_sheetCloseDelay);
         if (!mounted) return;
@@ -433,6 +441,10 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 操作の窓に出す中身。Bot の案内があればそれ、無ければ今の状況でできる操作。
   _Shown _shownContent({bool busy = false}) {
+    final local = _local;
+    if (local != null) {
+      return _Shown(local.prompt, local.prompt.heading, busy: busy);
+    }
     final bot = _botPrompt;
     if (bot == null) return _Shown(_idleOperation(), '操作', busy: busy);
     return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading,
@@ -442,7 +454,14 @@ class _BattlePageState extends State<BattlePage> {
   /// 自分宛ての案内が来たら窓を開く（同じ案内は一度だけ自動で開く）。案内が消えたり他の人宛てに変わったら、自動で開いた窓は閉じる。
   /// 再生の途中は何もしない（再生が終わってから、もう一度ここで決める）。
   void _syncPrompt() {
-    if (!mounted || _declaring) return;
+    if (!mounted) return;
+    // 宣言の入力を手元で集めているあいだは、窓を開け閉めせず、処理中の印だけ変える
+    if (_declaring) {
+      if (_sheetOpen && _local != null) {
+        _sheet.value = _shownContent(busy: _processing);
+      }
+      return;
+    }
     final processing = _processing;
     if (_sheetOpen) {
       // 再生の途中でも、処理中の印は出す（押せないことを先に示す）。
@@ -499,6 +518,17 @@ class _BattlePageState extends State<BattlePage> {
     ).whenComplete(() {
       _sheetOpen = false;
       _sheetContext = null;
+      final byApp = _closedByApp;
+      _closedByApp = false;
+      final local = _local;
+      if (local == null || local.answered) return;
+      if (byApp) {
+        // 閉じているあいだに次の手元の案内が来たら、開き直す
+        if (mounted) _openSheet(auto: true);
+      } else {
+        // 人が窓を閉じたら、宣言をやめる（サーバーには何も送らない）
+        local.answer(null);
+      }
     });
   }
 
@@ -512,7 +542,10 @@ class _BattlePageState extends State<BattlePage> {
   void _closeSheet() {
     final sheet = _sheetContext;
     _sheetContext = null;
-    if (sheet != null && sheet.mounted) Navigator.of(sheet).pop();
+    if (sheet != null && sheet.mounted) {
+      _closedByApp = true;
+      Navigator.of(sheet).pop();
+    }
   }
 
   /// 「操作」を押したとき：窓を開く（閉じていれば）。
@@ -525,6 +558,13 @@ class _BattlePageState extends State<BattlePage> {
   /// 次の案内があれば、処理が終わったあと、もう一度窓を開く。それ以外の操作は窓を開いたままにして、
   /// 処理中の印は戦場の上の帯に出す（窓の並びを変えないため）。
   void _answer(String command) {
+    // 手元の案内（宣言の入力）で押したもの。実行処理（?y）は、窓を閉じて演出を見せる
+    final local = _local;
+    if (local != null) {
+      local.answer(command);
+      if (command == '?y') _closeSheet();
+      return;
+    }
     // ほかの人宛ての案内の操作は押せない（見るだけ）
     if (_botPrompt?.forMe == false) return;
     // スキルの一覧で選んだスキルは、対象などを手元で選んでから1回で宣言する
@@ -551,6 +591,11 @@ class _BattlePageState extends State<BattlePage> {
 
   /// 窓の入力欄の文字（?s 番号・数量など）を送る。窓は処理中の印を出して開いたままにする。
   void _answerText(String text) {
+    final local = _local;
+    if (local != null) {
+      local.answer('?s $text');
+      return;
+    }
     // ほかの人宛ての案内には答えない（見るだけ）
     if (_botPrompt?.forMe == false) return;
     _run('?s $text');
@@ -606,8 +651,9 @@ class _BattlePageState extends State<BattlePage> {
     await _send(command);
   }
 
-  /// スキルを宣言する。スキル・対象・消費・武器・属性・使用方法は手元の窓で選び、処理予定を確かめてから1回で宣言する。
-  /// 足りない入力はサーバーに聞く（聞くだけでは戦闘の状態は変わらない）。やめたら窓を閉じるだけで、何も送らない。
+  /// スキルを宣言する。スキル・対象・消費・武器・属性・使用方法は操作の窓（Bot の案内と同じ見た目）で選び、
+  /// 実行しますか？で確かめてから1回で宣言する。足りない入力はサーバーに聞く（聞くだけでは戦闘の状態は変わらない）。
+  /// 取消はスキルの一覧に戻るだけ、窓を閉じたら宣言をやめるだけで、どちらも何も送らない。
   /// [skill] は一覧で選んだスキル、[actor] は宣言するキャラクター（ターン取得で選んだとき）、[fallback] は宣言の機能が無い古いサーバーのときに送る操作。
   Future<void> _declare({
     String? skill,
@@ -616,50 +662,109 @@ class _BattlePageState extends State<BattlePage> {
   }) async {
     if (_declaring) return;
     _declaring = true;
-    _closeSheet();
-    final request = BattleDeclareRequest(skill: skill)..actor = actor;
+    var request = BattleDeclareRequest(skill: skill)..actor = actor;
     var sent = false;
+    // 宣言をやめたあとに Bot へ送る操作（行動終了・辞退、古いサーバーのときの操作）
+    String? after;
+    // スキルの詳細をもう窓で見せたか（見せたら、実行の確認では処理予定だけ出す）
+    var shownDetail = false;
     try {
       while (mounted) {
         final outcome = await _ask(request);
         if (outcome == null) {
           // 古いサーバー：Bot の案内で順に選ぶ
-          _declaring = false;
-          await _send(fallback);
+          after = fallback;
           return;
         }
         if (!mounted) return;
+        final name = outcome.actor;
         switch (outcome.status) {
           case 'need':
             final need = outcome.need!;
-            if (need.kind == 'skill' && need.choices.isEmpty) {
-              _notice(need.title);
-              return;
+            if (need.kind == 'skill') {
+              final local = LocalPrompt(
+                text: need.choices.isEmpty
+                    ? '$name\n現在使用できるスキルはありません。'
+                    : '$name\n>> 使用するスキルを選択してください。',
+                choices: need.choices,
+                buttons: [
+                  BattlePromptButton(
+                    label: need.decline.isEmpty ? '行動終了' : need.decline,
+                    command: '?n',
+                    style: 'danger',
+                  ),
+                ],
+              );
+              final reply = await _askLocal(local);
+              if (reply == null) return;
+              if (reply == '?n') {
+                // 行動終了・辞退は Bot に送る（Bot が自分の案内を出しているときだけ）
+                if (_botPrompt?.forMe == true) after = '?n';
+                return;
+              }
+              final answer = local.read(reply);
+              if (answer != null) request.answer(need, answer);
+              continue;
             }
-            final answer = await showAdventureNeed(
-              context,
-              need.toAdventureNeed(),
-              heading: outcome.actor,
+            final local = LocalPrompt(
+              text: '$name\n>> ${need.title}',
+              kind: 'declare',
+              choices: need.choices,
+              max: need.max,
+              typed: need.repeat,
+              input: need.number
+                  ? 'number'
+                  : need.freeText
+                  ? 'text'
+                  : '',
+              detail: need.detail,
+              buttons: const [cancelButton],
             );
-            if (answer == null) return;
+            final reply = await _askLocal(local);
+            if (reply == null) return;
+            if (reply == '?n') {
+              // 取消：スキルの一覧に戻る
+              request = BattleDeclareRequest()..actor = actor;
+              shownDetail = false;
+              continue;
+            }
+            final answer = local.read(reply);
+            if (answer == null) continue;
+            if (need.detail.isNotEmpty) shownDetail = true;
             request.answer(need, answer);
           case 'confirm':
-            final ok = await showDeclarationConfirm(
-              context,
-              label: outcome.actor.isEmpty
-                  ? outcome.skill
-                  : '${outcome.actor}：${outcome.skill}',
-              preview: outcome.preview,
+            final preview = outcome.preview;
+            final scheduled = preview.indexOf('✥処理予定');
+            final local = LocalPrompt(
+              text: '$name\n>> 実行しますか？',
+              kind: 'execute',
+              detail: shownDetail && scheduled > 0
+                  ? preview.substring(scheduled)
+                  : preview,
+              buttons: const [
+                BattlePromptButton(
+                  label: '実行処理',
+                  command: '?y',
+                  style: 'success',
+                ),
+                cancelButton,
+              ],
             );
-            if (!ok) return;
+            final reply = await _askLocal(local);
+            if (reply == null) return;
+            if (reply != '?y') {
+              // 取消：スキルの一覧に戻る
+              request = BattleDeclareRequest()..actor = actor;
+              shownDetail = false;
+              continue;
+            }
             request.confirm = true;
           case 'done':
             sent = true;
             return;
           case 'stepwise':
-            // 同じ対象を重ねて選ぶ宣言など：Bot の案内で順に選ぶ
-            _declaring = false;
-            await _send('?dec');
+            // Bot の案内で順に選ぶ
+            after = '?dec';
             return;
           default:
             _notice(outcome.message.isEmpty ? '宣言できませんでした' : outcome.message);
@@ -670,6 +775,8 @@ class _BattlePageState extends State<BattlePage> {
       debugPrint('battle declare error: $e');
       if (mounted) _notice(failureText('送信に失敗しました', e));
     } finally {
+      _local?.answer(null);
+      _local = null;
       _declaring = false;
       if (mounted) {
         // 宣言は処理し終えてから返事が来るので、すぐ読み直せば結果が見える（二重に送らないための待ちは要らない）
@@ -677,14 +784,28 @@ class _BattlePageState extends State<BattlePage> {
         if (mounted) {
           setState(() {});
           _syncPrompt();
+          if (after != null) unawaited(_send(after));
         }
       }
     }
   }
 
+  /// 手元の案内を操作の窓に出して、押したものを待つ。窓が開いていれば中身だけ替える。
+  Future<String?> _askLocal(LocalPrompt local) {
+    _local?.answer(null);
+    _local = local;
+    if (_sheetOpen) {
+      _sheet.value = _shownContent(busy: _processing);
+    } else {
+      _openSheet(auto: true);
+    }
+    return local.reply;
+  }
+
   /// 宣言をサーバーに聞く（送っているあいだは処理中にする）。宣言の機能が無い古いサーバーなら null。
   Future<BattleDeclareOutcome?> _ask(BattleDeclareRequest request) async {
     setState(() => _sending = true);
+    _syncPrompt();
     try {
       return await widget.session.battle.declare(
         request,
@@ -695,7 +816,10 @@ class _BattlePageState extends State<BattlePage> {
       rethrow;
     } finally {
       _sending = false;
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        _syncPrompt();
+      }
     }
   }
 

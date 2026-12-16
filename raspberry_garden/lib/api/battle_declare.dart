@@ -108,19 +108,6 @@ class BattleNeed {
 
   /// 同じ対象を重ねて選べる（選んだ回数だけ同じ値を送る）。
   final bool repeat;
-
-  /// 冒険の画面と同じ窓で選んでもらうための形。
-  AdventureNeed toAdventureNeed() => AdventureNeed(
-    kind: number ? 'number' : kind,
-    title: title,
-    choices: choices,
-    min: min,
-    max: max,
-    freeText: freeText,
-    detail: detail,
-    inputLabel: '数量',
-    repeat: repeat,
-  );
 }
 
 /// バトルの宣言の結果。status は need・confirm（preview が処理予定）・done・stepwise・error。
