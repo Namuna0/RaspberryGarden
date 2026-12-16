@@ -16,7 +16,24 @@ class AdventureApi {
     return AdventureStatus.fromJson(data);
   }
 
-  /// 宣言の操作（?dec・?s 番号・?y・?n）を送る。結果は現在地のエリアのチャンネルに出る。
+  /// 今宣言できること（チャンネルには何も出さない）。押したときに ?dec 行動名 を送る。
+  Future<AdventureChoices> choices({required String me}) async {
+    final data =
+        await _api.get('/api/adventure/choices', query: {'me': me})
+            as Map<String, dynamic>;
+    return AdventureChoices(
+      message: data['message']?.toString() ?? '',
+      choices: [
+        for (final c in data['choices'] as List<dynamic>? ?? [])
+          AdventureDeclaration(
+            label: (c as Map<String, dynamic>)['label']?.toString() ?? '',
+            area: c['area'] == true,
+          ),
+      ],
+    );
+  }
+
+  /// 宣言の操作（?dec・?dec 行動名・?s 番号・?y・?n）を送る。結果は現在地のエリアのチャンネルに出る。
   Future<void> command({
     required String command,
     required String appUserId,
@@ -59,4 +76,20 @@ class AdventureLog {
 
   final String channel;
   final List<DiscordMessage> messages;
+}
+
+/// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
+class AdventureChoices {
+  const AdventureChoices({required this.choices, this.message = ''});
+
+  final List<AdventureDeclaration> choices;
+  final String message;
+}
+
+/// 宣言できること1つ。label は一覧の名前（?dec に付けて送る）、area はエリア・施設の行動か。
+class AdventureDeclaration {
+  const AdventureDeclaration({required this.label, this.area = false});
+
+  final String label;
+  final bool area;
 }
