@@ -20,6 +20,9 @@ http.Response _json(Object? data, {int status = 200}) => http.Response.bytes(
 
 /// creation-data は creationTestData と同じ内容を返す。
 final _dataJson = {
+  // 初期所有品の記録先に選べるリストと、所持金にも入れられる硬貨
+  'storageLists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
+  'coins': {'ジルダ銅貨': 1, 'ジルダ銀貨': 12, 'ジルダ金貨': 144, 'ジルダ聖銀貨': 1728},
   // ルールの初期所有品（サーバーが返す）
   'startingItems': [
     {'name': 'ジルダ金貨', 'count': 3},
@@ -162,7 +165,11 @@ class _Server {
               }, status: 409);
             }
             created.add(body);
-            return _json({'loggedIn': true, 'name': body['name']});
+            return _json({
+              'loggedIn': true,
+              'name': body['name'],
+              'records': ['✥実行したコマンド\n✓ ?login 冒険者トニー', '【所持金】0→432'],
+            });
           case '/api/character/icon':
             final body = jsonDecode(req.body) as Map<String, dynamic>;
             icons.add(body);
@@ -366,13 +373,16 @@ void main() {
     await tester.tap(find.text('確認'));
     await _settle(tester);
     await tester.scrollUntilVisible(
-      find.text('《冒険者ギルドの証明書-ブロンズ-》×1'),
+      find.text('冒険者ギルドの証明書-ブロンズ-×1'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('初期所有品'), findsOneWidget);
-    expect(find.text('《ジルダ金貨》×3'), findsOneWidget);
-    expect(find.text('《封じられた精霊石》×30'), findsOneWidget);
+    expect(find.text('所持金：432ジルダ'), findsOneWidget);
+    expect(find.text('ジルダ金貨×3'), findsOneWidget);
+    expect(find.text('封じられた精霊石×30'), findsOneWidget);
+    // 硬貨のほかは、入れるリストを選ぶまで登録できない
+    expect(find.text('入れるリストを選んでください'), findsNWidgets(3));
   });
 
   testWidgets('確認で登録すると、Bot に作成を送り、作りかけを消す', (tester) async {
@@ -417,11 +427,18 @@ void main() {
     expect(server.created.single['exp'], 30);
     expect(server.created.single['det'], 30);
     expect(server.created.single['resourceAdds'], {'MP': 10});
-    // 登録（ログイン）の後に、顔アイコンを保存する
-    expect(server.icons, [
-      {'appUserId': 'U1', 'url': 'https://example.com/tony.png'},
+    // 装備の画面の最大値・初期所有品の記録先・顔アイコンも一緒に送る（Bot が ?set res・?coin・?stg・?set icon で登録する）
+    expect(server.created.single['resourceMax'], isA<Map<String, dynamic>>());
+    expect(server.created.single['items'], [
+      {'name': 'ジルダ金貨', 'count': 3, 'list': '所持金'},
+      {'name': '精霊石', 'count': 20, 'list': '素材'},
+      {'name': '封じられた精霊石', 'count': 30, 'list': '素材'},
     ]);
-    expect(find.text('《冒険者トニー》を登録しました'), findsOneWidget);
+    expect(server.created.single['iconUrl'], 'https://example.com/tony.png');
+    expect(server.icons, isEmpty);
+    // 結果の窓に、実行したコマンドと表示を出す
+    expect(find.text('「冒険者トニー」を登録しました'), findsOneWidget);
+    expect(find.textContaining('?login 冒険者トニー', findRichText: true), findsOneWidget);
     await tester.tap(find.text('とじる'));
     await _settle(tester);
     expect(created, '冒険者トニー');

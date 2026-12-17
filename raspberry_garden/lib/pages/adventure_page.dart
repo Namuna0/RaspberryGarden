@@ -766,10 +766,16 @@ class _AdventurePageState extends State<AdventurePage>
             fallback = true;
             return null;
           default:
-            _notice(
-              outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message,
-            );
+            final reason = outcome.message.isEmpty
+                ? '宣言できませんでした。'
+                : outcome.message;
             unawaited(_loadChoices());
+            // 記録の途中で断られたときは、何を記録して何を取り消したかを窓で見せる
+            if (outcome.records.isNotEmpty) {
+              await _showFailure(reason, outcome.records);
+            } else {
+              _notice(reason);
+            }
             return null;
         }
       }
@@ -785,6 +791,26 @@ class _AdventurePageState extends State<AdventurePage>
       }
     }
     return null;
+  }
+
+  /// 宣言できなかった理由と、記録の内容（実行したコマンド・取り消したコマンドの表示）を窓で見せる。
+  Future<void> _showFailure(String reason, List<String> records) async {
+    if (!mounted) return;
+    _endLocal();
+    await askLocal(
+      LocalPrompt(
+        text: ['✥宣言できませんでした', reason, ...records].join('\n\n'),
+        kind: 'result',
+        buttons: const [
+          BattlePromptButton(
+            label: '閉じる',
+            command: '?n',
+            style: 'secondary',
+          ),
+        ],
+      ),
+    );
+    _endLocal();
   }
 
   /// 宣言をサーバーに送る（送っているあいだは処理中にする）。

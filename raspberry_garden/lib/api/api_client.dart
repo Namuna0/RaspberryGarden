@@ -6,12 +6,15 @@ import 'package:http/http.dart' as http;
 
 /// Bot の API が失敗したときの例外。message はそのまま利用者に見せてよい文章。
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
+  const ApiException(this.message, {this.statusCode, this.data});
 
   final String message;
 
   /// サーバーが返した状態の番号。つながらなかった・返事が無かったときは null。
   final int? statusCode;
+
+  /// サーバーが失敗と一緒に返した JSON（記録できたところまでの内容など）。無ければ null。
+  final Map<String, dynamic>? data;
 
   @override
   String toString() => message;
@@ -79,7 +82,11 @@ class ApiClient {
 
   Object? _decode(http.Response res) {
     if (res.statusCode != 200) {
-      throw ApiException(_messageOf(res), statusCode: res.statusCode);
+      throw ApiException(
+        _messageOf(res),
+        statusCode: res.statusCode,
+        data: _dataOf(res),
+      );
     }
     try {
       final text = _textOf(res);
@@ -92,6 +99,15 @@ class ApiClient {
 
 /// 本文は常に UTF-8 として読む（ヘッダーの charset に頼らない）。
 String _textOf(http.Response res) => utf8.decode(res.bodyBytes);
+
+/// 失敗の返事の JSON（オブジェクトでなければ null）。
+Map<String, dynamic>? _dataOf(http.Response res) {
+  try {
+    final data = jsonDecode(_textOf(res));
+    if (data is Map<String, dynamic>) return data;
+  } catch (_) {}
+  return null;
+}
 
 /// サーバーが {"message": "..."} を返していれば、それを使う。無ければ通信の失敗として文章を作る。
 String _messageOf(http.Response res) {

@@ -6,6 +6,9 @@ import 'package:raspberry_garden/models/character_creation.dart';
 
 /// テスト用の一覧（Bot の /api/character/creation-data と同じ形）。
 CreationData creationTestData() => CreationData.fromJson({
+  // 初期所有品の記録先に選べるリストと、所持金にも入れられる硬貨
+  'storageLists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
+  'coins': {'ジルダ銅貨': 1, 'ジルダ銀貨': 12, 'ジルダ金貨': 144, 'ジルダ聖銀貨': 1728},
   // ルールの初期所有品（サーバーが返す）
   'startingItems': [
     {'name': 'ジルダ金貨', 'count': 3},
@@ -250,7 +253,8 @@ CharacterDraft tonyDraft(CreationData data) => CharacterDraft()
   ..extraClasses = ['ナイト', 'ソルジャー']
   ..appliedClasses = ['ナイト', 'ソルジャー']
   ..classSkills = ['スラッシュ', 'ブロッキング']
-  ..raceSkills = ['ハイランダー'];
+  ..raceSkills = ['ハイランダー']
+  ..itemLists = {'精霊石': '素材', '封じられた精霊石': '素材'};
 
 void main() {
   test('クラスのスキルと共通スキルを分け、習得条件を満たすものだけ出す', () {
@@ -499,6 +503,17 @@ void main() {
     ]);
     // 設定クラスが習得クラスに無い（ソルジャー）ので、登録できない
     expect(sheet.canRegister, isFalse);
+
+    // ライフパスは2つ、初期所有品は全部のリストを選ぶ（?set sta・?stg で登録するので、登録できない）
+    final other = tonyDraft(data)
+      ..lifePaths = ['勤勉']
+      ..itemLists.remove('精霊石');
+    sheet = CreationSheet(other, data);
+    expect(sheet.checks.where((c) => !c.ok).map((c) => c.label), [
+      'ライフパス',
+      '初期所有品の記録先',
+    ]);
+    expect(sheet.canRegister, isFalse);
   });
 
   test('ステータスの文と登録の要求', () {
@@ -536,6 +551,29 @@ void main() {
       'racePercent': 110,
     });
     expect(((req['elements'] as Map)['dark'] as Map)['base'], 0);
+    // 装備の画面の最大値（?set res）と、初期所有品の記録先（硬貨は選ぶまでは所持金）
+    expect(req['resourceMax'], {
+      'HP': sheet.hp,
+      'SP': sheet.sp,
+      'SAN': sheet.san,
+      'MP': sheet.mp,
+    });
+    expect(req['items'], [
+      {'name': 'ジルダ金貨', 'count': 3, 'list': '所持金'},
+      {'name': '精霊石', 'count': 20, 'list': '素材'},
+      {'name': '封じられた精霊石', 'count': 30, 'list': '素材'},
+    ]);
+    expect(req.containsKey('iconUrl'), isFalse);
+    expect(sheet.startingZilda, 432);
+    // 硬貨もリストに入れられる。選んだリストは作りかけに残る
+    final draft = tonyDraft(data)..itemLists['ジルダ金貨'] = '貴重品';
+    expect(CreationSheet(draft, data).startingZilda, 0);
+    expect(
+      CharacterDraft.fromJson(
+        jsonDecode(jsonEncode(draft.toJson())) as Map<String, dynamic>,
+      ).itemLists['ジルダ金貨'],
+      '貴重品',
+    );
   });
 
   test('ライフパスと出身地の効果を、経験値・決意・リソースの最大値・スキルに反映する', () {
