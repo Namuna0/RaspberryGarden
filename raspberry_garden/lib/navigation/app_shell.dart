@@ -144,6 +144,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           sections: const [
             CharacterSection('ステータス', '/api/character/status'),
             CharacterSection('リソース', '/api/character/resources'),
+            // 特殊ステート（宿回数・クエスト回数・行動不能）は ?show apsta と同じ内容を別に読む
+            CharacterSection('特殊ステート', '/api/character/appstate'),
           ],
           editor: const StatusEditor(),
           showIcon: true,
