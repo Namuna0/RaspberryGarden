@@ -620,6 +620,73 @@ class _BattlePageState extends State<BattlePage>
         list: list,
       );
 
+  /// 全滅ロール：確かめてから行い、ダイスロールと記録した内容を窓で見せる。
+  /// 戦闘は閉じて、パーティーの全員の結果を記録する（記録できなければ戻して、その理由を見せる）。
+  Future<void> _wipeRoll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('全滅ロールを行いますか？'),
+        content: const Text(
+          '戦闘を終了して1d6を振り、パーティー全員の結果'
+          '（経験値・決意・ジルダ・状態・現在地など）を記録します。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('やめる'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('振る'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _sending = true;
+    setState(() {});
+    _syncPrompt();
+    WipeRollOutcome outcome;
+    try {
+      outcome = await widget.session.battle.wipe(
+        appUserId: widget.session.userId,
+      );
+    } catch (e) {
+      debugPrint('wipe roll error: $e');
+      _sending = false;
+      if (!mounted) return;
+      setState(() {});
+      _syncPrompt();
+      _notice(failureText('全滅ロールを送れませんでした', e));
+      return;
+    }
+    _sending = false;
+    await _refresh(fresh: true);
+    if (!mounted) return;
+    try {
+      await askLocal(
+        LocalPrompt(
+          text: outcome.text,
+          kind: 'result',
+          buttons: const [
+            BattlePromptButton(
+              label: '閉じる',
+              command: '?n',
+              style: 'secondary',
+            ),
+          ],
+        ),
+      );
+    } finally {
+      endLocalPrompt();
+      if (mounted) {
+        setState(() {});
+        _syncPrompt();
+      }
+    }
+  }
+
   /// 記録待ちの入手（ドロップなど）の記録先を、窓で選んでもらって記録する。記録したら、その内容を窓で見せる。
   Future<void> _openGains() async {
     if (_declaring || filingGains || localPrompt != null) return;
@@ -919,6 +986,7 @@ class _BattlePageState extends State<BattlePage>
             result: _status.result,
             pending: _status.gains,
             onFile: _processing || filingGains ? null : _openGains,
+            onWipeRoll: _processing || localPrompt != null ? null : _wipeRoll,
           ),
         ),
       );

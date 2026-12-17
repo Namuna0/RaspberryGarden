@@ -154,6 +154,7 @@ final chatCommandCatalog = <CommandCategory>[
   CommandCategory('キャラクター', [
     _typed('ログイン', '?login', 'キャラクター名でログインする', '?login [キャラクター名]'),
     _plain('ステータスを表示', '?show sta', 'キャラクターのステータスを表示する'),
+    _plain('特殊ステートを表示', '?show apsta', '宿回数・クエスト回数・行動不能を表示する'),
     _typed(
       '顔アイコンを設定',
       '?set icon',

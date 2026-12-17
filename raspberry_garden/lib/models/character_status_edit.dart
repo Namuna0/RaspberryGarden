@@ -160,3 +160,22 @@ String statusListCommand(String list, String name, {required bool add}) =>
 /// ?sta ディスティニースパイク 名前 増減個数
 String spikeCommand(String name, int amount) =>
     '?sta $statusSpike $name $amount';
+
+/// 日ごとの特殊ステートの見出し（宿回数・クエスト回数・行動不能）。
+const statusDailyHeading = '特殊ステート';
+
+/// 特殊ステートの回数のラベル → 増減のコマンド（?inn・?quest 増減回数。残りの回数が増減する）。
+const statusDailyCommands = {'宿回数': '?inn', 'クエスト回数': '?quest'};
+
+/// 特殊ステートの行動不能のラベル（?down on・?down off）。
+const statusDown = '行動不能';
+
+/// 「残り2/3」の残りの回数。
+int? readRemaining(String value) =>
+    int.tryParse(RegExp(r'残り(-?\d+)').firstMatch(value)?.group(1) ?? '');
+
+/// 行動不能か（「なし」でなければ行動不能）。
+bool readDown(String value) => value.trim().isNotEmpty && value.trim() != 'なし';
+
+/// ?down on ・ ?down off
+String downCommand(bool on) => '?down ${on ? 'on' : 'off'}';

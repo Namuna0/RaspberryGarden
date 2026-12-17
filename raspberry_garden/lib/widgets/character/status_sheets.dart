@@ -370,3 +370,48 @@ class StatusRemoveSheet extends StatelessWidget {
     );
   }
 }
+
+/// コマンドを1つ送るだけの窓（説明と、送るボタン）。特殊ステートの行動不能の切り替えなど。
+class StatusCommandSheet extends StatelessWidget {
+  const StatusCommandSheet({
+    super.key,
+    required this.actions,
+    required this.title,
+    required this.hint,
+    required this.label,
+    required this.command,
+    this.style = 'primary',
+  });
+
+  final CharacterActions actions;
+  final String title;
+  final String hint;
+  final String label;
+  final String command;
+  final String style;
+
+  @override
+  Widget build(BuildContext context) {
+    return SheetShell(
+      title: title,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(hint, style: sheetHint),
+          const SizedBox(height: 12),
+          BattlePillButton(
+            label: label,
+            style: style,
+            onTap: actions.busy
+                ? null
+                : () {
+                    Navigator.of(context).pop();
+                    actions.send(command);
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+}

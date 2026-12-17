@@ -63,6 +63,8 @@ class StatusEditor extends CharacterEditor {
       'リソース' =>
         statusResourceMaxLabels.contains(label) ||
             statusResourceCommands.containsKey(label),
+      statusDailyHeading =>
+        statusDailyCommands.containsKey(label) || label == statusDown,
       _ => false,
     };
   }
@@ -226,6 +228,31 @@ class StatusEditor extends CharacterEditor {
             integer('$name加算', parts[i + 4]),
         ],
         command: resourceRateCommand,
+      );
+    }
+    if (tap.heading == statusDailyHeading) {
+      if (label == statusDown) {
+        final down = readDown(tap.value);
+        return StatusCommandSheet(
+          actions: actions,
+          title: statusDown,
+          hint: down
+              ? '今は行動不能です（${tap.value}）。行動不能を解除します（?down off）。'
+              : '次の日（日本時間の午前6時）まで行動不能にします（?down on）。',
+          label: down ? '解除する' : '行動不能にする',
+          style: down ? 'primary' : 'danger',
+          command: downCommand(!down),
+        );
+      }
+      final command = statusDailyCommands[label];
+      final current = readRemaining(tap.value);
+      if (command == null || current == null) return null;
+      return StatusTargetSheet(
+        actions: actions,
+        title: '$labelの残り',
+        current: current,
+        hint: '今日の残りは $current 回です（日本時間の午前6時に戻ります）。新しい残りの回数にします。',
+        command: (target) => deltaCommand(command, current, target),
       );
     }
     if (statusResourceCommands[label] case final command?) {
