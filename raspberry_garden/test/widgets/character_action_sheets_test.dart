@@ -173,8 +173,8 @@ void main() {
         _actions(sent, texts: {statusPath: _status}),
       ),
     );
-    // 押せるのは設定クラスの見出しと、そのクラスだけ。
-    expect(find.byIcon(Icons.edit_rounded), findsNWidgets(2));
+    // 押せるのは一覧の見出しと名前（習得クラス・設定クラス・習得スキル）。名前の欄は押せない。
+    expect(find.byIcon(Icons.edit_rounded), findsNWidgets(9));
 
     await tester.tap(find.text('設定クラス'));
     await tester.pumpAndSettle();
@@ -200,9 +200,9 @@ void main() {
     );
     await tester.pumpWidget(_host(_status, const StatusEditor(), actions));
 
-    // 「剣士」は習得クラスの行にもあるので、設定クラスの札（押せる方）を押す。
+    // 「剣士」は習得クラスの行にもあるので、設定クラスの札（後の方）を押す。
     await tester.tap(
-      find.ancestor(of: find.text('剣士'), matching: find.byType(InkWell)),
+      find.ancestor(of: find.text('剣士').last, matching: find.byType(InkWell)),
     );
     await tester.pumpAndSettle();
     expect(find.text('設定クラス：剣士'), findsOneWidget);
@@ -215,7 +215,7 @@ void main() {
     ]);
 
     await tester.tap(
-      find.ancestor(of: find.text('剣士'), matching: find.byType(InkWell)),
+      find.ancestor(of: find.text('剣士').last, matching: find.byType(InkWell)),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('外す'));
