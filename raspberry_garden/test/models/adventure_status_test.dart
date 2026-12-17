@@ -322,4 +322,17 @@ void main() {
     expect(foreignCurrencyOf('《トマト》：1ジルダ'), isNull);
     expect(facilityBlockedReason(detail), contains('「フィファナ」'));
   });
+
+  test('フィファナの料金も読み、通貨を見せる', () {
+    const choices = [
+      BattleChoice(value: '購入・市場・リンゴ×1（2フィファナ）', label: '購入・市場・リンゴ×1（2フィファナ）'),
+    ];
+    final apple = choicesForFacility(
+      choices,
+      facility: '市場',
+      action: '購入',
+      area: 'ヒエルヘルタ果園',
+    ).single;
+    expect((apple.title, apple.price, apple.unit), ('リンゴ×1', 2, 'フィファナ'));
+  });
 }

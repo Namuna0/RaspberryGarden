@@ -2330,7 +2330,7 @@ class _ChoiceTile extends StatelessWidget {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        '${choice.price} ジルダ',
+                        '${choice.price} ${choice.unit}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,

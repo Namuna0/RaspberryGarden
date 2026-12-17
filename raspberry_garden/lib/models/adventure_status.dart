@@ -289,13 +289,21 @@ enum AdventureChoiceKind {
 
 /// 宣言できる手段の1つ。value は ?s に渡す番号。
 class AdventureChoice {
-  const AdventureChoice({required this.value, required this.title, this.price});
+  const AdventureChoice({
+    required this.value,
+    required this.title,
+    this.price,
+    this.unit = 'ジルダ',
+  });
 
   final String value;
   final String title;
 
-  /// 料金（ジルダ）。無料なら null。
+  /// 料金。無料なら null。
   final int? price;
+
+  /// 料金の通貨（ジルダ、またはフィファナ。フィファナは《フィファナ霊貨》で払う）。
+  final String unit;
 }
 
 /// 同じ種類・同じ施設の手段をまとめたもの。
@@ -313,7 +321,7 @@ class AdventureChoiceGroup {
   final List<AdventureChoice> choices;
 }
 
-final _price = RegExp(r'（(\d+)ジルダ）$');
+final _price = RegExp(r'（(\d+)(ジルダ|フィファナ)）$');
 
 /// 宣言の一覧を、種類（と施設）ごとにまとめる。並びは宿泊・お店・進行・採取・捕獲・スキルの順。
 /// 名前の頭（「宿泊・酒場宿」「購入・市場・ポーション×1」「進行・…」「採取…」「捕獲・…」）で見分け、
@@ -323,9 +331,11 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
   for (final c in choices) {
     var label = c.label.trim();
     int? price;
+    var unit = 'ジルダ';
     final m = _price.firstMatch(label);
     if (m != null) {
       price = int.tryParse(m.group(1)!);
+      unit = m.group(2)!;
       label = label.substring(0, m.start);
     }
     final parts = label.split('・');
@@ -393,7 +403,14 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
     };
     groups
         .putIfAbsent((kind, title), () => [])
-        .add(AdventureChoice(value: c.value, title: name, price: price));
+        .add(
+          AdventureChoice(
+            value: c.value,
+            title: name,
+            price: price,
+            unit: unit,
+          ),
+        );
   }
   final entries = groups.entries.toList();
   // 種類の順に並べる（同じ種類の中は、届いた順のまま）
@@ -517,8 +534,7 @@ String facilityBlockedReason(
   if (message.trim().isNotEmpty) return message.trim();
   final currency = foreignCurrencyOf(detail);
   if (currency != null) {
-    return '料金が「$currency」で書かれています。Bot が自動で支払えるのはジルダだけなので、'
-        '今は宣言できません。';
+    return '料金が「$currency」で書かれた、この行動は、まだ自動では支払えません。';
   }
   return '今は宣言できません（ジルダが足りない・条件を満たしていない、または自動では扱えない内容です）。';
 }
@@ -593,9 +609,11 @@ List<AdventureChoice> choicesForFacility(
   for (final c in choices) {
     var label = c.label.trim();
     int? price;
+    var unit = 'ジルダ';
     final m = _price.firstMatch(label);
     if (m != null) {
       price = int.tryParse(m.group(1)!);
+      unit = m.group(2)!;
       label = label.substring(0, m.start);
     }
     final parts = label.split('・');
@@ -622,7 +640,9 @@ List<AdventureChoice> choicesForFacility(
         }
     }
     if (title != null) {
-      result.add(AdventureChoice(value: c.value, title: title, price: price));
+      result.add(
+        AdventureChoice(value: c.value, title: title, price: price, unit: unit),
+      );
     }
   }
   return result;
