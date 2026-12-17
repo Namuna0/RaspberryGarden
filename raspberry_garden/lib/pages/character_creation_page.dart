@@ -1041,19 +1041,25 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
             const SizedBox(height: 10),
             _EffectLine('${item.name}×${item.count}', strong: true),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final list in sheet.data.itemLists(item.name))
-                  PetalChip(
-                    label: list,
-                    selected: sheet.itemList(item.name) == list,
-                    onTap: () =>
-                        _change(() => _draft.itemLists[item.name] = list),
-                  ),
-              ],
-            ),
+            if (sheet.data.fixedItemLists[item.name] case final fixed?)
+              Text(
+                '$fixed に入ります（自動）',
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final list in sheet.data.itemLists(item.name))
+                    PetalChip(
+                      label: list,
+                      selected: sheet.itemList(item.name) == list,
+                      onTap: () =>
+                          _change(() => _draft.itemLists[item.name] = list),
+                    ),
+                ],
+              ),
             if (sheet.itemList(item.name) == null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

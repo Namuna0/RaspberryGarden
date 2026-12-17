@@ -383,8 +383,10 @@ void main() {
     expect(find.text('現在位置：アルゼーペン'), findsOneWidget);
     expect(find.text('ジルダ金貨×3'), findsOneWidget);
     expect(find.text('封じられた精霊石×30'), findsOneWidget);
-    // 硬貨のほかは、入れるリストを選ぶまで登録できない
-    expect(find.text('入れるリストを選んでください'), findsNWidgets(3));
+    // ジルダ金貨は所持金、精霊石・封じられた精霊石・冒険者ギルドの証明書は貴重品に、選ばなくても入る
+    expect(find.text('所持金 に入ります（自動）'), findsOneWidget);
+    expect(find.text('貴重品 に入ります（自動）'), findsNWidgets(3));
+    expect(find.text('入れるリストを選んでください'), findsNothing);
   });
 
   testWidgets('確認で登録すると、Bot に作成を送り、作りかけを消す', (tester) async {
@@ -433,8 +435,8 @@ void main() {
     expect(server.created.single['resourceMax'], isA<Map<String, dynamic>>());
     expect(server.created.single['items'], [
       {'name': 'ジルダ金貨', 'count': 3, 'list': '所持金'},
-      {'name': '精霊石', 'count': 20, 'list': '素材'},
-      {'name': '封じられた精霊石', 'count': 30, 'list': '素材'},
+      {'name': '精霊石', 'count': 20, 'list': '貴重品'},
+      {'name': '封じられた精霊石', 'count': 30, 'list': '貴重品'},
     ]);
     expect(server.created.single['iconUrl'], 'https://example.com/tony.png');
     expect(server.icons, isEmpty);

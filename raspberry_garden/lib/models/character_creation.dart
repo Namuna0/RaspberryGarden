@@ -45,6 +45,14 @@ const creationMaxLifePaths = 2;
 
 /// 硬貨の記録先に選べる「所持金」（?coin で記録する）。
 const creationWalletChoice = '所持金';
+
+/// 記録先が決まっている初期所有品（選ばなくても、この記録先に入れる）。サーバーが送らないときに使う。
+const creationFixedItemLists = {
+  'ジルダ金貨': creationWalletChoice,
+  '精霊石': '貴重品',
+  '封じられた精霊石': '貴重品',
+  '冒険者ギルドの証明書-ブロンズ-': '貴重品',
+};
 const creationMaxRaceSkills = 3;
 const creationMaxClassSkills = 7;
 const creationMaxExtraClasses = 2;
@@ -442,6 +450,7 @@ class CreationData {
     this.storageLists = const [],
     this.coins = const {},
     this.startArea = '',
+    this.fixedItemLists = creationFixedItemLists,
   });
 
   factory CreationData.fromJson(Map<String, dynamic> json) {
@@ -464,6 +473,12 @@ class CreationData {
       storageLists: _strings(json['storageLists']).toList(),
       coins: _bonuses(json['coins']),
       startArea: json['startArea']?.toString() ?? '',
+      fixedItemLists: switch (json['fixedItemLists']) {
+        final Map<String, dynamic> m => {
+          for (final e in m.entries) e.key: e.value.toString(),
+        },
+        _ => creationFixedItemLists,
+      },
     );
   }
 
@@ -484,6 +499,9 @@ class CreationData {
 
   /// 作成したキャラクターの現在位置（Bot が登録のときに ?set area で登録する）。
   final String startArea;
+
+  /// 記録先が決まっている初期所有品（アイテムの名前 → 記録先）。プレイヤーは選ばない。
+  final Map<String, String> fixedItemLists;
 
   /// そのアイテムの記録先に選べるもの（硬貨は「所持金」も）。
   List<String> itemLists(String item) => [
@@ -970,6 +988,7 @@ class CreationSheet {
 
   /// 初期所有品の記録先（選んでいないもの・選べないものは null）。硬貨は、選ぶまでは「所持金」。
   String? itemList(String item) {
+    if (data.fixedItemLists[item] case final fixed?) return fixed;
     final lists = data.itemLists(item);
     final chosen =
         draft.itemLists[item] ??
