@@ -1392,16 +1392,16 @@ void main() {
     await _settle(tester, 10);
 
     expect(find.text('ほかの方が宣言しています。終わるまで少しお待ちください。'), findsOneWidget);
-    await tester.tap(find.text('宣言の案内を閉じる'));
+    await tester.tap(find.text('緊急停止'));
     await _settle(tester, 5);
     // やめれば何も送らない
     await tester.tap(find.text('やめる'));
     await _settle(tester, 5);
     expect(server.sent, isEmpty);
 
-    await tester.tap(find.text('宣言の案内を閉じる'));
+    await tester.tap(find.text('緊急停止'));
     await _settle(tester, 5);
-    await tester.tap(find.text('閉じる'));
+    await tester.tap(find.text('停止する'));
     await _settle(tester);
     expect(server.sent, ['?dec close']);
     expect(find.text('ほかの方が宣言しています。終わるまで少しお待ちください。'), findsNothing);

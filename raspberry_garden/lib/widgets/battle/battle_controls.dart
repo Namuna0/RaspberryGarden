@@ -25,7 +25,8 @@ class BattleLogButton extends StatelessWidget {
   }
 }
 
-/// 「戦闘を終了」（緊急用）。目立たない小さな文字にして、誤って押さないようにする。
+/// 「緊急停止」（通常のルールの操作ではない、止まってしまったときの戦闘の打ち切り）。
+/// 目立たない小さな文字にして、誤って押さないようにする。
 /// 押すと確認を出す（確認は画面側）。
 class BattleEmergencyClose extends StatelessWidget {
   const BattleEmergencyClose({super.key, required this.onTap});
@@ -37,7 +38,7 @@ class BattleEmergencyClose extends StatelessWidget {
     return TextButton.icon(
       onPressed: onTap,
       icon: const Icon(Icons.power_settings_new_rounded, size: 14),
-      label: const Text('戦闘を終了'),
+      label: const Text('緊急停止'),
       style: TextButton.styleFrom(
         foregroundColor: AppColors.inkSoft,
         visualDensity: VisualDensity.compact,
