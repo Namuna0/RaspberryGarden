@@ -987,6 +987,43 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('進行ロールの前に市場の「購入」を押すと、理由と「進行ロールを宣言する」を出し、手動の入力は勧めない', (tester) async {
+    final server = _Server()..choices = [_oneShot('進行・エンカウント')];
+    final area = server.adventure['area'] as Map<String, dynamic>;
+    area['facilities'] = [
+      {
+        'name': '市場',
+        'actions': ['購入'],
+        'details': [
+          {
+            'name': '購入',
+            'text': '【宣言条件】進行ロール達成後\n《トマト》：1ジルダ',
+            'destinations': <Object?>[],
+          },
+        ],
+      },
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('購入'), 200);
+    await tester.pump();
+    await tester.tap(find.text('購入'));
+    await _settle(tester, 10);
+    expect(find.textContaining('進行ロールを達成すると宣言できます'), findsOneWidget);
+    expect(find.text('ログで宣言する'), findsNothing);
+    await tester.tap(find.text('進行ロールを宣言する'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['label'], '進行・エンカウント');
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('共通商店はボタンで開き、店の「購入」から品を選べる', (tester) async {
     final server = _Server()
       ..adventure = _adventure(commonShop: true)

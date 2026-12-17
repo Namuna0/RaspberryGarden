@@ -497,6 +497,20 @@ const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治
 
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
 /// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
+/// 行動の説明に「進行ロール達成後」の宣言条件があるか。
+bool needsProgressRoll(String detail) => detail.contains('進行ロール達成後');
+
+/// 施設の行動が、今は宣言できない理由（宣言できることの一覧に無いとき）。
+/// 説明の宣言条件と、Bot が一覧と一緒に送った理由（[message]）から作る。
+String facilityBlockedReason(String detail, {String message = ''}) {
+  if (needsProgressRoll(detail)) {
+    return 'このエリアで進行ロールを達成すると宣言できます。先に進行ロールを宣言してください。'
+        '（Bot を起動し直したときも、進行ロールからやり直しになります）';
+  }
+  if (message.trim().isNotEmpty) return message.trim();
+  return '今は宣言できません（ジルダが足りない・条件を満たしていない、または自動では扱えない内容です）。';
+}
+
 List<AdventureChoice> choicesForFacility(
   List<BattleChoice> choices, {
   required String facility,
