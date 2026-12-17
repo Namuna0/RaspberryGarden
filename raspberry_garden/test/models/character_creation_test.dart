@@ -9,6 +9,7 @@ CreationData creationTestData() => CreationData.fromJson({
   // 初期所有品の記録先に選べるリストと、所持金にも入れられる硬貨
   'storageLists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
   'coins': {'ジルダ銅貨': 1, 'ジルダ銀貨': 12, 'ジルダ金貨': 144, 'ジルダ聖銀貨': 1728},
+  'startArea': 'アルゼーペン',
   // ルールの初期所有品（サーバーが返す）
   'startingItems': [
     {'name': 'ジルダ金貨', 'count': 3},

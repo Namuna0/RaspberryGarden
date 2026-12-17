@@ -23,6 +23,7 @@ final _dataJson = {
   // 初期所有品の記録先に選べるリストと、所持金にも入れられる硬貨
   'storageLists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
   'coins': {'ジルダ銅貨': 1, 'ジルダ銀貨': 12, 'ジルダ金貨': 144, 'ジルダ聖銀貨': 1728},
+  'startArea': 'アルゼーペン',
   // ルールの初期所有品（サーバーが返す）
   'startingItems': [
     {'name': 'ジルダ金貨', 'count': 3},
@@ -379,6 +380,7 @@ void main() {
     );
     expect(find.text('初期所有品'), findsOneWidget);
     expect(find.text('所持金：432ジルダ'), findsOneWidget);
+    expect(find.text('現在位置：アルゼーペン'), findsOneWidget);
     expect(find.text('ジルダ金貨×3'), findsOneWidget);
     expect(find.text('封じられた精霊石×30'), findsOneWidget);
     // 硬貨のほかは、入れるリストを選ぶまで登録できない

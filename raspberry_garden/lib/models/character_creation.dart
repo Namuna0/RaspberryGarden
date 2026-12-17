@@ -441,6 +441,7 @@ class CreationData {
     this.startingItems = const [],
     this.storageLists = const [],
     this.coins = const {},
+    this.startArea = '',
   });
 
   factory CreationData.fromJson(Map<String, dynamic> json) {
@@ -462,6 +463,7 @@ class CreationData {
       startingItems: list('startingItems', CreationItem.fromJson),
       storageLists: _strings(json['storageLists']).toList(),
       coins: _bonuses(json['coins']),
+      startArea: json['startArea']?.toString() ?? '',
     );
   }
 
@@ -479,6 +481,9 @@ class CreationData {
 
   /// 所持金（?coin）にも入れられる硬貨と、1枚のジルダ。
   final Map<String, int> coins;
+
+  /// 作成したキャラクターの現在位置（Bot が登録のときに ?set area で登録する）。
+  final String startArea;
 
   /// そのアイテムの記録先に選べるもの（硬貨は「所持金」も）。
   List<String> itemLists(String item) => [

@@ -1009,12 +1009,20 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     );
   }
 
-  /// 装備の画面に登録する値（HP・SP・SAN・MPの最大値。登録のときに ?set res と ?reset res で記録する）。
+  /// 装備の画面に登録する値（HP・SP・SAN・MPの最大値と現在位置。登録のときに ?set res・?reset res・?set area で記録する）。
   Widget _equipmentPage(CreationSheet sheet) => CreationSection(
     title: '装備の画面',
-    hint: '登録すると、装備の画面（?show eqp）のHP・SP・SAN・MPの最大値がこの値になり、今の値も最大値になります。',
-    child: _EffectLine(
-      '最大HP ${sheet.hp}・最大SP ${sheet.sp}・最大SAN ${sheet.san}・最大MP ${sheet.mp}',
+    hint: '登録すると、装備の画面（?show eqp）のHP・SP・SAN・MPの最大値がこの値になり、今の値も最大値になります。'
+        '現在位置も登録します。',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _EffectLine(
+          '最大HP ${sheet.hp}・最大SP ${sheet.sp}・最大SAN ${sheet.san}・最大MP ${sheet.mp}',
+        ),
+        if (sheet.data.startArea.isNotEmpty)
+          _EffectLine('現在位置：${sheet.data.startArea}'),
+      ],
     ),
   );
 
