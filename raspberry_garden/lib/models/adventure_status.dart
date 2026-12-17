@@ -501,14 +501,69 @@ const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治
 bool needsProgressRoll(String detail) => detail.contains('進行ロール達成後');
 
 /// 施設の行動が、今は宣言できない理由（宣言できることの一覧に無いとき）。
-/// 説明の宣言条件と、Bot が一覧と一緒に送った理由（[message]）から作る。
-String facilityBlockedReason(String detail, {String message = ''}) {
+/// 説明の宣言条件と、Bot が送った理由（[unavailable] はその施設の行動の理由、[message] は全体の理由）から作る。
+String facilityBlockedReason(
+  String detail, {
+  String message = '',
+  String? unavailable,
+}) {
   if (needsProgressRoll(detail)) {
     return 'このエリアで進行ロールを達成すると宣言できます。先に進行ロールを宣言してください。'
         '（Bot を起動し直したときも、進行ロールからやり直しになります）';
   }
+  if (unavailable != null && unavailable.trim().isNotEmpty) {
+    return unavailable.trim();
+  }
   if (message.trim().isNotEmpty) return message.trim();
   return '今は宣言できません（ジルダが足りない・条件を満たしていない、または自動では扱えない内容です）。';
+}
+
+/// Bot が送った「今は宣言できない行動」（一覧の名前 → 理由）から、その施設の行動の理由を探す。
+/// いくつもあれば、いちばん安いものの理由にする。無ければ null。
+String? unavailableReasonForFacility(
+  Map<String, String> unavailable, {
+  required String facility,
+  required String action,
+  required String area,
+  Iterable<String> facilities = const [],
+}) {
+  final matches = choicesForFacility(
+    [
+      for (final label in unavailable.keys)
+        BattleChoice(value: label, label: label),
+    ],
+    facility: facility,
+    action: action,
+    area: area,
+    facilities: facilities,
+  );
+  if (matches.isEmpty) return null;
+  final cheapest = matches.reduce(
+    (a, b) => (b.price ?? 0) < (a.price ?? 0) ? b : a,
+  );
+  final reason = unavailable[cheapest.value] ?? '';
+  return matches.length == 1
+      ? reason
+      : 'いちばん安い「${cheapest.title}」も宣言できません。$reason';
+}
+
+/// Bot が送った「今は宣言できない行動」から、[facility] から [destination] への移動の理由を探す。無ければ null。
+String? unavailableTravelReason(
+  Map<String, String> unavailable, {
+  required String facility,
+  required String destination,
+  String? area,
+}) {
+  final travel = travelChoiceFor(
+    [
+      for (final label in unavailable.keys)
+        BattleChoice(value: label, label: label),
+    ],
+    facility: facility,
+    destination: destination,
+    area: area,
+  );
+  return travel == null ? null : unavailable[travel.value];
 }
 
 List<AdventureChoice> choicesForFacility(

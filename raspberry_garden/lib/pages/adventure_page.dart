@@ -997,6 +997,17 @@ class _AdventurePageState extends State<AdventurePage>
         await _declare(choice.value);
         return;
       }
+      // Bot が「今は移動できない」と理由を送っていれば（ジルダが足りないなど）、それを見せる。手動の移動は勧めない
+      final blocked = unavailableTravelReason(
+        _choices?.unavailable ?? const {},
+        facility: facility,
+        destination: destination.name,
+        area: _status?.area.name,
+      );
+      if (blocked != null) {
+        _notice('「${destination.name}」へは今は移動できません。$blocked');
+        return;
+      }
     } finally {
       if (mounted) setState(() => _declaring = false);
     }
@@ -1076,6 +1087,13 @@ class _AdventurePageState extends State<AdventurePage>
         final reason = facilityBlockedReason(
           detail,
           message: _choices?.message ?? '',
+          unavailable: unavailableReasonForFacility(
+            _choices?.unavailable ?? const {},
+            facility: facility,
+            action: action,
+            area: status.area.name,
+            facilities: [for (final f in status.area.facilities) f.name],
+          ),
         );
         if (place == null) {
           _notice('今は「$facility」で$actionを宣言できません。$reason');
