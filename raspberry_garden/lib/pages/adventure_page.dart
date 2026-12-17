@@ -862,15 +862,15 @@ class _AdventurePageState extends State<AdventurePage>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// ほかの方の宣言の案内を閉じる（?dec close）。その方の途中の宣言は取り消されるので、確かめてから送る。
+  /// 緊急停止：途中で止まった宣言を打ち切る（?dec close）。その方の途中の宣言は取り消されるので、確かめてから送る。
   Future<void> _closeOthers() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('宣言の案内を閉じますか？'),
+        title: const Text('緊急停止しますか？'),
         content: const Text(
           'このチャンネルで途中になっている宣言を、ほかの方の宣言も含めて取り消します。'
-          '宣言した方が離れて止まってしまったときに使ってください。',
+          '通常のルールの操作ではありません。宣言した方が離れて止まってしまったときに使ってください。',
         ),
         actions: [
           TextButton(
@@ -880,7 +880,7 @@ class _AdventurePageState extends State<AdventurePage>
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('閉じる'),
+            child: const Text('停止する'),
           ),
         ],
       ),
@@ -2389,8 +2389,8 @@ class _WaitingCard extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: TextButton.icon(
             onPressed: busy ? null : onClose,
-            icon: const Icon(Icons.close_rounded, size: 16),
-            label: const Text('宣言の案内を閉じる'),
+            icon: const Icon(Icons.power_settings_new_rounded, size: 16),
+            label: const Text('緊急停止'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.inkSoft,
               visualDensity: VisualDensity.compact,

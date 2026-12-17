@@ -37,7 +37,7 @@ class BattlePromptSheet extends StatefulWidget {
   /// 番号の入力欄から送る文字（?s 番号 など）。
   final ValueChanged<String> onSendText;
 
-  /// 戦闘を終了（緊急用）。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
+  /// 緊急停止。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
   final VoidCallback? onEmergencyClose;
 
   /// ほかの人宛ての案内か。見るだけで、選択肢・ボタン・入力欄は押せない。
@@ -109,7 +109,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // 見出しと戦闘を終了は同じ行に置く（戦闘を終了は常に出すので、窓の高さは変わらない）。
+                  // 見出しと緊急停止は同じ行に置く（緊急停止は常に出すので、窓の高さは変わらない）。
                   Row(
                     children: [
                       Expanded(

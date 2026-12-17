@@ -251,8 +251,8 @@ void main() {
     await tester.tap(find.text('取消'), warnIfMissed: false);
     expect(sent, isEmpty);
 
-    // 戦闘を終了は、見るだけの案内でも押せる（緊急用）。
-    await tester.tap(find.text('戦闘を終了'));
+    // 緊急停止は、見るだけの案内でも押せる。
+    await tester.tap(find.text('緊急停止'));
     expect(sent, ['?battle close']);
   });
 
@@ -283,7 +283,7 @@ void main() {
     expect(find.text('>> 実行しますか？'), findsOneWidget);
   });
 
-  testWidgets('処理中は、選択肢とボタンを押せないが、戦闘を終了は見出しの横から押せる', (tester) async {
+  testWidgets('処理中は、選択肢とボタンを押せないが、緊急停止は見出しの横から押せる', (tester) async {
     final sent = <String>[];
     const prompt = BattlePrompt(
       text: '対象を選択してください。',
@@ -316,7 +316,7 @@ void main() {
     await tester.tap(find.text('取消'), warnIfMissed: false);
     expect(sent, isEmpty);
 
-    await tester.tap(find.text('戦闘を終了'));
+    await tester.tap(find.text('緊急停止'));
     expect(sent, ['?battle close']);
   });
 

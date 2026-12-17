@@ -496,7 +496,7 @@ class _BattlePageState extends State<BattlePage>
               readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
-              // 戦闘を終了は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
+              // 緊急停止は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
               onEmergencyClose: _status.inCombat && !_status.resultPhase
                   ? () => _run('?battle close')
                   : null,
@@ -563,7 +563,7 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// バトルの操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
-  /// 送っているあいだは「処理中」にして、操作を押せないようにする（戦闘を終了は除く）。
+  /// 送っているあいだは「処理中」にして、操作を押せないようにする（緊急停止は除く）。
   Future<void> _send(String command) async {
     _sending = true;
     _answeredKey = _shownContent().prompt.key;
@@ -602,7 +602,7 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
   }
 
-  /// ボタンや選択肢から操作を送る。戦闘を終了するときは、押し間違いを防ぐために確かめる。
+  /// ボタンや選択肢から操作を送る。緊急停止（?battle close）のときは、押し間違いを防ぐために確かめる。
   Future<void> _run(String command) async {
     if (command == '?battle close' && !await _confirmClose()) return;
     if (command == '?dec') {
@@ -799,13 +799,16 @@ class _BattlePageState extends State<BattlePage>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// 戦闘を終了する前の確認。「終了する」で終わり、「続ける」で何もしない。
+  /// 緊急停止の前の確認。「停止する」で戦闘を打ち切り、「続ける」で何もしない。
   Future<bool> _confirmClose() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('戦闘を終了しますか？'),
-        content: const Text('今の戦闘（探索）を終わりにします。'),
+        title: const Text('緊急停止しますか？'),
+        content: const Text(
+          '今の戦闘（探索）を打ち切ります。通常のルールの操作ではありません。'
+          '進行が止まってしまったときなどに使ってください。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -814,7 +817,7 @@ class _BattlePageState extends State<BattlePage>
           TextButton(
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('終了する'),
+            child: const Text('停止する'),
           ),
         ],
       ),
@@ -875,13 +878,13 @@ class _BattlePageState extends State<BattlePage>
       ],
       _utilityRow(
         close: _status.inCombat ? !_status.resultPhase : _status.finished,
-        // 処理中はログも開けない（戦闘を終了だけは押せる）。
+        // 処理中はログも開けない（緊急停止だけは押せる）。
         logEnabled: !processing,
       ),
     ];
   }
 
-  /// 下のすみの小さな操作：「ログ」（補助）と「戦闘を終了」（緊急用・目立たない文字）。
+  /// 下のすみの小さな操作：「ログ」（補助）と「緊急停止」（目立たない文字）。
   Widget _utilityRow({required bool close, bool logEnabled = true}) {
     return Row(
       children: [
