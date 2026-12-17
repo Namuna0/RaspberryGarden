@@ -467,6 +467,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('記録のコマンドが断られたら、理由と取り消した記録を窓で見せる', (tester) async {
+    final server = _Server()..choices = [_oneShot('宿泊・酒場宿（50ジルダ）')];
+    server.onDeclare = (body) => {
+      'status': 'error',
+      'message': '「?coin -50」を実行できませんでした。\nお金が足りません。',
+      'records': ['?coin -50\nお金が足りません。'],
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('宿泊'), 200);
+    await tester.pump();
+    await tester.tap(find.text('宿泊'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(find.textContaining('✥宣言できませんでした'), findsOneWidget);
+    expect(find.textContaining('?coin -50\nお金が足りません。'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('対象は手元で選び、サーバーが足りない入力を返したら答えて送り直す', (tester) async {
     final server = _Server()
       ..choices = [
@@ -957,6 +983,43 @@ void main() {
     await tester.tap(find.descendant(of: sheet, matching: find.text('毒消し×1')));
     await _settle(tester);
     expect(server.sent, ['?dec 購入・市場・毒消し×1（15ジルダ）']);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('進行ロールの前に市場の「購入」を押すと、理由と「進行ロールを宣言する」を出し、手動の入力は勧めない', (tester) async {
+    final server = _Server()..choices = [_oneShot('進行・エンカウント')];
+    final area = server.adventure['area'] as Map<String, dynamic>;
+    area['facilities'] = [
+      {
+        'name': '市場',
+        'actions': ['購入'],
+        'details': [
+          {
+            'name': '購入',
+            'text': '【宣言条件】進行ロール達成後\n《トマト》：1ジルダ',
+            'destinations': <Object?>[],
+          },
+        ],
+      },
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('購入'), 200);
+    await tester.pump();
+    await tester.tap(find.text('購入'));
+    await _settle(tester, 10);
+    expect(find.textContaining('進行ロールを達成すると宣言できます'), findsOneWidget);
+    expect(find.text('ログで宣言する'), findsNothing);
+    await tester.tap(find.text('進行ロールを宣言する'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['label'], '進行・エンカウント');
+    expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
   });

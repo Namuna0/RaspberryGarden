@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../models/character_slots.dart';
+import '../../models/character_status_edit.dart';
 import '../../pages/character_text_page.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
 import 'character_text_view.dart';
 import 'sheet_parts.dart';
+import 'status_sheets.dart';
 
 export 'character_text_view.dart' show CharacterTap;
 
@@ -29,30 +31,214 @@ void _notice(BuildContext context, String text) {
   )?.showSnackBar(SnackBar(content: Text(text)));
 }
 
-/// ステータスの画面：「設定クラス」（見出し・クラス）を押すと、習得クラスから付け外しする。
+/// ステータスの画面：押した欄だけを、既存のコマンドで変える。
+/// - 基本（種族・性別・ライフパス・バースプレイス）：?set sta
+/// - 能力値：?set vit など（基礎・成長・ライフパス・クラス・称号・種族倍率）
+/// - 属性値：?set fire など（基礎・称号・種族倍率）
+/// - リソースの最大値：?set resrate（倍率と加算）／今のリソース：?hp・?sp・?san・?mp
+/// - 成長（レベル・経験値・決意）：?level・?exp・?det（新しい値との差を送る）
+/// - 習得称号・習得クラス・習得特性・習得スキル：見出しで足し、名前で外す（?add sta・?remove sta）
+/// - 設定クラス：習得クラスから付け外し
+/// - ディスティニースパイク：見出しで足し、名前で個数を変える（?sta ディスティニースパイク）
 class StatusEditor extends CharacterEditor {
   const StatusEditor();
 
-  static const _heading = '設定クラス';
+  static const _appliedClass = '設定クラス';
 
   @override
-  bool canTap(CharacterTap tap) => tap.heading == _heading && tap.label == null;
+  bool canTap(CharacterTap tap) {
+    final label = tap.label;
+    if (label == null) {
+      if (tap.heading == _appliedClass || statusLists.contains(tap.heading)) {
+        return true;
+      }
+      return tap.heading == statusSpike &&
+          (tap.isHeading || readSpikeEntry(tap.value) != null);
+    }
+    return switch (tap.heading) {
+      '基本' => statusBasicLabels.contains(label),
+      '能力値' => statusAbilityCode(label) != null,
+      '属性値' => statusElementCode(label) != null,
+      '成長' => statusGrowthCommands.containsKey(label),
+      'リソース' =>
+        statusResourceMaxLabels.contains(label) ||
+            statusResourceCommands.containsKey(label),
+      _ => false,
+    };
+  }
 
   @override
   void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
     final text = actions.texts[statusPath]?.text ?? '';
-    _openSheet(
-      context,
-      _ChoiceListSheet(
+    final label = tap.label;
+    final sheet = label == null
+        ? _listSheet(actions, tap, text)
+        : _valueSheet(actions, tap, label, text);
+    if (sheet == null) {
+      _notice(context, 'この欄は、今の表示から読み取れませんでした。');
+      return;
+    }
+    _openSheet(context, sheet);
+  }
+
+  /// 一覧（見出し・名前）を押したとき。
+  Widget? _listSheet(CharacterActions actions, CharacterTap tap, String text) {
+    final heading = tap.heading;
+    if (heading == _appliedClass) {
+      return _ChoiceListSheet(
         actions: actions,
-        listName: _heading,
+        listName: _appliedClass,
         focus: tap.isHeading ? null : tap.value,
-        current: readListUnder(text, _heading),
+        current: readListUnder(text, _appliedClass),
         options: Future.value(readListUnder(text, '習得クラス')),
         optionsName: '習得クラス',
         command: appliedClassCommand,
-      ),
+      );
+    }
+    if (heading == statusSpike) {
+      if (tap.isHeading) {
+        return StatusAddSheet(
+          actions: actions,
+          list: statusSpike,
+          current: [
+            for (final e in readListUnder(text, statusSpike))
+              if (readSpikeEntry(e) case final s?) s.name,
+          ],
+          hint: '名前（ライフパス・特性・スキルなど、空白なし）を入れて 1 個足します。個数を変えるときは、一覧の名前を押します。',
+          command: (name) => spikeCommand(name, 1),
+        );
+      }
+      final entry = readSpikeEntry(tap.value);
+      if (entry == null) return null;
+      return StatusTargetSheet(
+        actions: actions,
+        title: '$statusSpike：${entry.name}',
+        current: entry.count,
+        hint: '今は ${entry.count} 個です。新しい個数にします（0 にすると外れます）。',
+        command: (target) => spikeCommand(entry.name, target - entry.count),
+      );
+    }
+    final current = readListUnder(text, heading);
+    if (tap.isHeading) {
+      return StatusAddSheet(
+        actions: actions,
+        list: heading,
+        current: current,
+        command: (name) => statusListCommand(heading, name, add: true),
+      );
+    }
+    return StatusRemoveSheet(
+      actions: actions,
+      list: heading,
+      name: tap.value,
+      command: statusListCommand(heading, tap.value, add: false),
     );
+  }
+
+  /// 【ラベル】を押したとき。
+  Widget? _valueSheet(
+    CharacterActions actions,
+    CharacterTap tap,
+    String label,
+    String text,
+  ) {
+    StatusField integer(String name, String value) =>
+        StatusField(name, value, StatusFieldKind.integer);
+    StatusField number(String name, String value) =>
+        StatusField(name, value, StatusFieldKind.number);
+
+    if (tap.heading == '基本') {
+      final parts = readBasicParts(text);
+      return StatusFieldsSheet(
+        actions: actions,
+        title: '基本',
+        hint: '種族・性別・ライフパス2つ・バースプレイスを、まとめて設定します（?set sta）。名前は空白なしで入れます。',
+        fields: [
+          for (final (i, name) in const [
+            '種族',
+            '性別',
+            'ライフパス1',
+            'ライフパス2',
+            'バースプレイス',
+          ].indexed)
+            StatusField(name, parts[i], StatusFieldKind.name),
+        ],
+        command: basicCommand,
+      );
+    }
+    if (statusAbilityCode(label) case final code?) {
+      final parts = readAbilityParts(tap.value);
+      if (parts == null) return null;
+      return StatusFieldsSheet(
+        actions: actions,
+        title: '能力値：$label',
+        hint: '内訳を設定します（?set $code）。能力値は（基礎＋成長＋ライフパス＋クラス＋称号）×種族倍率です。',
+        fields: [
+          for (final (i, name) in const [
+            '基礎',
+            '成長',
+            'ライフパス',
+            'クラス',
+            '称号',
+          ].indexed)
+            integer(name, parts[i]),
+          number('種族倍率', parts[5]),
+        ],
+        command: (values) => abilityCommand(code, values),
+      );
+    }
+    if (statusElementCode(label) case final code?) {
+      final parts = readElementParts(tap.value);
+      if (parts == null) return null;
+      return StatusFieldsSheet(
+        actions: actions,
+        title: '属性値：$label',
+        hint: '内訳を設定します（?set $code）。属性値は（基礎＋称号）×種族倍率です。',
+        fields: [
+          integer('基礎', parts[0]),
+          integer('称号', parts[1]),
+          number('種族倍率', parts[2]),
+        ],
+        command: (values) => elementCommand(code, values),
+      );
+    }
+    if (statusGrowthCommands[label] case final command?) {
+      final current = readLeadingInt(tap.value);
+      if (current == null) return null;
+      return StatusTargetSheet(
+        actions: actions,
+        title: label,
+        current: current,
+        command: (target) => deltaCommand(command, current, target),
+      );
+    }
+    if (statusResourceMaxLabels.contains(label)) {
+      final parts = readResourceRates(text);
+      if (parts == null) return null;
+      return StatusFieldsSheet(
+        actions: actions,
+        title: 'リソースの最大値',
+        hint: 'HP・SP・SAN・MP の倍率と加算を、まとめて設定します（?set resrate）。最大値は 元の値×倍率＋加算 です。',
+        fields: [
+          for (final (i, name) in const ['HP', 'SP', 'SAN', 'MP'].indexed)
+            number('$name倍率', parts[i]),
+          for (final (i, name) in const ['HP', 'SP', 'SAN', 'MP'].indexed)
+            integer('$name加算', parts[i + 4]),
+        ],
+        command: resourceRateCommand,
+      );
+    }
+    if (statusResourceCommands[label] case final command?) {
+      final current = readLeadingInt(tap.value);
+      if (current == null) return null;
+      return StatusTargetSheet(
+        actions: actions,
+        title: '今の$label',
+        current: current,
+        command: (target) => deltaCommand(command, current, target),
+      );
+    }
+    return null;
   }
 }
 

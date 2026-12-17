@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
+import '../api/character_creation_api.dart';
 import '../models/character_creation.dart';
 import '../services/creation_draft_store.dart';
 import '../session/app_session.dart';
@@ -305,7 +306,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     return [
       CreationSection(
         title: 'ライフパス',
-        hint: 'どんな環境で生まれ育ったか・どんな性格か。$creationMaxLifePathsつまで選べます（同じものは選べません）。',
+        hint: 'どんな環境で生まれ育ったか・どんな性格か。$creationMaxLifePathsつ選びます（同じものは選べません）。',
         trailing: CountBadge(
           count: _draft.lifePaths.length,
           max: creationMaxLifePaths,
@@ -944,6 +945,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         ),
       ),
       _resources(sheet),
+      _equipmentPage(sheet),
       ?_creationEffects(sheet),
       _startingItems(sheet),
       CreationSection(
@@ -1007,18 +1009,70 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     );
   }
 
-  /// 初期所有品（ルールの分と、出身地・クラスで取得するもの）。
-  Widget _startingItems(CreationSheet sheet) => CreationSection(
-    title: '初期所有品',
-    hint: 'はじめに持っているアイテムです。登録の後、所有品（?show item）に入っているか確かめてください。',
+  /// 装備の画面に登録する値（HP・SP・SAN・MPの最大値と現在位置。登録のときに ?set res・?reset res・?set area で記録する）。
+  Widget _equipmentPage(CreationSheet sheet) => CreationSection(
+    title: '装備の画面',
+    hint: '登録すると、装備の画面（?show eqp）のHP・SP・SAN・MPの最大値がこの値になり、今の値も最大値になります。'
+        '現在位置も登録します。',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final item in sheet.startingItems)
-          _EffectLine('《${item.name}》×${item.count}'),
+        _EffectLine(
+          '最大HP ${sheet.hp}・最大SP ${sheet.sp}・最大SAN ${sheet.san}・最大MP ${sheet.mp}',
+        ),
+        if (sheet.data.startArea.isNotEmpty)
+          _EffectLine('現在位置：${sheet.data.startArea}'),
       ],
     ),
   );
+
+  /// 初期所有品（ルールの分と、出身地・クラスで取得するもの）。アイテムごとに、入れるリストを選ぶ。
+  Widget _startingItems(CreationSheet sheet) {
+    final items = sheet.startingItems;
+    return CreationSection(
+      title: '初期所有品',
+      hint: 'はじめに持っているアイテムです。登録のときに、選んだリストへ記録します'
+          '（硬貨の「所持金」は ?coin、ほかは ?stg）。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _EffectLine('所持金：${sheet.startingZilda}ジルダ', strong: true),
+          for (final item in items) ...[
+            const SizedBox(height: 10),
+            _EffectLine('${item.name}×${item.count}', strong: true),
+            const SizedBox(height: 4),
+            if (sheet.data.fixedItemLists[item.name] case final fixed?)
+              Text(
+                '$fixed に入ります（自動）',
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final list in sheet.data.itemLists(item.name))
+                    PetalChip(
+                      label: list,
+                      selected: sheet.itemList(item.name) == list,
+                      onTap: () =>
+                          _change(() => _draft.itemLists[item.name] = list),
+                    ),
+                ],
+              ),
+            if (sheet.itemList(item.name) == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '入れるリストを選んでください',
+                  style: TextStyle(color: AppColors.raspberry, fontSize: 12),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Future<void> _startOver() async {
     final ok = await showDialog<bool>(
@@ -1044,26 +1098,17 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     _go(CreationStep.values.first);
   }
 
+  /// 登録する。Bot がチャットの既存のコマンド（?login・?set sta・?set vit…・?add sta・?set res・?coin・?stg・
+  /// ?set icon）を順に処理するので、その結果（実行したコマンドと表示）を窓で見せる。
   Future<void> _register(CreationSheet sheet) async {
     setState(() => _registering = true);
     try {
-      final name = await widget.session.creation.create(
-        sheet.request(widget.session.userId),
-      );
-      // 顔アイコンは、登録（ログイン）できてから保存する。保存できなくても登録は済んでいる
-      final icon = _draft.iconUrl.trim();
-      var iconFailed = false;
-      if (icon.isNotEmpty && isCharacterIconUrl(icon)) {
-        try {
-          await widget.session.character.setIcon(
-            appUserId: widget.session.userId,
-            url: icon,
-          );
-        } catch (e) {
-          debugPrint('creation icon error: $e');
-          iconFailed = true;
-        }
+      final request = sheet.request(widget.session.userId);
+      // 顔アイコンは、使える URL のときだけ一緒に登録する（?set icon）
+      if (!isCharacterIconUrl(request['iconUrl']?.toString() ?? '')) {
+        request.remove('iconUrl');
       }
+      final outcome = await widget.session.creation.create(request);
       _saveTimer?.cancel();
       await widget.store.clear();
       if (!mounted) return;
@@ -1072,38 +1117,79 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         _useDraft(CharacterDraft());
         _step = CreationStep.values.first;
       });
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: Icon(
-            Icons.favorite_rounded,
-            color: AppColors.raspberry,
-            size: 36,
-          ),
-          title: Text('《$name》を登録しました'),
-          content: Text(
+      await _showRegistration(
+        title: '「${outcome.name}」を登録しました',
+        lead:
             'このキャラクターでログインしました。\n'
             'キャラクター作成のスレッドで宣言し、ステータス記録に投稿するのも忘れずに。'
-            'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！'
-            '${iconFailed ? '\n\n顔アイコンは保存できませんでした。ステータスの画面から設定し直してください。' : ''}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('とじる'),
-            ),
-          ],
-        ),
+            'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！',
+        records: outcome.records,
+        ok: true,
       );
-      widget.onCreated?.call(name);
+      widget.onCreated?.call(outcome.name);
     } catch (e) {
       if (!mounted) return;
       setState(() => _registering = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(failureText('登録できませんでした', e))));
+      final records = e is ApiException
+          ? CreationOutcome.recordsOf(e.data)
+          : const <String>[];
+      // 途中まで登録したときは、何を登録して何ができなかったかを窓で見せる（作りかけは残しておく）
+      await _showRegistration(
+        title: '登録できませんでした',
+        lead: failureText('登録できませんでした', e),
+        records: records,
+        ok: false,
+      );
+      if (records.isNotEmpty && e is ApiException && e.data?['loggedIn'] == true) {
+        widget.onCreated?.call(e.data?['name']?.toString() ?? sheet.draft.name.trim());
+      }
     }
   }
+
+  /// 登録の結果の窓：実行したコマンドと、ステータス・装備・所持金・所有品の表示。
+  Future<void> _showRegistration({
+    required String title,
+    required String lead,
+    required List<String> records,
+    required bool ok,
+  }) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: Icon(
+        ok ? Icons.favorite_rounded : Icons.error_outline_rounded,
+        color: AppColors.raspberry,
+        size: 36,
+      ),
+      title: Text(title),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(lead),
+              if (records.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DataTextView(text: records.join('\n\n')),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (records.isNotEmpty)
+          TextButton(
+            onPressed: () => copyToClipboard(dialogContext, records.join('\n\n')),
+            child: const Text('コピー'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('とじる'),
+        ),
+      ],
+    ),
+  );
 
   // ───────── 共通の部品 ─────────
 

@@ -766,10 +766,16 @@ class _AdventurePageState extends State<AdventurePage>
             fallback = true;
             return null;
           default:
-            _notice(
-              outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message,
-            );
+            final reason = outcome.message.isEmpty
+                ? '宣言できませんでした。'
+                : outcome.message;
             unawaited(_loadChoices());
+            // 記録の途中で断られたときは、何を記録して何を取り消したかを窓で見せる
+            if (outcome.records.isNotEmpty) {
+              await _showFailure(reason, outcome.records);
+            } else {
+              _notice(reason);
+            }
             return null;
         }
       }
@@ -785,6 +791,26 @@ class _AdventurePageState extends State<AdventurePage>
       }
     }
     return null;
+  }
+
+  /// 宣言できなかった理由と、記録の内容（実行したコマンド・取り消したコマンドの表示）を窓で見せる。
+  Future<void> _showFailure(String reason, List<String> records) async {
+    if (!mounted) return;
+    _endLocal();
+    await askLocal(
+      LocalPrompt(
+        text: ['✥宣言できませんでした', reason, ...records].join('\n\n'),
+        kind: 'result',
+        buttons: const [
+          BattlePromptButton(
+            label: '閉じる',
+            command: '?n',
+            style: 'secondary',
+          ),
+        ],
+      ),
+    );
+    _endLocal();
   }
 
   /// 宣言をサーバーに送る（送っているあいだは処理中にする）。
@@ -887,9 +913,16 @@ class _AdventurePageState extends State<AdventurePage>
 
   /// 宣言の一覧に無い行動（行き先・クエスト受注など）の、説明と行き先を開く。
   /// 行き先を選んだら、確かめてから現在地を移す（?set area）。ほかは、ログの画面で宣言する。
-  Future<void> _showActionInfo(AdventureFacility facility, String action) async {
+  /// 施設の行動の説明を開く。[blockedReason] があれば、宣言できない理由として出し、「ログで宣言する」は出さない。
+  /// [progressLabel] があれば「進行ロールを宣言する」を出し、押されたらその名前を返す（呼んだ側が宣言する）。
+  Future<String?> _showActionInfo(
+    AdventureFacility facility,
+    String action, {
+    String? blockedReason,
+    String? progressLabel,
+  }) async {
     final status = _status;
-    if (status == null) return;
+    if (status == null) return null;
     final detail = facility.detailOf(action);
     // 行き先は、エリアのデータから読めたものに、宣言の一覧にある移動を合わせる
     // （説明が届かない古い Bot や、データの書き方で読めない行き先でも、宣言できる移動は選べるように）
@@ -897,7 +930,7 @@ class _AdventurePageState extends State<AdventurePage>
     if (isTravelAction(action) && !status.battle) {
       if (_choices == null || _choicesArea != status.area.name) {
         await _loadChoices();
-        if (!mounted) return;
+        if (!mounted) return null;
       }
       final choices = _choices;
       if (choices != null) {
@@ -926,15 +959,19 @@ class _AdventurePageState extends State<AdventurePage>
         // 戦闘中・ほかの方の宣言中は移動できない
         canTravel:
             !status.battle && (status.prompt == null || status.prompt!.forMe),
+        blockedReason: blockedReason,
+        progressLabel: progressLabel,
         onChoose: (value) => Navigator.of(sheetContext).pop(value),
       ),
     );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null) return null;
+    if (result is String) return result;
     if (result is AdventureDestination) {
       await _declareTravel(facility.name, result);
     } else {
       _setLogMode(true);
     }
+    return null;
   }
 
   /// 行き先への移動を宣言する。宣言できることにその行き先があれば、?dec 行動名 で選ぶ
@@ -958,6 +995,17 @@ class _AdventurePageState extends State<AdventurePage>
       );
       if (choice != null) {
         await _declare(choice.value);
+        return;
+      }
+      // Bot が「今は移動できない」と理由を送っていれば（ジルダが足りないなど）、それを見せる。手動の移動は勧めない
+      final blocked = unavailableTravelReason(
+        _choices?.unavailable ?? const {},
+        facility: facility,
+        destination: destination.name,
+        area: _status?.area.name,
+      );
+      if (blocked != null) {
+        _notice('「${destination.name}」へは今は移動できません。$blocked');
         return;
       }
     } finally {
@@ -1027,18 +1075,38 @@ class _AdventurePageState extends State<AdventurePage>
         facilities: [for (final f in status.area.facilities) f.name],
       );
       if (matches.isEmpty) {
-        _notice('今は「$facility」で$actionを宣言できません。');
-        // 条件や、自動では扱えない内容を確かめられるように、説明を開く
-        for (final f in [
+        // 今は宣言できない理由（進行ロールがまだ、など）を窓で見せる。手動の入力（ログで宣言）は勧めない
+        final place = [
           ...status.area.facilities,
           ...status.area.commonShop,
-        ]) {
-          if (f.name == facility && f.detailOf(action) != null) {
-            setState(() => _declaring = false);
-            await _showActionInfo(f, action);
-            break;
-          }
+        ].where((f) => f.name == facility).firstOrNull;
+        final detail = place?.detailOf(action)?.text ?? '';
+        final progress = choices
+            .where((c) => c.value.startsWith('進行・'))
+            .firstOrNull;
+        final reason = facilityBlockedReason(
+          detail,
+          message: _choices?.message ?? '',
+          unavailable: unavailableReasonForFacility(
+            _choices?.unavailable ?? const {},
+            facility: facility,
+            action: action,
+            area: status.area.name,
+            facilities: [for (final f in status.area.facilities) f.name],
+          ),
+        );
+        if (place == null) {
+          _notice('今は「$facility」で$actionを宣言できません。$reason');
+          return;
         }
+        setState(() => _declaring = false);
+        final again = await _showActionInfo(
+          place,
+          action,
+          blockedReason: reason,
+          progressLabel: needsProgressRoll(detail) ? progress?.value : null,
+        );
+        if (again != null && mounted) await _declare(again);
         return;
       }
       final chosen = matches.length == 1
@@ -2262,7 +2330,7 @@ class _ChoiceTile extends StatelessWidget {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        '${choice.price} ジルダ',
+                        '${choice.price} ${choice.unit}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -2703,11 +2771,19 @@ class _ActionInfoSheet extends StatelessWidget {
     this.destinations = const [],
     required this.canTravel,
     required this.onChoose,
+    this.blockedReason,
+    this.progressLabel,
   });
 
   final String facility;
   final String action;
   final AdventureActionDetail? detail;
+
+  /// 今は宣言できない理由。あれば上に出し、「ログで宣言する」は出さない。
+  final String? blockedReason;
+
+  /// 先に宣言する進行ロール（押されたら、この名前を返す）。
+  final String? progressLabel;
 
   /// 選べる行き先（エリアのデータと、宣言の一覧の移動を合わせたもの）。
   final List<AdventureDestination> destinations;
@@ -2737,6 +2813,25 @@ class _ActionInfoSheet extends StatelessWidget {
               child: ListView(
                 shrinkWrap: true,
                 children: [
+                  if (blockedReason case final reason?) ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.raspberry.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        reason,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppColors.raspberry,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (text.isNotEmpty)
                     SelectableText(
                       text,
@@ -2775,18 +2870,36 @@ class _ActionInfoSheet extends StatelessWidget {
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => onChoose(true),
-                icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                label: const Text('ログで宣言する'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.raspberry,
-                ),
-              ),
+              child: blockedReason != null
+                  ? _blockedButton(context)
+                  : TextButton.icon(
+                      onPressed: () => onChoose(true),
+                      icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                      label: const Text('ログで宣言する'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.raspberry,
+                      ),
+                    ),
             ),
           ],
         ),
       ),
+    );
+  }
+  /// 宣言できないときのボタン：進行ロールがまだなら「進行ロールを宣言する」、ほかは「閉じる」。
+  Widget _blockedButton(BuildContext context) {
+    final label = progressLabel;
+    if (label == null) {
+      return TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('閉じる'),
+      );
+    }
+    return FilledButton.icon(
+      onPressed: () => onChoose(label),
+      icon: const Icon(Icons.directions_walk_rounded, size: 18),
+      label: const Text('進行ロールを宣言する'),
+      style: FilledButton.styleFrom(backgroundColor: AppColors.raspberry),
     );
   }
 }

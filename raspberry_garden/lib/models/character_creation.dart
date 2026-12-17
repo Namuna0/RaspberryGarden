@@ -42,6 +42,17 @@ const generalClass = '一般';
 
 /// 作成のときの上限（ルール：キャラクター作成）。
 const creationMaxLifePaths = 2;
+
+/// 硬貨の記録先に選べる「所持金」（?coin で記録する）。
+const creationWalletChoice = '所持金';
+
+/// 記録先が決まっている初期所有品（選ばなくても、この記録先に入れる）。サーバーが送らないときに使う。
+const creationFixedItemLists = {
+  'ジルダ金貨': creationWalletChoice,
+  '精霊石': '貴重品',
+  '封じられた精霊石': '貴重品',
+  '冒険者ギルドの証明書-ブロンズ-': '貴重品',
+};
 const creationMaxRaceSkills = 3;
 const creationMaxClassSkills = 7;
 const creationMaxExtraClasses = 2;
@@ -436,6 +447,10 @@ class CreationData {
     this.skillGroups = const [],
     this.skillRequirements = const {},
     this.startingItems = const [],
+    this.storageLists = const [],
+    this.coins = const {},
+    this.startArea = '',
+    this.fixedItemLists = creationFixedItemLists,
   });
 
   factory CreationData.fromJson(Map<String, dynamic> json) {
@@ -455,6 +470,15 @@ class CreationData {
             e.key.toString(): _list(e.value, CreationRequirement.fromJson),
       },
       startingItems: list('startingItems', CreationItem.fromJson),
+      storageLists: _strings(json['storageLists']).toList(),
+      coins: _bonuses(json['coins']),
+      startArea: json['startArea']?.toString() ?? '',
+      fixedItemLists: switch (json['fixedItemLists']) {
+        final Map<String, dynamic> m => {
+          for (final e in m.entries) e.key: e.value.toString(),
+        },
+        _ => creationFixedItemLists,
+      },
     );
   }
 
@@ -466,6 +490,24 @@ class CreationData {
 
   /// ルールの初期所有品（サーバーのルールのデータ）。
   final List<CreationItem> startingItems;
+
+  /// 初期所有品の記録先に選べる、所有品のリスト（?stg のリスト名）。
+  final List<String> storageLists;
+
+  /// 所持金（?coin）にも入れられる硬貨と、1枚のジルダ。
+  final Map<String, int> coins;
+
+  /// 作成したキャラクターの現在位置（Bot が登録のときに ?set area で登録する）。
+  final String startArea;
+
+  /// 記録先が決まっている初期所有品（アイテムの名前 → 記録先）。プレイヤーは選ばない。
+  final Map<String, String> fixedItemLists;
+
+  /// そのアイテムの記録先に選べるもの（硬貨は「所持金」も）。
+  List<String> itemLists(String item) => [
+    if (coins.containsKey(item)) creationWalletChoice,
+    ...storageLists,
+  ];
 
   CreationSkillGroup? skillGroup(String? name) =>
       _find(skillGroups, name, (g) => g.name);
@@ -547,6 +589,9 @@ class CharacterDraft {
   /// 出身地の「決意を消費せずに習得してよい」スキルのうち、習得しないもの（ふだんは全部習得する）。
   List<String> declinedFreeSkills = [];
 
+  /// 初期所有品の記録先（アイテムの名前ごと。?stg のリスト名、硬貨は「所持金」も）。プレイヤーが選ぶ。
+  Map<String, String> itemLists = {};
+
   /// 習得クラス（《一般》と、選んだクラス）。
   List<String> get classes => [generalClass, ...extraClasses];
 
@@ -615,6 +660,7 @@ class CharacterDraft {
     'chosenTraits': chosenTraits,
     'goddessTitle': goddessTitle,
     'declinedFreeSkills': declinedFreeSkills,
+    'itemLists': itemLists,
   };
 
   factory CharacterDraft.fromJson(Map<String, dynamic> json) {
@@ -638,7 +684,11 @@ class CharacterDraft {
       ..raceSkills = _strings(json['raceSkills']).toList()
       ..chosenTraits = _strings(json['chosenTraits']).toList()
       ..goddessTitle = json['goddessTitle'] != false
-      ..declinedFreeSkills = _strings(json['declinedFreeSkills']).toList();
+      ..declinedFreeSkills = _strings(json['declinedFreeSkills']).toList()
+      ..itemLists = {
+        if (json['itemLists'] case final Map<String, dynamic> m)
+          for (final e in m.entries) e.key: e.value.toString(),
+      };
   }
 }
 
@@ -936,6 +986,21 @@ class CreationSheet {
     return [for (final e in counts.entries) CreationItem(e.key, e.value)];
   }
 
+  /// 初期所有品の記録先（選んでいないもの・選べないものは null）。硬貨は、選ぶまでは「所持金」。
+  String? itemList(String item) {
+    if (data.fixedItemLists[item] case final fixed?) return fixed;
+    final lists = data.itemLists(item);
+    final chosen =
+        draft.itemLists[item] ??
+        (data.coins.containsKey(item) ? creationWalletChoice : null);
+    return lists.contains(chosen) ? chosen : null;
+  }
+
+  /// 所持金に入れる硬貨の合計（ジルダ）。
+  int get startingZilda => startingItems
+      .where((i) => itemList(i.name) == creationWalletChoice)
+      .fold(0, (sum, i) => sum + (data.coins[i.name] ?? 0) * i.count);
+
   List<AbilityLine> get abilities => [
     for (final a in creationAbilities)
       AbilityLine(
@@ -1076,9 +1141,16 @@ class CreationSheet {
       CreationCheck('種族特性', traitsOk, detail: '選ぶ特性の数を合わせてください'),
       CreationCheck(
         'ライフパス',
-        draft.lifePaths.length <= creationMaxLifePaths &&
-            draft.lifePaths.isNotEmpty,
-        detail: '$creationMaxLifePathsつまで選べます',
+        draft.lifePaths.length == creationMaxLifePaths,
+        blocking: true,
+        detail: '$creationMaxLifePathsつ選んでください（?set sta で登録します）',
+      ),
+      CreationCheck(
+        '性別',
+        draft.gender.trim().isNotEmpty &&
+            !draft.gender.trim().contains(RegExp(r'\s')),
+        blocking: true,
+        detail: '空白は使えません（?set sta で登録します）',
       ),
       CreationCheck(
         'クラス',
@@ -1110,7 +1182,14 @@ class CreationSheet {
       CreationCheck(
         'バースプレイス',
         draft.birthPlace.trim().isNotEmpty,
+        blocking: true,
         detail: '出身地を選んでください',
+      ),
+      CreationCheck(
+        '初期所有品の記録先',
+        startingItems.every((i) => itemList(i.name) != null),
+        blocking: true,
+        detail: 'アイテムごとに、入れるリストを選んでください',
       ),
     ];
   }
@@ -1210,5 +1289,13 @@ class CreationSheet {
       for (final key in creationResources)
         if (resourceAdd(key) != 0) key: resourceAdd(key),
     },
+    // 装備の画面の最大値（?set res）と、初期所有品の記録先（?coin・?stg）、顔アイコン（?set icon）
+    'resourceMax': {for (final key in creationResources) key: resourceMax(key)},
+    'items': [
+      for (final item in startingItems)
+        {'name': item.name, 'count': item.count, 'list': itemList(item.name)},
+    ],
+    if (draft.iconUrl.trim() case final icon when icon.isNotEmpty)
+      'iconUrl': icon,
   };
 }

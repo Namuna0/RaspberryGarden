@@ -23,6 +23,11 @@ class AdventureApi {
             as Map<String, dynamic>;
     return AdventureChoices(
       message: data['message']?.toString() ?? '',
+      unavailable: {
+        for (final u in data['unavailable'] as List<dynamic>? ?? [])
+          if (u is Map<String, dynamic> && u['label'] != null)
+            u['label'].toString(): u['reason']?.toString() ?? '',
+      },
       choices: [
         for (final c in data['choices'] as List<dynamic>? ?? [])
           AdventureDeclaration.fromJson(c as Map<String, dynamic>),
@@ -91,11 +96,17 @@ class AdventureLog {
 }
 
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
+/// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
 class AdventureChoices {
-  const AdventureChoices({required this.choices, this.message = ''});
+  const AdventureChoices({
+    required this.choices,
+    this.message = '',
+    this.unavailable = const {},
+  });
 
   final List<AdventureDeclaration> choices;
   final String message;
+  final Map<String, String> unavailable;
 }
 
 /// 宣言できること1つ。label は一覧の名前、area はエリア・施設の行動か。

@@ -289,13 +289,21 @@ enum AdventureChoiceKind {
 
 /// 宣言できる手段の1つ。value は ?s に渡す番号。
 class AdventureChoice {
-  const AdventureChoice({required this.value, required this.title, this.price});
+  const AdventureChoice({
+    required this.value,
+    required this.title,
+    this.price,
+    this.unit = 'ジルダ',
+  });
 
   final String value;
   final String title;
 
-  /// 料金（ジルダ）。無料なら null。
+  /// 料金。無料なら null。
   final int? price;
+
+  /// 料金の通貨（ジルダ、またはフィファナ。フィファナは《フィファナ霊貨》で払う）。
+  final String unit;
 }
 
 /// 同じ種類・同じ施設の手段をまとめたもの。
@@ -313,7 +321,7 @@ class AdventureChoiceGroup {
   final List<AdventureChoice> choices;
 }
 
-final _price = RegExp(r'（(\d+)ジルダ）$');
+final _price = RegExp(r'（(\d+)(ジルダ|フィファナ)）$');
 
 /// 宣言の一覧を、種類（と施設）ごとにまとめる。並びは宿泊・お店・進行・採取・捕獲・スキルの順。
 /// 名前の頭（「宿泊・酒場宿」「購入・市場・ポーション×1」「進行・…」「採取…」「捕獲・…」）で見分け、
@@ -323,9 +331,11 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
   for (final c in choices) {
     var label = c.label.trim();
     int? price;
+    var unit = 'ジルダ';
     final m = _price.firstMatch(label);
     if (m != null) {
       price = int.tryParse(m.group(1)!);
+      unit = m.group(2)!;
       label = label.substring(0, m.start);
     }
     final parts = label.split('・');
@@ -393,7 +403,14 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
     };
     groups
         .putIfAbsent((kind, title), () => [])
-        .add(AdventureChoice(value: c.value, title: name, price: price));
+        .add(
+          AdventureChoice(
+            value: c.value,
+            title: name,
+            price: price,
+            unit: unit,
+          ),
+        );
   }
   final entries = groups.entries.toList();
   // 種類の順に並べる（同じ種類の中は、届いた順のまま）
@@ -497,6 +514,90 @@ const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治
 
 /// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
 /// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
+/// 行動の説明に「進行ロール達成後」の宣言条件があるか。
+bool needsProgressRoll(String detail) => detail.contains('進行ロール達成後');
+
+/// 施設の行動が、今は宣言できない理由（宣言できることの一覧に無いとき）。
+/// 説明の宣言条件と、Bot が送った理由（[unavailable] はその施設の行動の理由、[message] は全体の理由）から作る。
+String facilityBlockedReason(
+  String detail, {
+  String message = '',
+  String? unavailable,
+}) {
+  if (needsProgressRoll(detail)) {
+    return 'このエリアで進行ロールを達成すると宣言できます。先に進行ロールを宣言してください。'
+        '（Bot を起動し直したときも、進行ロールからやり直しになります）';
+  }
+  if (unavailable != null && unavailable.trim().isNotEmpty) {
+    return unavailable.trim();
+  }
+  if (message.trim().isNotEmpty) return message.trim();
+  final currency = foreignCurrencyOf(detail);
+  if (currency != null) {
+    return '料金が「$currency」で書かれた、この行動は、まだ自動では支払えません。';
+  }
+  return '今は宣言できません（ジルダが足りない・条件を満たしていない、または自動では扱えない内容です）。';
+}
+
+/// 行動の説明の料金に使われている、ジルダ以外の通貨（「2フィファナ」のフィファナ）。無ければ null。
+String? foreignCurrencyOf(String detail) {
+  for (final m in _currency.allMatches(detail)) {
+    final unit = m.group(1)!;
+    if (unit != 'ジルダ') return unit;
+  }
+  return null;
+}
+
+final _currency = RegExp(r'\d+([ァ-ヶー]{2,})');
+
+/// Bot が送った「今は宣言できない行動」（一覧の名前 → 理由）から、その施設の行動の理由を探す。
+/// いくつもあれば、いちばん安いものの理由にする。無ければ null。
+String? unavailableReasonForFacility(
+  Map<String, String> unavailable, {
+  required String facility,
+  required String action,
+  required String area,
+  Iterable<String> facilities = const [],
+}) {
+  final matches = choicesForFacility(
+    [
+      for (final label in unavailable.keys)
+        BattleChoice(value: label, label: label),
+    ],
+    facility: facility,
+    action: action,
+    area: area,
+    facilities: facilities,
+  );
+  if (matches.isEmpty) return null;
+  final cheapest = matches.reduce(
+    (a, b) => (b.price ?? 0) < (a.price ?? 0) ? b : a,
+  );
+  final reason = unavailable[cheapest.value] ?? '';
+  return matches.length == 1
+      ? reason
+      : 'いちばん安い「${cheapest.title}」も宣言できません。$reason';
+}
+
+/// Bot が送った「今は宣言できない行動」から、[facility] から [destination] への移動の理由を探す。無ければ null。
+String? unavailableTravelReason(
+  Map<String, String> unavailable, {
+  required String facility,
+  required String destination,
+  String? area,
+}) {
+  final travel = travelChoiceFor(
+    [
+      for (final label in unavailable.keys)
+        BattleChoice(value: label, label: label),
+    ],
+    facility: facility,
+    destination: destination,
+    area: area,
+  );
+  return travel == null ? null : unavailable[travel.value];
+}
+
 List<AdventureChoice> choicesForFacility(
   List<BattleChoice> choices, {
   required String facility,
@@ -508,9 +609,11 @@ List<AdventureChoice> choicesForFacility(
   for (final c in choices) {
     var label = c.label.trim();
     int? price;
+    var unit = 'ジルダ';
     final m = _price.firstMatch(label);
     if (m != null) {
       price = int.tryParse(m.group(1)!);
+      unit = m.group(2)!;
       label = label.substring(0, m.start);
     }
     final parts = label.split('・');
@@ -537,7 +640,9 @@ List<AdventureChoice> choicesForFacility(
         }
     }
     if (title != null) {
-      result.add(AdventureChoice(value: c.value, title: title, price: price));
+      result.add(
+        AdventureChoice(value: c.value, title: title, price: price, unit: unit),
+      );
     }
   }
   return result;

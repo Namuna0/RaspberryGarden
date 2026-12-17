@@ -280,4 +280,59 @@ void main() {
     expect(pick('アルゼーペン', '採取').single.title, '浜辺の貝殻');
     expect(pick('酒場宿', '購入'), isEmpty);
   });
+
+  test('一覧に無い施設の行動は、Bot が送った理由（いちばん安いもの）を見せる', () {
+    const unavailable = {
+      '購入・市場・タイ×1（12ジルダ）': 'ジルダが足りません（12ジルダ必要・所持金0ジルダ）。',
+      '購入・市場・トマト×1（1ジルダ）': 'ジルダが足りません（1ジルダ必要・所持金0ジルダ）。',
+      '宿泊・酒場宿（6ジルダ）': 'ジルダが足りません（6ジルダ必要・所持金0ジルダ）。',
+      '移動・馬車・王都マーセリード（24ジルダ）': 'ジルダが足りません（24ジルダ必要・所持金0ジルダ）。',
+    };
+    String? reason(String facility, String action) =>
+        unavailableReasonForFacility(
+          unavailable,
+          facility: facility,
+          action: action,
+          area: 'アルゼーペン',
+          facilities: const ['市場', '酒場宿', '馬車'],
+        );
+    expect(
+      reason('市場', '購入'),
+      'いちばん安い「トマト×1」も宣言できません。ジルダが足りません（1ジルダ必要・所持金0ジルダ）。',
+    );
+    expect(reason('酒場宿', '宿泊'), 'ジルダが足りません（6ジルダ必要・所持金0ジルダ）。');
+    expect(reason('鍛冶屋', '購入'), isNull);
+    expect(
+      facilityBlockedReason('', unavailable: reason('酒場宿', '宿泊')),
+      'ジルダが足りません（6ジルダ必要・所持金0ジルダ）。',
+    );
+    expect(
+      unavailableTravelReason(
+        unavailable,
+        facility: '馬車',
+        destination: '王都マーセリード',
+      ),
+      'ジルダが足りません（24ジルダ必要・所持金0ジルダ）。',
+    );
+  });
+
+  test('ジルダ以外の通貨の料金は、自動で支払えないと知らせる', () {
+    const detail = '《キノコ》：2個で1フィファナ\n《リンゴ》：2フィファナ';
+    expect(foreignCurrencyOf(detail), 'フィファナ');
+    expect(foreignCurrencyOf('《トマト》：1ジルダ'), isNull);
+    expect(facilityBlockedReason(detail), contains('「フィファナ」'));
+  });
+
+  test('フィファナの料金も読み、通貨を見せる', () {
+    const choices = [
+      BattleChoice(value: '購入・市場・リンゴ×1（2フィファナ）', label: '購入・市場・リンゴ×1（2フィファナ）'),
+    ];
+    final apple = choicesForFacility(
+      choices,
+      facility: '市場',
+      action: '購入',
+      area: 'ヒエルヘルタ果園',
+    ).single;
+    expect((apple.title, apple.price, apple.unit), ('リンゴ×1', 2, 'フィファナ'));
+  });
 }
