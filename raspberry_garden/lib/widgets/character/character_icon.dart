@@ -307,7 +307,7 @@ class _IconSheetState extends State<_IconSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              '画像の URL（https://）を入れてください。チャット・冒険・バトルで、キャラクターの顔として出ます。',
+              '画像の URL（https://）を入れてください。Gyazo などのページの URL なら、保存するときに中の画像の URL に直します。チャット・冒険・バトルで、キャラクターの顔として出ます。',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
             ),
             const SizedBox(height: 12),
