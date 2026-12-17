@@ -12,12 +12,12 @@ const _resources =
     '✥ページ1\n●リソース\n【HP】50/660【SP】40/66\n【SAN】700/726【MP】43/43\n【倍率】1.0\n●状態\n';
 
 /// ステータスとリソースの文章を表示し、押した要素を StatusEditor の窓に渡す画面。
-Widget _host(List<String> sent) {
+Widget _host(List<String> sent, {String status = statusSample}) {
   final actions = CharacterActions(
     busy: false,
     page: 1,
-    texts: const {
-      statusPath: CharacterText(name: '戦士テスト', text: statusSample),
+    texts: {
+      statusPath: CharacterText(name: '戦士テスト', text: status),
       '/api/character/resources': CharacterText(
         name: '戦士テスト',
         text: _resources,
@@ -32,7 +32,7 @@ Widget _host(List<String> sent) {
         builder: (context) => SingleChildScrollView(
           child: Column(
             children: [
-              for (final text in [statusSample, _resources])
+              for (final text in [status, _resources])
                 CharacterTextView(
                   text: text,
                   canTap: editor.canTap,
@@ -190,5 +190,25 @@ void main() {
     await tester.pump();
     await _submit(tester, '0 にする');
     expect(sent, ['?sta ディスティニースパイク 一般 1', '?sta ディスティニースパイク スラッシュ -2']);
+  });
+
+  testWidgets('特殊ステートの宿回数・クエスト回数は残りの差を、行動不能は ?down を送る', (tester) async {
+    final sent = <String>[];
+    const daily =
+        '$statusSample●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【行動不能】12/18 6:00まで\n';
+    await tester.pumpWidget(_host(sent, status: daily));
+    await _open(tester, _label('宿回数'));
+    await tester.enterText(find.byType(TextField), '3');
+    await tester.pump();
+    await _submit(tester, '3 にする');
+
+    await _open(tester, _label('クエスト回数'));
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    await _submit(tester, '1 にする');
+
+    await _open(tester, _label('行動不能'));
+    await _submit(tester, '解除する');
+    expect(sent, ['?inn 1', '?quest -2', '?down off']);
   });
 }

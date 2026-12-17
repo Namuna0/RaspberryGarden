@@ -344,6 +344,7 @@ class BattleResult {
     required this.headline,
     this.loot = const [],
     this.records = const [],
+    this.wiped = false,
   });
 
   factory BattleResult.fromJson(Map<String, dynamic> json) => BattleResult(
@@ -354,9 +355,13 @@ class BattleResult {
     records: [
       for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
     ],
+    wiped: json['wiped'] == true,
   );
 
   final String headline;
+
+  /// 味方が全滅した（全滅ロールを行う）。
+  final bool wiped;
   final List<BattleLoot> loot;
 
   /// この戦闘で入手を記録したときの表示（実行した ?stg・?coin と、その結果）。
