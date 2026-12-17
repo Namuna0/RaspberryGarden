@@ -315,9 +315,6 @@ final chatCommandCatalog = <CommandCategory>[
     _plain('バフをリセット', '?reset buff', 'キャラクターのバフをリセットする'),
     _typed('現在位置を設定', '?set area', '現在位置を設定する', '?set area [エリア名]'),
     _typed('所持品を更新', '?inv', 'キャラクターの所持品を更新する', '?inv [アイテム名] [増減個数]'),
-    _typed('宿回数を更新', '?inn', '今日の宿泊の残り回数を増減する', '?inn [増減回数]'),
-    _typed('クエスト回数を更新', '?quest', '今日のクエストの残り回数を増減する', '?quest [増減回数]'),
-    _typed('行動不能を設定', '?down', '次の日（午前6時）まで行動不能にする・解除する', '?down [on/off]'),
     _typed('武器威力を登録', '?set wep', '武器威力1を登録する', '?set wep [武器威力ダイス]'),
     _typed('武器威力を登録（2）', '?set wep2', '武器威力2を登録する', '?set wep2 [武器威力ダイス]'),
     _typed('武器威力を登録（3）', '?set wep3', '武器威力3を登録する', '?set wep3 [武器威力ダイス]'),
@@ -373,7 +370,7 @@ final chatCommandCatalog = <CommandCategory>[
     _plain('耐久ロール', '?durr', '耐久ロールを振る'),
     _plain('重症ロール', '?sevr', '重症ロールを振る'),
     _plain('狂気ロール', '?madr', '狂気ロールを振る'),
-    _plain('全滅ロール', '?dthr', '全滅ロールを振り、結果を記録する（全滅した戦闘ではパーティー全員）'),
+    _plain('全滅ロール', '?dthr', '全滅ロールを振る'),
     _typed('NPCのリソースを表示', '?show npc res', 'NPCのリソースを表示する', '?show npc res [キャラクター名]'),
     _typed(
       'NPCのリソースを設定',

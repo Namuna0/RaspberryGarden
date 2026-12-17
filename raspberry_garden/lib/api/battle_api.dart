@@ -20,7 +20,7 @@ class BattleApi {
     await _api.post('/api/battle/command', {'message': command, 'appUserId': appUserId});
   }
 
-  /// 全滅ロール（?dthr と同じ）。ダイスロールの結果と、データベースに記録した内容を返す。
+  /// アプリの全滅ロール（チャットの ?dthr はロールだけ。こちらは記録まで行う）。ダイスロールの結果と、データベースに記録した内容を返す。
   Future<WipeRollOutcome> wipe({required String appUserId}) async {
     final data = await _api.post('/api/battle/wipe', {'appUserId': appUserId}) as Map<String, dynamic>;
     return WipeRollOutcome.fromJson(data);
