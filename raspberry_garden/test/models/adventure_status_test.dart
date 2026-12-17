@@ -315,4 +315,11 @@ void main() {
       'ジルダが足りません（24ジルダ必要・所持金0ジルダ）。',
     );
   });
+
+  test('ジルダ以外の通貨の料金は、自動で支払えないと知らせる', () {
+    const detail = '《キノコ》：2個で1フィファナ\n《リンゴ》：2フィファナ';
+    expect(foreignCurrencyOf(detail), 'フィファナ');
+    expect(foreignCurrencyOf('《トマト》：1ジルダ'), isNull);
+    expect(facilityBlockedReason(detail), contains('「フィファナ」'));
+  });
 }

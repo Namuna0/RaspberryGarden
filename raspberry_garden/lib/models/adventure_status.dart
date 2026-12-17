@@ -515,8 +515,24 @@ String facilityBlockedReason(
     return unavailable.trim();
   }
   if (message.trim().isNotEmpty) return message.trim();
+  final currency = foreignCurrencyOf(detail);
+  if (currency != null) {
+    return '料金が「$currency」で書かれています。Bot が自動で支払えるのはジルダだけなので、'
+        '今は宣言できません。';
+  }
   return '今は宣言できません（ジルダが足りない・条件を満たしていない、または自動では扱えない内容です）。';
 }
+
+/// 行動の説明の料金に使われている、ジルダ以外の通貨（「2フィファナ」のフィファナ）。無ければ null。
+String? foreignCurrencyOf(String detail) {
+  for (final m in _currency.allMatches(detail)) {
+    final unit = m.group(1)!;
+    if (unit != 'ジルダ') return unit;
+  }
+  return null;
+}
+
+final _currency = RegExp(r'\d+([ァ-ヶー]{2,})');
 
 /// Bot が送った「今は宣言できない行動」（一覧の名前 → 理由）から、その施設の行動の理由を探す。
 /// いくつもあれば、いちばん安いものの理由にする。無ければ null。
