@@ -243,6 +243,7 @@ class StatusEditor extends CharacterEditor {
 }
 
 /// 装備の画面：装備の欄を押すとその欄だけを付け替え、「装備スキル」を押すと習得スキルから付け外しする。
+/// 「所持品」は、見出しで新しいアイテムを入れ、アイテムを押すとその数を変える（?inv）。
 /// どちらもキャラクターが今使っているページに働くので、ほかのページを見ているあいだは案内だけ出す。
 class EquipmentEditor extends CharacterEditor {
   const EquipmentEditor(this.session);
@@ -250,11 +251,15 @@ class EquipmentEditor extends CharacterEditor {
   final AppSession session;
 
   static const _skills = '装備スキル';
+  static const _carried = '所持品';
 
   @override
   bool canTap(CharacterTap tap) =>
       (tap.heading == '装備' && equipmentSlotLabels.contains(tap.label)) ||
-      (tap.heading == _skills && tap.label == null);
+      (tap.heading == _skills && tap.label == null) ||
+      (tap.heading == _carried &&
+          tap.label == null &&
+          (tap.isHeading || readCountEntry(tap.value) != null));
 
   @override
   void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
@@ -263,6 +268,29 @@ class EquipmentEditor extends CharacterEditor {
       return;
     }
     final text = actions.texts[equipmentPath]?.text ?? '';
+    if (tap.heading == _carried) {
+      // 所持品（?inv アイテム名 増減個数。今の装備ページに働く）
+      final entry = readCountEntry(tap.value);
+      _openSheet(
+        context,
+        entry == null
+            ? _ItemAddSheet(
+                actions: actions,
+                list: _carried,
+                title: '$_carriedに入れる',
+                command: carriedItemCommand,
+              )
+            : _ItemCountSheet(
+                actions: actions,
+                list: _carried,
+                item: entry.name,
+                count: entry.count,
+                title: '$_carried：${entry.name}',
+                command: carriedItemCommand,
+              ),
+      );
+      return;
+    }
     if (tap.heading == _skills) {
       _openSheet(
         context,
@@ -664,12 +692,20 @@ class _ItemCountSheet extends StatefulWidget {
     required this.list,
     required this.item,
     required this.count,
+    this.title,
+    this.command,
   });
 
   final CharacterActions actions;
   final String list;
   final String item;
   final int count;
+
+  /// 窓の見出し（無いときは「リスト：アイテム（ページ N）」）。
+  final String? title;
+
+  /// 増減を送るコマンド（無いときは ?stgp 見ているページ リスト名）。
+  final String Function(String item, int amount)? command;
 
   @override
   State<_ItemCountSheet> createState() => _ItemCountSheetState();
@@ -696,13 +732,10 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
 
   void _submit(int target) {
     Navigator.of(context).pop();
+    final amount = target - widget.count;
     widget.actions.send(
-      storageCommand(
-        widget.actions.page,
-        widget.list,
-        widget.item,
-        target - widget.count,
-      ),
+      widget.command?.call(widget.item, amount) ??
+          storageCommand(widget.actions.page, widget.list, widget.item, amount),
     );
   }
 
@@ -715,7 +748,9 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
         !widget.actions.busy &&
         isPlainName(widget.item);
     return SheetShell(
-      title: '${widget.list}：${widget.item}（ページ ${widget.actions.page}）',
+      title:
+          widget.title ??
+          '${widget.list}：${widget.item}（ページ ${widget.actions.page}）',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -770,10 +805,21 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
 
 /// 所有品の一覧に、新しいアイテムを入れる（?stgp ページ リスト名 アイテム名 個数）。
 class _ItemAddSheet extends StatefulWidget {
-  const _ItemAddSheet({required this.actions, required this.list});
+  const _ItemAddSheet({
+    required this.actions,
+    required this.list,
+    this.title,
+    this.command,
+  });
 
   final CharacterActions actions;
   final String list;
+
+  /// 窓の見出し（無いときは「リストに入れる（ページ N）」）。
+  final String? title;
+
+  /// 入れるコマンド（無いときは ?stgp 見ているページ リスト名）。
+  final String Function(String item, int amount)? command;
 
   @override
   State<_ItemAddSheet> createState() => _ItemAddSheetState();
@@ -802,14 +848,15 @@ class _ItemAddSheetState extends State<_ItemAddSheet> {
     final amount = _amount!;
     Navigator.of(context).pop();
     widget.actions.send(
-      storageCommand(widget.actions.page, widget.list, item, amount),
+      widget.command?.call(item, amount) ??
+          storageCommand(widget.actions.page, widget.list, item, amount),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return SheetShell(
-      title: '${widget.list}に入れる（ページ ${widget.actions.page}）',
+      title: widget.title ?? '${widget.list}に入れる（ページ ${widget.actions.page}）',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

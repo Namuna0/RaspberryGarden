@@ -266,6 +266,35 @@ void main() {
     expect(sent, ['?add eqp 装備スキル 治癒']);
   });
 
+  testWidgets('所持品は、アイテムを押すとその数を変え、見出しで新しいアイテムを入れる（?inv）', (tester) async {
+    const text = '✥ページ2\n●装備\n【右手】鉄剣\n●所持品\n薬草×3, 松明×1\n●武器威力\n';
+    final sent = <String>[];
+    await tester.pumpWidget(
+      _host(
+        text,
+        EquipmentEditor(_session()),
+        _actions(sent, texts: {equipmentPath: text}),
+      ),
+    );
+
+    await tester.tap(find.text('薬草×3'));
+    await tester.pumpAndSettle();
+    expect(find.text('所持品：薬草'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    await tester.tap(find.text('1 個にする'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('所持品'));
+    await tester.pumpAndSettle();
+    expect(find.text('所持品に入れる'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'ロープ');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(BattlePillButton, '入れる'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?inv 薬草 -2', '?inv ロープ 1']);
+  });
+
   testWidgets('今のページではない装備を押しても、窓は開かず、切り替えの案内を出す', (tester) async {
     final sent = <String>[];
     final editor = EquipmentEditor(_session());
