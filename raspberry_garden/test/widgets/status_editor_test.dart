@@ -195,8 +195,17 @@ void main() {
   testWidgets('特殊ステートの宿回数・クエスト回数は残りの差を、行動不能は ?down を送る', (tester) async {
     final sent = <String>[];
     const daily =
-        '$statusSample●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【行動不能】12/18 6:00まで\n';
+        '$statusSample●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【行動不能】12/18 6:00まで\n【最後に訪れた町】ハーセルドルフ\n';
     await tester.pumpWidget(_host(sent, status: daily));
+    // 最後に訪れた町は表示だけ（押して変える欄ではない）
+    expect(find.textContaining('ハーセルドルフ', findRichText: true), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.textContaining('ハーセルドルフ', findRichText: true),
+        matching: find.byType(InkWell),
+      ),
+      findsNothing,
+    );
     await _open(tester, _label('宿回数'));
     await tester.enterText(find.byType(TextField), '3');
     await tester.pump();
