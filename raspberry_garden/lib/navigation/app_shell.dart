@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../pages/admin_page.dart';
 import '../pages/adventure_page.dart';
 import '../pages/area_map_page.dart';
 import '../pages/battle_page.dart';
@@ -127,6 +128,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
         ),
       AppSection.chat => ChatPage(session: session, active: active, onOpenMenu: _open),
       AppSection.rules => RulesPage(onOpenMenu: _open),
+      AppSection.admin => AdminPage(session: session, onOpenMenu: _open),
       AppSection.creation => CharacterCreationPage(
           session: session,
           onOpenMenu: _open,

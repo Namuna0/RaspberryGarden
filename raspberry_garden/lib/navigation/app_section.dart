@@ -11,7 +11,8 @@ enum AppSection {
   adventure('冒険', Icons.explore_rounded),
   battle('バトル', Icons.shield_rounded),
   areaMap('エリア情報', Icons.map_rounded),
-  rules('ルール', Icons.menu_book_rounded);
+  rules('ルール', Icons.menu_book_rounded),
+  admin('管理者', Icons.admin_panel_settings_rounded);
 
   const AppSection(this.label, this.icon);
 
