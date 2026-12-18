@@ -86,4 +86,18 @@ void main() {
     expect(equippedSkillCommand('火球', add: true), '?add eqp 装備スキル 火球');
     expect(equippedSkillCommand('火球', add: false), '?remove eqp 装備スキル 火球');
   });
+
+  test('装備部位で、付けられる欄を見分ける（データに無いものは付けられる、空は付けられない）', () {
+    expect(fitsEquipmentSlot('右手', ['片手']), isTrue);
+    expect(fitsEquipmentSlot('左手', ['両手']), isTrue);
+    expect(fitsEquipmentSlot('頭', ['片手']), isFalse);
+    expect(fitsEquipmentSlot('胴体', ['胴体', '脚/足']), isTrue);
+    expect(fitsEquipmentSlot('脚/足', ['胴体', '脚/足']), isTrue);
+    expect(fitsEquipmentSlot('アクセサリー1', ['アクセサリー']), isTrue);
+    expect(fitsEquipmentSlot('アクセサリー2', ['アクセサリー']), isTrue);
+    expect(fitsEquipmentSlot('アクセサリー2', ['頭', 'アクセサリー']), isTrue);
+    expect(fitsEquipmentSlot('右手', ['アクセサリー']), isFalse);
+    expect(fitsEquipmentSlot('頭', null), isTrue);
+    expect(fitsEquipmentSlot('頭', []), isFalse);
+  });
 }

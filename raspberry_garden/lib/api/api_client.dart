@@ -42,7 +42,8 @@ class ApiClient {
 
   final http.Client _http;
 
-  Uri _uri(String path, [Map<String, String>? query]) {
+  /// [query] の値は文字列か、同じ名前で繰り返して送る文字列の並び。
+  Uri _uri(String path, [Map<String, Object>? query]) {
     final uri = Uri.parse('$baseUrl$path');
     return query == null ? uri : uri.replace(queryParameters: query);
   }
@@ -50,7 +51,7 @@ class ApiClient {
   Map<String, String> get _headers => {'X-API-KEY': apiKey};
 
   /// GET して、JSON を読んで返す。
-  Future<Object?> get(String path, {Map<String, String>? query}) async {
+  Future<Object?> get(String path, {Map<String, Object>? query}) async {
     final res = await _send(() => _http.get(_uri(path, query), headers: _headers));
     return _decode(res);
   }

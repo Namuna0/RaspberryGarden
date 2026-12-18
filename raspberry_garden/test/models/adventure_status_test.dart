@@ -335,4 +335,21 @@ void main() {
     ).single;
     expect((apple.title, apple.price, apple.unit), ('リンゴ×1', 2, 'フィファナ'));
   });
+
+  test('購入は「購入します」、施設の行動は「行動を宣言します」、ほかは「スキルを宣言します」と見出す', () {
+    expect(BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1\n…'), '購入します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：宿泊・宿屋'), '行動を宣言します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：リファインドスラッシュ'), 'スキルを宣言します');
+  });
+
+  test('購入する数は 1〜99 の整数、名前から ×N を外す', () {
+    expect(isPurchaseLabel('購入・ポーション×1'), isTrue);
+    expect(isPurchaseLabel('宿泊・宿屋'), isFalse);
+    expect(isPurchaseQuantity('1'), isTrue);
+    expect(isPurchaseQuantity('99'), isTrue);
+    expect(isPurchaseQuantity('0'), isFalse);
+    expect(isPurchaseQuantity('100'), isFalse);
+    expect(isPurchaseQuantity('a'), isFalse);
+    expect(purchaseItemName('ポーション×3'), 'ポーション');
+  });
 }

@@ -6,6 +6,7 @@ import '../../pages/character_text_page.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
+import '../creation/creation_parts.dart' show showCreationDetail;
 import 'character_text_view.dart';
 import 'sheet_parts.dart';
 import 'status_sheets.dart';
@@ -331,6 +332,7 @@ class EquipmentEditor extends CharacterEditor {
               .then((status) => readListUnder(status.text, '習得スキル')),
           optionsName: '習得スキル',
           command: equippedSkillCommand,
+          detail: session.database.text,
         ),
       );
       return;
@@ -387,6 +389,7 @@ class _ChoiceListSheet extends StatelessWidget {
     required this.options,
     required this.optionsName,
     required this.command,
+    this.detail,
   });
 
   final CharacterActions actions;
@@ -396,6 +399,12 @@ class _ChoiceListSheet extends StatelessWidget {
   final Future<List<String>> options;
   final String optionsName;
   final String Function(String name, {required bool add}) command;
+
+  /// 名前の詳細の文章を読む。null のときは詳細を出さない。
+  final Future<String?> Function(String name)? detail;
+
+  void _info(BuildContext context, String name) =>
+      showCreationDetail(context, name, detail!);
 
   void _send(BuildContext context, List<String> commands) {
     Navigator.of(context).pop();
@@ -425,6 +434,7 @@ class _ChoiceListSheet extends StatelessWidget {
             style: focused == null && current.contains(name)
                 ? 'primary'
                 : 'secondary',
+            onLongPress: detail == null ? null : () => _info(context, name),
             onTap: actions.busy
                 ? null
                 : () => _send(
@@ -446,6 +456,9 @@ class _ChoiceListSheet extends StatelessWidget {
     final focused = focus;
     return SheetShell(
       title: focused == null ? listName : '$listName：$focused',
+      onInfo: detail != null && focused != null && isPlainName(focused)
+          ? () => _info(context, focused)
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -453,7 +466,9 @@ class _ChoiceListSheet extends StatelessWidget {
           Text(
             focused == null
                 ? '$optionsNameから選びます。色の付いたものが今の$listNameです。押すと付け外しします。'
-                : '「$focused」を外すか、ほかの$optionsNameに替えます。',
+                      '${detail == null ? '' : '\n長押しで詳細を見られます。'}'
+                : '「$focused」を外すか、ほかの$optionsNameに替えます。'
+                      '${detail == null ? '' : '\n長押しで詳細を見られます。'}',
             style: sheetHint,
           ),
           const SizedBox(height: 10),
@@ -519,8 +534,11 @@ class _SlotSheetState extends State<_SlotSheet> {
   /// Bot が答えた、読んだ所有品のページ。
   int? _shownPage;
 
-  /// 所有品の装備（読んだページ）。読んでいるあいだは null。
+  /// 所有品の装備（読んだページ）のうち、この欄に付けられるもの。読んでいるあいだは null。
   List<String>? _items;
+
+  /// 装備部位がこの欄に合わないので一覧から外した装備。
+  List<String> _unfit = const [];
   String? _error;
   final _name = TextEditingController();
 
@@ -549,17 +567,41 @@ class _SlotSheetState extends State<_SlotSheet> {
         page: page,
       );
       if (!mounted || page != _page) return;
+      final names = readEquipmentItems(text.text)
+          .where((item) => isPlainName(item) && item != multiSlotFiller)
+          .toList();
+      final slots = await _equipSlots(names);
+      if (!mounted || page != _page) return;
+      final label = equipmentSlotLabels[widget.index];
       setState(() {
         _shownPage = text.page;
-        _items = readEquipmentItems(text.text)
-            .where((item) => isPlainName(item) && item != multiSlotFiller)
-            .toList();
+        _items = [
+          for (final n in names)
+            if (fitsEquipmentSlot(label, slots[n])) n,
+        ];
+        _unfit = [
+          for (final n in names)
+            if (!fitsEquipmentSlot(label, slots[n])) n,
+        ];
       });
     } catch (e) {
       debugPrint('equipment items error: $e');
       if (mounted && page == _page) setState(() => _error = '所有品を読めませんでした');
     }
   }
+
+  /// アイテムデータの装備部位。読めなかったときは空（すべて付けられるとして並べる）。
+  Future<Map<String, List<String>>> _equipSlots(List<String> names) async {
+    try {
+      return await widget.session.database.equipSlots(names);
+    } catch (e) {
+      debugPrint('equip slots error: $e');
+      return const {};
+    }
+  }
+
+  void _info(String name) =>
+      showCreationDetail(context, name, widget.session.database.text);
 
   void _turn(int page) {
     _page = page;
@@ -624,6 +666,7 @@ class _SlotSheetState extends State<_SlotSheet> {
           label: item,
           style: item == value ? 'primary' : 'secondary',
           onTap: busy || item == value ? null : () => _send(item),
+          onLongPress: item == multiSlotFiller ? null : () => _info(item),
         ),
     ],
   );
@@ -640,13 +683,17 @@ class _SlotSheetState extends State<_SlotSheet> {
     final typed = _name.text.trim();
     return SheetShell(
       title: '${equipmentSlotLabels[index]}：${value.isEmpty ? 'なし' : value}',
+      onInfo: isPlainName(value) && value != multiSlotFiller
+          ? () => _info(value)
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             '装備を選んで付け替えます。（所有品の数は変わりません）\n'
-            '両手武器などは、もう片方の欄を「$multiSlotFiller」にします。',
+            '両手武器などは、もう片方の欄を「$multiSlotFiller」にします。\n'
+            '長押しで詳細を見られます。',
             style: sheetHint,
           ),
           const SizedBox(height: 6),
@@ -659,9 +706,21 @@ class _SlotSheetState extends State<_SlotSheet> {
           else if (items == null)
             Center(child: CircularProgressIndicator(color: AppColors.raspberry))
           else if (items.isEmpty)
-            Text('このページの所有品に装備はありません。ページを変えるか、下で名前を入れてください。', style: sheetHint)
+            Text(
+              _unfit.isEmpty
+                  ? 'このページの所有品に装備はありません。ページを変えるか、下で名前を入れてください。'
+                  : 'このページの所有品に、この欄に付けられる装備はありません。ページを変えるか、下で名前を入れてください。',
+              style: sheetHint,
+            )
           else
             _pills(items, value, busy),
+          if (items != null && _unfit.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '装備部位が「${equipmentSlotLabels[index]}」に合わないので出していません：${_unfit.join('、')}',
+              style: sheetHint,
+            ),
+          ],
           if (worn.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(

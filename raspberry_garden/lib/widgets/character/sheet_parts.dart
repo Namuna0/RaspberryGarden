@@ -5,10 +5,18 @@ import '../garden_popup.dart';
 
 /// 操作の窓の外枠（白いガラスの窓、見出し、中身）。キーボードが出ても隠れないよう、下に余白を取る。
 class SheetShell extends StatelessWidget {
-  const SheetShell({super.key, required this.title, required this.child});
+  const SheetShell({
+    super.key,
+    required this.title,
+    required this.child,
+    this.onInfo,
+  });
 
   final String title;
   final Widget child;
+
+  /// 見出しの横に「詳細」のボタンを出し、押したときに呼ぶ。null のときは出さない。
+  final VoidCallback? onInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -24,13 +32,29 @@ class SheetShell extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: AppColors.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (onInfo != null)
+                      IconButton(
+                        tooltip: '詳細',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onInfo,
+                        icon: Icon(
+                          Icons.info_outline_rounded,
+                          color: AppColors.raspberry,
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 child,

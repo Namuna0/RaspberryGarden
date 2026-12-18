@@ -648,6 +648,22 @@ List<AdventureChoice> choicesForFacility(
   return result;
 }
 
+/// 一度に購入できる数の上限（Bot と同じ）。
+const maxPurchaseQuantity = 99;
+
+/// 宣言の一覧の名前が購入か（「購入・市場・ポーション×1（6ジルダ）」）。
+bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
+
+/// 購入する数として受け付けられるか（1〜[maxPurchaseQuantity] の整数）。
+bool isPurchaseQuantity(String text) {
+  final n = int.tryParse(text.trim());
+  return n != null && n >= 1 && n <= maxPurchaseQuantity;
+}
+
+/// 購入の品の名前（「ポーション×1」→「ポーション」）。
+String purchaseItemName(String title) =>
+    title.replaceFirst(RegExp(r'×\d+$'), '').trim();
+
 /// 宣言の一覧の名前が採取か（「採取・浜辺の貝殻」「採取（…）」など）。
 bool isGatheringLabel(String label) => label.trim().startsWith('採取');
 

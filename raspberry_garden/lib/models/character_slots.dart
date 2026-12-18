@@ -11,6 +11,19 @@ const equipmentSlotLabels = [
   'アクセサリー2',
 ];
 
+/// アイテムデータの装備部位（片手・両手・頭・アクセサリー など）で、[label] の欄に付けられるか。
+/// [slots] が null（データに無い）のときは、分からないので付けられるとする。空なら装備できない。
+bool fitsEquipmentSlot(String label, List<String>? slots) {
+  if (slots == null) return true;
+  bool has(List<String> names) => slots.any(names.contains);
+  return switch (label) {
+    '右手' || '左手' => has(const ['片手', '両手', '右手', '左手']),
+    'アクセサリー1' => has(const ['アクセサリー', 'アクセサリー1']),
+    'アクセサリー2' => has(const ['アクセサリー', 'アクセサリー2']),
+    _ => slots.contains(label),
+  };
+}
+
 /// 所有品のリストの名前（「?stg リスト名」で使う）。
 const storageListNames = ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'];
 

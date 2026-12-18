@@ -17,6 +17,7 @@ import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
+import '../widgets/creation/creation_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -395,7 +396,7 @@ class _AdventurePageState extends State<AdventurePage>
         text: '>> ${need.title}',
         choices: need.choices,
         max: need.max,
-        input: need.kind == 'number'
+        input: need.kind == 'number' || need.kind == 'quantity'
             ? 'number'
             : need.freeText
             ? 'text'
@@ -414,6 +415,10 @@ class _AdventurePageState extends State<AdventurePage>
           num.tryParse(answer.values.firstOrNull ?? '') == null) {
         continue;
       }
+      if (need.kind == 'quantity' &&
+          !isPurchaseQuantity(answer.values.firstOrNull ?? '')) {
+        continue;
+      }
       return answer;
     }
     return null;
@@ -427,6 +432,7 @@ class _AdventurePageState extends State<AdventurePage>
       'dish' => '〈${need.category}〉',
       'option' => '使用方法',
       'rollMode' => '判定方法',
+      'quantity' => '購入する数',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -517,6 +523,16 @@ class _AdventurePageState extends State<AdventurePage>
     }
 
     try {
+      // 購入は、買う数を先に聞く（料金と入手する数を掛けて、1回で買う）
+      if (isPurchaseLabel(label) &&
+          !await ask(
+            const AdventureNeed(
+              kind: 'quantity',
+              title: '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
+            ),
+          )) {
+        return;
+      }
       if (info.number &&
           !await ask(
             const AdventureNeed(
@@ -1109,7 +1125,8 @@ class _AdventurePageState extends State<AdventurePage>
         if (again != null && mounted) await _declare(again);
         return;
       }
-      final chosen = matches.length == 1
+      // 購入は、1品だけでも一覧で開く（品の詳細を見てから選べるように）
+      final chosen = matches.length == 1 && action != '購入'
           ? matches.single
           : await _pickFacilityChoice(facility, action, matches);
       if (chosen == null || !mounted) return;
@@ -1162,6 +1179,14 @@ class _AdventurePageState extends State<AdventurePage>
         color: color,
         icon: icon,
         onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
+        // 購入の品は、データの詳細を見られる
+        onInfo: action == '購入'
+            ? (choice) => showCreationDetail(
+                sheetContext,
+                purchaseItemName(choice.title),
+                widget.session.database.text,
+              )
+            : null,
       ),
     );
   }
@@ -2262,12 +2287,16 @@ class _ChoiceTile extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.onTap,
+    this.onInfo,
   });
 
   final AdventureChoice choice;
   final Color color;
   final IconData icon;
   final VoidCallback? onTap;
+
+  /// 詳細を見る。無ければボタンを出さない。
+  final VoidCallback? onInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -2341,8 +2370,17 @@ class _ChoiceTile extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, color: color),
+              if (onInfo != null)
+                IconButton(
+                  tooltip: '詳細を見る',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onInfo,
+                  icon: Icon(Icons.info_outline_rounded, color: color),
+                )
+              else ...[
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, color: color),
+              ],
             ],
           ),
         ),
@@ -2716,6 +2754,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.onChoose,
+    this.onInfo,
   });
 
   final String title;
@@ -2723,6 +2762,9 @@ class _FacilityChoiceSheet extends StatelessWidget {
   final Color color;
   final IconData icon;
   final ValueChanged<AdventureChoice> onChoose;
+
+  /// 詳細を見る（購入の品）。無ければ詳細のボタンを出さない。
+  final ValueChanged<AdventureChoice>? onInfo;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -2750,6 +2792,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
                       color: color,
                       icon: icon,
                       onTap: () => onChoose(c),
+                      onInfo: onInfo == null ? null : () => onInfo!(c),
                     ),
                   ),
               ],

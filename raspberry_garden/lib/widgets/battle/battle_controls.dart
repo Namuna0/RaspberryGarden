@@ -206,13 +206,22 @@ class BattleButtonRow extends StatelessWidget {
 
 /// 丸いボタン。style は primary / success（塗りつぶし）、secondary（白）、danger（赤い枠）。
 class BattlePillButton extends StatelessWidget {
-  const BattlePillButton({super.key, required this.label, required this.style, required this.onTap});
+  const BattlePillButton({
+    super.key,
+    required this.label,
+    required this.style,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   final String label;
   final String style;
 
   /// null のときは押せない（薄く表示する）。
   final VoidCallback? onTap;
+
+  /// 長押ししたとき（詳細を見るなど）。押せないときも働く。
+  final VoidCallback? onLongPress;
 
   bool get _filled => style == 'primary' || style == 'success';
   bool get _danger => style == 'danger';
@@ -241,6 +250,7 @@ class BattlePillButton extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
+            onLongPress: onLongPress,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Center(

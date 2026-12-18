@@ -324,6 +324,9 @@ void main() {
         baseUrl: 'https://example.test',
         apiKey: 'KEY',
         httpClient: MockClient((req) async {
+          if (req.url.path == '/api/database/equipslots') {
+            return _json({'slots': {}});
+          }
           final page = req.url.queryParameters['page'];
           pages.add(page);
           // 今の所有品のページ（1）には装備が無く、2 にある。
@@ -372,6 +375,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent.last, '?set eqp 鉄剣 - 鉄兜 革鎧 - - -');
   });
+  testWidgets('装備の欄には、アイテムデータの装備部位が合う所有品だけを出す', (tester) async {
+    final asked = <List<String>>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.url.path == '/api/database/equipslots') {
+            asked.add(req.url.queryParametersAll['name'] ?? const []);
+            return _json({
+              'slots': {
+                '鉄剣': ['片手'],
+                '盾': ['片手'],
+                '革鎧': ['胴体'],
+              },
+            });
+          }
+          return _json({
+            'name': 'ゾルファ',
+            'text': '✥ページ2\n●装備\n鉄剣×1 10/10, 革鎧×1 8/8, 謎の品×1 5/5\n●素材\n',
+            'page': 2,
+            'currentPage': 2,
+          });
+        }),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(
+      _host(
+        _equipment,
+        EquipmentEditor(session),
+        _actions(<String>[], texts: {equipmentPath: _equipment}),
+      ),
+    );
+
+    await tester.tap(find.textContaining('頭'));
+    await tester.pumpAndSettle();
+    expect(asked, [
+      ['鉄剣', '革鎧', '謎の品'],
+    ]);
+    // 頭に付けられない鉄剣・革鎧は出さず、データに無い謎の品は出す。
+    expect(find.textContaining('合わないので出していません：鉄剣、革鎧'), findsOneWidget);
+    expect(find.widgetWithText(BattlePillButton, '謎の品'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Wrap).first,
+        matching: find.widgetWithText(BattlePillButton, '革鎧'),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('ほかの欄と同じ装備も付けられる（アクセサリー1と2に同じ指輪など）', (tester) async {
     final sent = <String>[];
     const text =
