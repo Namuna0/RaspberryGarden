@@ -18,6 +18,8 @@ import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/creation/creation_parts.dart';
+import '../widgets/area_mini_map.dart';
+import '../models/area_map.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -260,8 +262,14 @@ class _AdventurePageState extends State<AdventurePage>
     }
   }
 
-  /// Bot が1回で宣言できる（宣言に要る入力の情報を送ってくる）か。
-  bool get _oneShot => _choices?.choices.any((c) => c.oneShot) ?? false;
+  /// Bot が1回で宣言できる（宣言に要る入力の情報を送ってくる）か。一覧をまだ読んでいないときは、
+  /// 今の Bot は1回で宣言できるので、できるものとする（ほかの方の宣言で止まらないように）。
+  bool get _oneShot {
+    final choices = _choices;
+    return choices == null ||
+        choices.choices.isEmpty ||
+        choices.choices.any((c) => c.oneShot);
+  }
 
   /// 宣言できること（一覧の名前）を、施設の手段を探す形にする。value も名前（?dec に付けて送る）。
   static List<BattleChoice> _asChoices(AdventureChoices choices) => [
@@ -972,9 +980,17 @@ class _AdventurePageState extends State<AdventurePage>
         action: action,
         detail: detail,
         destinations: destinations,
+        // 行き先があるときは、小さな地図で場所を見せる（読めなければ出さない）
+        miniMap: destinations.isEmpty
+            ? null
+            : widget.session.areaMap.map(
+                me: widget.session.userId,
+                areas: [for (final d in destinations) d.name],
+              ),
         // 戦闘中・ほかの方の宣言中は移動できない
         canTravel:
-            !status.battle && (status.prompt == null || status.prompt!.forMe),
+            !status.battle &&
+            (status.prompt == null || status.prompt!.forMe || _oneShot),
         blockedReason: blockedReason,
         progressLabel: progressLabel,
         onChoose: (value) => Navigator.of(sheetContext).pop(value),
@@ -1455,6 +1471,7 @@ class _AdventurePageState extends State<AdventurePage>
               prompt: prompt,
               busy: _processing,
               onClose: _closeOthers,
+              blocking: !_oneShot,
             ),
           ],
           if (area.facilities.isNotEmpty) ...[
@@ -2395,11 +2412,15 @@ class _WaitingCard extends StatelessWidget {
     required this.prompt,
     required this.busy,
     required this.onClose,
+    this.blocking = true,
   });
 
   final BattlePrompt prompt;
   final bool busy;
   final VoidCallback onClose;
+
+  /// ほかの方の宣言が終わるまで、こちらの宣言を待つか。1回で宣言できる Bot では待たない（知らせだけ出す）。
+  final bool blocking;
 
   @override
   Widget build(BuildContext context) => _Card(
@@ -2408,15 +2429,24 @@ class _WaitingCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 12),
+            if (blocking)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              Icon(
+                Icons.people_alt_rounded,
+                size: 18,
+                color: AppColors.inkSoft,
+              ),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'ほかの方が宣言しています。終わるまで少しお待ちください。',
+                blocking
+                    ? 'ほかの方が宣言しています。終わるまで少しお待ちください。'
+                    : 'ほかの方が宣言しています。あなたの宣言は、そのまま行えます。',
                 style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
               ),
             ),
@@ -2816,7 +2846,11 @@ class _ActionInfoSheet extends StatelessWidget {
     required this.onChoose,
     this.blockedReason,
     this.progressLabel,
+    this.miniMap,
   });
+
+  /// 行き先の小さな地図に使う、世界地図のピン（行き先のまとまりの名前付き）。
+  final Future<AreaMapStatus>? miniMap;
 
   final String facility;
   final String action;
@@ -2890,6 +2924,7 @@ class _ActionInfoSheet extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
                     ),
                   if (destinations.isNotEmpty) ...[
+                    if (miniMap case final map?) _miniMap(map),
                     const SizedBox(height: 12),
                     Text(
                       canTravel ? '行き先を選ぶと、移動を宣言します' : '今は移動できません',
@@ -2929,6 +2964,24 @@ class _ActionInfoSheet extends StatelessWidget {
       ),
     );
   }
+  /// 行き先の小さな地図（ピンの位置が決まっているものだけ）。地図の行き先のピンを押しても選べる。
+  Widget _miniMap(Future<AreaMapStatus> map) => FutureBuilder<AreaMapStatus>(
+    future: map,
+    builder: (context, snap) {
+      final status = snap.data;
+      if (status == null) return const SizedBox.shrink();
+      final mini = AreaMiniMap(
+        status: status,
+        areas: [for (final d in destinations) d.name],
+        onTapArea: canTravel
+            ? (area) => onChoose(destinations.firstWhere((d) => d.name == area))
+            : null,
+      );
+      if (!mini.hasPins) return const SizedBox.shrink();
+      return Padding(padding: const EdgeInsets.only(top: 12), child: mini);
+    },
+  );
+
   /// 宣言できないときのボタン：進行ロールがまだなら「進行ロールを宣言する」、ほかは「閉じる」。
   Widget _blockedButton(BuildContext context) {
     final label = progressLabel;

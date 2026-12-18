@@ -135,7 +135,12 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           onCreated: (_) => _show(AppSection.status),
         ),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
-      AppSection.battle => BattlePage(session: session, active: active, onOpenMenu: _open),
+      AppSection.battle => BattlePage(
+          session: session,
+          active: active,
+          onOpenMenu: _open,
+          onOpenAdventure: () => _show(AppSection.adventure),
+        ),
       AppSection.status => CharacterTextPage(
           session: session,
           title: section.label,
