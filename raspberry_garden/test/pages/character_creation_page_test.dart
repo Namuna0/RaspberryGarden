@@ -356,7 +356,8 @@ void main() {
     await _tapVisible(tester, find.text('ナイト').last);
     await _tapVisible(tester, find.text('スラッシュ'));
     expect(find.text('1/7'), findsOneWidget);
-    expect(find.text('1/3'), findsOneWidget); // 設定クラスの合計ランク
+    expect(find.text('クラス 1/3'), findsOneWidget); // 設定クラスの数
+    expect(find.text('ランク 1/3'), findsOneWidget); // 設定クラスの合計ランク
 
     // ナイトをやめると、設定クラスとスキルからも外れる
     await _tapVisible(tester, find.text('ナイト').first);

@@ -202,6 +202,27 @@ class CreationBonusSkills {
   final List<String> skills;
 }
 
+/// ライフパスで習得するスキル。「キャラ作成時に選べるクラススキル枠を [slots] つ消費して」、
+/// [skills] から [choose] つ選んで習得する（《剣豪の弟子》の《リファインドスラッシュ》、《聖女》の3つから1つなど）。
+class CreationSkillChoice {
+  const CreationSkillChoice({
+    this.slots = 1,
+    this.choose = 1,
+    this.skills = const [],
+  });
+
+  factory CreationSkillChoice.fromJson(Map<String, dynamic> json) =>
+      CreationSkillChoice(
+        slots: (json['slots'] as num?)?.toInt() ?? 1,
+        choose: (json['choose'] as num?)?.toInt() ?? 1,
+        skills: _strings(json['skills']),
+      );
+
+  final int slots;
+  final int choose;
+  final List<String> skills;
+}
+
 /// 共通スキルの欄（〈魔術師共通スキル〉など）。この欄を持つクラスを習得していると選べる。
 class CreationSkillGroup {
   const CreationSkillGroup({
@@ -361,6 +382,7 @@ class CreationLifePath {
     this.restricted = false,
     this.effects = const [],
     this.applied = const CreationEffects(),
+    this.skillChoices = const [],
   });
 
   factory CreationLifePath.fromJson(Map<String, dynamic> json) =>
@@ -371,7 +393,14 @@ class CreationLifePath {
         restricted: json['restricted'] == true,
         effects: _strings(json['effects']).toList(),
         applied: CreationEffects.fromJson(json['applied']),
+        skillChoices: [
+          for (final c in json['skillChoices'] as List<dynamic>? ?? const [])
+            if (c is Map<String, dynamic>) CreationSkillChoice.fromJson(c),
+        ],
       );
+
+  /// このライフパスで、クラススキルの枠を使って習得するスキル。
+  final List<CreationSkillChoice> skillChoices;
 
   /// 【パッシブ効果】の文。
   final List<String> effects;
@@ -577,6 +606,9 @@ class CharacterDraft {
   /// クラス習得時に選んで習得するスキル（クラスの名前ごと。ソーサラーの〈ソーサラースキル〉2つなど）。
   Map<String, List<String>> bonusSkills = {};
 
+  /// ライフパスで習得するスキル（「ライフパス名#番号」ごと。クラススキルの枠を使う）。
+  Map<String, List<String>> lifePathSkills = {};
+
   /// 種族スキル（3つまで）。
   List<String> raceSkills = [];
 
@@ -656,6 +688,7 @@ class CharacterDraft {
     'appliedClasses': appliedClasses,
     'classSkills': classSkills,
     'bonusSkills': bonusSkills,
+    'lifePathSkills': lifePathSkills,
     'raceSkills': raceSkills,
     'chosenTraits': chosenTraits,
     'goddessTitle': goddessTitle,
@@ -679,6 +712,10 @@ class CharacterDraft {
       ..classSkills = _strings(json['classSkills']).toList()
       ..bonusSkills = {
         if (json['bonusSkills'] case final Map<String, dynamic> m)
+          for (final e in m.entries) e.key: _strings(e.value).toList(),
+      }
+      ..lifePathSkills = {
+        if (json['lifePathSkills'] case final Map<String, dynamic> m)
           for (final e in m.entries) e.key: _strings(e.value).toList(),
       }
       ..raceSkills = _strings(json['raceSkills']).toList()
@@ -885,6 +922,42 @@ class CreationSheet {
       ...?draft.bonusSkills[choice.className]?.where(choice.skills.contains),
   ];
 
+  /// 選んだライフパスで習得できるスキル（クラススキルの枠を使う）。ライフパスで習得するので、習得条件は確かめない。
+  List<
+    ({
+      String key,
+      String lifePath,
+      CreationSkillChoice choice,
+      List<String> skills,
+    })
+  >
+  get lifePathSkillChoices => [
+    for (final l in chosenLifePaths)
+      for (var i = 0; i < l.skillChoices.length; i++)
+        (
+          key: '${l.name}#$i',
+          lifePath: l.name,
+          choice: l.skillChoices[i],
+          skills: [
+            for (final s in l.skillChoices[i].skills)
+              if (!draft.classSkills.contains(s)) s,
+          ],
+        ),
+  ];
+
+  /// 選んだライフパスのスキル（選べるものだけ）。
+  List<String> get lifePathSkills => [
+    for (final c in lifePathSkillChoices)
+      ...?draft.lifePathSkills[c.key]?.where(c.skills.contains),
+  ];
+
+  /// ライフパスのスキルが使うクラススキルの枠（選んだ欄ごとに、その欄の消費する数）。
+  int get lifePathSlotCount => lifePathSkillChoices
+      .where(
+        (c) => draft.lifePathSkills[c.key]?.any(c.skills.contains) == true,
+      )
+      .fold(0, (sum, c) => sum + c.choice.slots);
+
   /// 選んだクラスのスキル（いま選べるものだけ）。
   List<String> get classSkills {
     final usable = {for (final c in classSkillChoices) ...c.skills};
@@ -894,6 +967,7 @@ class CreationSheet {
   /// クラススキル7個の数（制限に入らないクラス習得時のスキルは数えない）。
   int get classSkillCount =>
       classSkills.length +
+      lifePathSlotCount +
       [
         for (final choice in bonusSkillChoices)
           if (!choice.bonus.outsideLimit)
@@ -920,6 +994,7 @@ class CreationSheet {
           ...draft.raceSkills,
           ...freeSkills,
           for (final l in draft.bonusSkills.values) ...l,
+          for (final l in draft.lifePathSkills.values) ...l,
         }.contains,
       ),
       'lifePath' => r.values.any(draft.lifePaths.contains),
@@ -956,7 +1031,17 @@ class CreationSheet {
             ),
           ],
       };
+      final keepLife = {
+        for (final c in lifePathSkillChoices)
+          if (draft.lifePathSkills[c.key]?.where(c.skills.contains).toList()
+              case final list? when list.isNotEmpty)
+            c.key: list,
+      };
       final same =
+          keepLife.length == draft.lifePathSkills.length &&
+          keepLife.entries.every(
+            (e) => e.value.length == draft.lifePathSkills[e.key]?.length,
+          ) &&
           keepClass.length == draft.classSkills.length &&
           keepBonus.length == draft.bonusSkills.length &&
           keepBonus.entries.every(
@@ -964,6 +1049,7 @@ class CreationSheet {
           );
       if (same) return changed;
       draft.classSkills = keepClass;
+      draft.lifePathSkills = keepLife;
       draft.bonusSkills = {
         for (final e in keepBonus.entries)
           if (e.value.isNotEmpty) e.key: e.value,
@@ -1176,6 +1262,11 @@ class CreationSheet {
               (c) =>
                   (draft.bonusSkills[c.className]?.length ?? 0) <=
                   c.bonus.count,
+            ) &&
+            lifePathSkillChoices.every(
+              (c) =>
+                  (draft.lifePathSkills[c.key]?.length ?? 0) <=
+                  c.choice.choose,
             ),
         detail: '習得したクラスから$creationMaxClassSkillsつまで',
       ),
@@ -1199,6 +1290,7 @@ class CreationSheet {
 
   List<String> get skills => {
     ...classSkills,
+    ...lifePathSkills,
     ...bonusSkills,
     ...draft.raceSkills,
     ...freeSkills,

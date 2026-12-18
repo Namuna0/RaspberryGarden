@@ -203,6 +203,18 @@ Map<String, dynamic> creationTestJson() => {
         'resourceRates': {'SAN': 1.1},
       },
     },
+    {
+      'name': '聖女',
+      'group': '経歴',
+      'ability': <String, int>{},
+      'skillChoices': [
+        {
+          'slots': 1,
+          'choose': 1,
+          'skills': ['ガーデングレイス', 'マナの天恵'],
+        },
+      ],
+    },
   ],
   'birthPlaces': [
     {
@@ -341,6 +353,45 @@ void main() {
     expect(again.bonusSkills, {
       'ソーサラー': ['テレパシー'],
     });
+  });
+
+  test('ライフパスのスキルは、クラススキルの枠を使って選び、ライフパスを外すと外れる', () {
+    final data = creationTestData();
+    final draft = tonyDraft(data)
+      ..lifePaths = ['聖女']
+      ..classSkills = ['応急手当'];
+    final sheet = CreationSheet(draft, data);
+    final choice = sheet.lifePathSkillChoices.single;
+    expect(choice.lifePath, '聖女');
+    expect(choice.skills, ['ガーデングレイス', 'マナの天恵']);
+    expect(sheet.classSkillCount, 1);
+
+    draft.lifePathSkills = {
+      choice.key: ['マナの天恵'],
+    };
+    expect(sheet.lifePathSkills, ['マナの天恵']);
+    // 選ぶとクラススキルの枠を1つ使う
+    expect(sheet.classSkillCount, 2);
+    expect(sheet.skills, containsAll(['応急手当', 'マナの天恵']));
+    expect(sheet.checks.firstWhere((c) => c.label == 'スキル').ok, isTrue);
+
+    // 選べる数を超えると、確認で知らせる
+    draft.lifePathSkills = {
+      choice.key: ['マナの天恵', 'ガーデングレイス'],
+    };
+    expect(sheet.checks.firstWhere((c) => c.label == 'スキル').ok, isFalse);
+
+    // 作りかけの保存と読み込み
+    final again = CharacterDraft.fromJson(
+      jsonDecode(jsonEncode(draft.toJson())) as Map<String, dynamic>,
+    );
+    expect(again.lifePathSkills, draft.lifePathSkills);
+
+    // ライフパスを外すと、そのスキルも外れる
+    draft.lifePaths = ['勤勉'];
+    sheet.pruneSkills();
+    expect(draft.lifePathSkills, isEmpty);
+    expect(sheet.skills, isNot(contains('マナの天恵')));
   });
 
   test('Bot の一覧を読む', () {
