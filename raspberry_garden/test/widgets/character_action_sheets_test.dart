@@ -82,6 +82,7 @@ AppSession _equipSession({
   String Function(String? page)? inventory,
   List<String?>? pages,
   List<List<String>>? asked,
+  List<Map<String, dynamic>>? classes,
   bool ok = true,
 }) => AppSession(
   api: ApiClient(
@@ -91,6 +92,15 @@ AppSession _equipSession({
       if (req.url.path == '/api/database/equipslots') {
         asked?.add(req.url.queryParametersAll['name'] ?? const []);
         return _json({'slots': slots});
+      }
+      if (req.url.path == '/api/character/applied-class') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        classes?.add(body);
+        return _json({
+          'ok': true,
+          'message': '',
+          'record': '${body['add'] == true ? '?add' : '?remove'} sta 設定クラス ${body['name']}\n?set res bon 記録',
+        });
       }
       if (req.url.path == '/api/character/equip') {
         final body = jsonDecode(req.body) as Map<String, dynamic>;
@@ -210,12 +220,13 @@ void main() {
     expect(sent, ['?stgp 2 道具 毒消し 2']);
   });
 
-  testWidgets('設定クラスの見出しを押すと、習得クラスから付け外しする', (tester) async {
+  testWidgets('設定クラスの見出しを押すと、習得クラスから選んでサーバーに付け外しを頼み、結果を窓で出す', (tester) async {
     final sent = <String>[];
+    final classes = <Map<String, dynamic>>[];
     await tester.pumpWidget(
       _host(
         _status,
-        StatusEditor(_session()),
+        StatusEditor(_equipSession(equips: [], classes: classes)),
         _actions(sent, texts: {statusPath: _status}),
       ),
     );
@@ -226,17 +237,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BattlePillButton, '弓兵'));
     await tester.pumpAndSettle();
-    expect(sent, ['?add sta 設定クラス 弓兵']);
+    expect(classes, [
+      {'appUserId': 'U1', 'name': '弓兵', 'add': true},
+    ]);
+    // チャットのコマンドは直接送らない（能力値の反映もサーバーが行う）
+    expect(sent, isEmpty);
+    expect(find.text('設定クラスに「弓兵」を付ける：できました'), findsOneWidget);
+    expect(find.textContaining('?set res bon 記録'), findsOneWidget);
+    await _closeResult(tester);
 
     await tester.tap(find.text('設定クラス'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BattlePillButton, '剣士'));
     await tester.pumpAndSettle();
-    expect(sent.last, '?remove sta 設定クラス 剣士');
+    expect(classes.last, {'appUserId': 'U1', 'name': '剣士', 'add': false});
+    await _closeResult(tester);
   });
 
   testWidgets('設定クラスのクラスを押すと、そのクラスを外すか、ほかのクラスに替える', (tester) async {
     final batches = <List<String>>[];
+    final classes = <Map<String, dynamic>>[];
     final actions = CharacterActions(
       busy: false,
       page: 1,
@@ -244,7 +264,9 @@ void main() {
       send: (command) async => batches.add([command]),
       sendAll: (commands) async => batches.add(commands),
     );
-    await tester.pumpWidget(_host(_status, StatusEditor(_session()), actions));
+    await tester.pumpWidget(
+      _host(_status, StatusEditor(_equipSession(equips: [], classes: classes)), actions),
+    );
 
     // 「剣士」は習得クラスの行にもあるので、設定クラスの札（後の方）を押す。
     await tester.tap(
@@ -256,9 +278,14 @@ void main() {
     expect(find.widgetWithText(BattlePillButton, '剣士'), findsNothing);
     await tester.tap(find.widgetWithText(BattlePillButton, '僧侶'));
     await tester.pumpAndSettle();
-    expect(batches, [
-      ['?remove sta 設定クラス 剣士', '?add sta 設定クラス 僧侶'],
+    // 外してから付ける。結果は1つずつ窓で出す
+    expect(classes, [
+      {'appUserId': 'U1', 'name': '剣士', 'add': false},
     ]);
+    await _closeResult(tester);
+    expect(classes.last, {'appUserId': 'U1', 'name': '僧侶', 'add': true});
+    await _closeResult(tester);
+    expect(batches, isEmpty);
 
     await tester.tap(
       find.ancestor(of: find.text('剣士').last, matching: find.byType(InkWell)),
@@ -266,7 +293,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('外す'));
     await tester.pumpAndSettle();
-    expect(batches.last, ['?remove sta 設定クラス 剣士']);
+    expect(classes.last, {'appUserId': 'U1', 'name': '剣士', 'add': false});
+    expect(classes.length, 3);
+    await _closeResult(tester);
   });
 
   testWidgets('装備の欄を押すと、装備部位が合う所有品から選び、サーバーに付け替え・外しを頼んで結果を窓で出す', (tester) async {

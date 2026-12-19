@@ -99,6 +99,40 @@ class StatusEditor extends CharacterEditor {
     _openSheet(context, sheet);
   }
 
+  /// 設定クラスの付け外しを、サーバーに1つずつ頼む。サーバーは ?add sta 設定クラス・?remove sta 設定クラス に加えて、
+  /// 能力値のクラスの値と、変わった分の能力値B・最大値も既存のコマンドで合わせる。結果は1つずつ窓で見せる。
+  Future<void> _runAppliedClass(
+    BuildContext context,
+    CharacterActions actions,
+    List<(String, bool)> changes,
+  ) async {
+    for (final (name, add) in changes) {
+      CharacterRunResult result;
+      try {
+        result = await session.character.appliedClass(
+          appUserId: session.userId,
+          name: name,
+          add: add,
+        );
+      } on ApiException catch (e) {
+        result = CharacterRunResult(ok: false, message: e.message);
+      } catch (e) {
+        debugPrint('applied class error: $e');
+        result = const CharacterRunResult(ok: false, message: '送信できませんでした。');
+      }
+      if (!context.mounted) return;
+      await showRunResult(
+        context,
+        title: add ? '設定クラスに「$name」を付ける' : '設定クラスから「$name」を外す',
+        ok: result.ok,
+        message: result.message,
+        record: result.record,
+      );
+      if (!result.ok) break;
+    }
+    await actions.reload?.call();
+  }
+
   /// 一覧（見出し・名前）を押したとき。
   Widget? _listSheet(CharacterActions actions, CharacterTap tap, String text) {
     final heading = tap.heading;
@@ -111,6 +145,7 @@ class StatusEditor extends CharacterEditor {
         options: Future.value(readListUnder(text, '習得クラス')),
         optionsName: '習得クラス',
         command: appliedClassCommand,
+        run: (context, changes) => _runAppliedClass(context, actions, changes),
       );
     }
     if (heading == statusSpike) {
@@ -369,10 +404,14 @@ class _ChoiceListSheet extends StatelessWidget {
     required this.optionsName,
     required this.command,
     this.detail,
+    this.run,
   });
 
   final CharacterActions actions;
   final String listName;
+
+  /// 付け外しをサーバーの専用の処理で行うとき（設定クラス）。(名前, 付けるか) の順に渡す。null なら [command] を送る。
+  final Future<void> Function(BuildContext context, List<(String, bool)> changes)? run;
   final String? focus;
   final List<String> current;
   final Future<List<String>> options;
@@ -385,9 +424,16 @@ class _ChoiceListSheet extends StatelessWidget {
   void _info(BuildContext context, String name) =>
       showCreationDetail(context, name, detail!);
 
-  void _send(BuildContext context, List<String> commands) {
-    Navigator.of(context).pop();
-    actions.sendEach(commands);
+  void _send(BuildContext context, List<(String, bool)> changes) {
+    final navigator = Navigator.of(context);
+    final outer = navigator.context;
+    navigator.pop();
+    final custom = run;
+    if (custom != null) {
+      custom(outer, changes);
+      return;
+    }
+    actions.sendEach([for (final (name, add) in changes) command(name, add: add)]);
   }
 
   Widget _pills(BuildContext context, List<String> options) {
@@ -419,11 +465,8 @@ class _ChoiceListSheet extends StatelessWidget {
                 : () => _send(
                     context,
                     focused == null
-                        ? [command(name, add: !current.contains(name))]
-                        : [
-                            command(focused, add: false),
-                            command(name, add: true),
-                          ],
+                        ? [(name, !current.contains(name))]
+                        : [(focused, false), (name, true)],
                   ),
           ),
       ],
@@ -476,7 +519,7 @@ class _ChoiceListSheet extends StatelessWidget {
               style: 'danger',
               onTap: actions.busy || !isPlainName(focused)
                   ? null
-                  : () => _send(context, [command(focused, add: false)]),
+                  : () => _send(context, [(focused, false)]),
             ),
           ],
         ],

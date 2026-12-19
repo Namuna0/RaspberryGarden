@@ -78,6 +78,18 @@ class CharacterApi {
     return CharacterRunResult.fromJson(data);
   }
 
+  /// 設定クラスを付け外しする。サーバーが ?add sta 設定クラス・?remove sta 設定クラス と、
+  /// 能力値のクラスの値・能力値B・最大値の反映を既存のコマンドで行い、その表示を返す。
+  Future<CharacterRunResult> appliedClass({
+    required String appUserId,
+    required String name,
+    required bool add,
+  }) async {
+    final data = await _api.post('/api/character/applied-class', {'appUserId': appUserId, 'name': name, 'add': add})
+        as Map<String, dynamic>;
+    return CharacterRunResult.fromJson(data);
+  }
+
   /// 装備の設定（?set eqppage など）を送る。結果の案内はいつものチャットに出る。
   Future<void> command({required String message, required String appUserId}) async {
     await _api.post('/api/character/command', {'message': message, 'appUserId': appUserId});
