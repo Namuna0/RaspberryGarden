@@ -321,7 +321,18 @@ class BattlePrompt {
     final at = first.indexOf('：');
     final name = at < 0 ? first : first.substring(at + 1);
     if (name.startsWith('購入・')) return '購入します';
-    const actions = ['宿泊', '修理', '治療', '食事', '採取', '特殊行動', '進行', '移動', '捕獲'];
+    const actions = [
+      '宿泊',
+      '修理',
+      '治療',
+      '食事',
+      '採取',
+      '特殊行動',
+      '進行',
+      'ボス戦',
+      '移動',
+      '捕獲',
+    ];
     if (actions.any((a) => name.startsWith('$a・') || name.startsWith('$a（'))) {
       return '行動を宣言します';
     }

@@ -355,6 +355,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
         '進行',
         parts.sublist(1).join('・'),
       ),
+      // 「ボス戦・リヘンイェダンジョン-最奥の間-」は、進行のまとまりに「ボスと戦う（…）」で出す
+      'ボス戦' when parts.length >= 2 => (
+        AdventureChoiceKind.progress,
+        '進行',
+        'ボスと戦う（${parts.sublist(1).join('・')}）',
+      ),
       // 「治療・聖堂」は、その施設のまとまりに「治療を受ける」で出す
       '治療' when parts.length >= 2 => (
         AdventureChoiceKind.shop,

@@ -25,6 +25,23 @@ void main() {
     expect(adventureDeclarableActions, contains('修理'));
   });
 
+  test('ボス戦は進行のまとまりに「ボスと戦う」で出す', () {
+    const choices = [
+      BattleChoice(value: '7', label: '進行・エンカウント'),
+      BattleChoice(value: '8', label: 'ボス戦・コリンダンジョン-第2層-'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.progress, '進行'));
+    expect(
+      [for (final c in group.choices) c.title],
+      ['エンカウント', 'ボスと戦う（コリンダンジョン-第2層-）'],
+    );
+    expect(
+      BattlePrompt.declarationHeading('ミナ：ボス戦・コリンダンジョン-第2層-'),
+      '行動を宣言します',
+    );
+  });
+
   test('治療は施設のまとまりに出し、施設のボタンから選べる', () {
     const choices = [BattleChoice(value: '3', label: '治療・聖堂（6ジルダ）')];
     final group = groupAdventureChoices(choices).single;
