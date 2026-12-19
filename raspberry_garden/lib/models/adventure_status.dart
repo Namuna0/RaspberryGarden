@@ -302,7 +302,7 @@ class AdventureChoice {
   /// 料金。無料なら null。
   final int? price;
 
-  /// 料金の通貨（ジルダ、またはフィファナ。フィファナは《フィファナ霊貨》で払う）。
+  /// 料金の通貨（ジルダ・フィファナ・莱銭・穂銭。ジルダのほかは《フィファナ霊貨》《莱銭》《穂銭》で払う）。
   final String unit;
 }
 
@@ -321,7 +321,7 @@ class AdventureChoiceGroup {
   final List<AdventureChoice> choices;
 }
 
-final _price = RegExp(r'（(\d+)(ジルダ|フィファナ)）$');
+final _price = RegExp(r'（(\d+)(ジルダ|フィファナ|莱銭|穂銭)）$');
 
 /// 宣言の一覧を、種類（と施設）ごとにまとめる。並びは宿泊・お店・進行・採取・捕獲・スキルの順。
 /// 名前の頭（「宿泊・酒場宿」「購入・市場・ポーション×1」「進行・…」「採取…」「捕獲・…」）で見分け、
@@ -478,35 +478,37 @@ List<AdventureDestination> travelDestinationsFor(
       if (wide != null && knownSet.contains(wide.destination)) t = wide;
     }
     if (t == null) continue;
-    final (:destination, :price) = t;
+    final (:destination, :price, :unit) = t;
     result.putIfAbsent(
       destination,
       () => AdventureDestination(
         name: destination,
-        fare: price == null ? '' : '$priceジルダ',
+        fare: price == null ? '' : '$price$unit',
       ),
     );
   }
   return result.values.toList();
 }
 
-/// 「移動・[facility]・行き先（料金）」なら、行き先と料金。[facility] からの移動でなければ null。
-({String destination, int? price})? _travelFrom(
+/// 「移動・[facility]・行き先（料金）」なら、行き先と料金（とその通貨）。[facility] からの移動でなければ null。
+({String destination, int? price, String unit})? _travelFrom(
   BattleChoice c,
   String facility,
 ) {
   var label = c.label.trim();
   int? price;
+  var unit = 'ジルダ';
   final m = _price.firstMatch(label);
   if (m != null) {
     price = int.tryParse(m.group(1)!);
+    unit = m.group(2)!;
     label = label.substring(0, m.start);
   }
   final head = '移動・$facility・';
   if (facility.isEmpty || !label.startsWith(head)) return null;
   final destination = label.substring(head.length);
   if (destination.isEmpty) return null;
-  return (destination: destination, price: price);
+  return (destination: destination, price: price, unit: unit);
 }
 
 /// 行き先を選ぶ行動（「行き先」「行き先（馬車）」「帰り道」など）か。

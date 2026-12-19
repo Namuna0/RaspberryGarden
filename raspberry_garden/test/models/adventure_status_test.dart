@@ -354,6 +354,26 @@ void main() {
     expect((apple.title, apple.price, apple.unit), ('リンゴ×1', 2, 'フィファナ'));
   });
 
+  test('莱銭・穂銭の料金も読み、通貨を見せる（移動の運賃も）', () {
+    const choices = [
+      BattleChoice(value: '1', label: '購入・市場・大豆×2（1莱銭）'),
+      BattleChoice(value: '2', label: '移動・渡し舟・俵大町（4穂銭）'),
+    ];
+    final soy = choicesForFacility(
+      choices,
+      facility: '市場',
+      action: '購入',
+      area: '洛殷',
+    ).single;
+    expect((soy.title, soy.price, soy.unit), ('大豆×2', 1, '莱銭'));
+    final ferry = travelDestinationsFor(
+      choices,
+      facility: '渡し舟',
+      area: '惣谷町',
+    ).single;
+    expect((ferry.name, ferry.fare), ('俵大町', '4穂銭'));
+  });
+
   test('購入は「購入します」、施設の行動は「行動を宣言します」、ほかは「スキルを宣言します」と見出す', () {
     expect(BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1\n…'), '購入します');
     expect(BattlePrompt.declarationHeading('ゾルファ：宿泊・宿屋'), '行動を宣言します');
