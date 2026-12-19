@@ -1,4 +1,5 @@
 import '../models/character.dart';
+import '../models/character_growth.dart';
 import '../models/pending_gain.dart';
 import 'api_client.dart';
 
@@ -40,7 +41,56 @@ class CharacterApi {
     return GainRecordOutcome.fromJson(data);
   }
 
-  /// 装備の設定（?set eqppage・?set eqp など）を送る。結果の案内はいつものチャットに出る。
+  /// 記録待ちの入手を、Discord で手動で記録済みとして記録待ちから外す（データベースは変えない）。
+  Future<GainRecordOutcome> dismissGain({
+    required String appUserId,
+    required String item,
+  }) async {
+    final data = await _api.post('/api/character/gain/dismiss', {'appUserId': appUserId, 'item': item})
+        as Map<String, dynamic>;
+    return GainRecordOutcome.fromJson(data);
+  }
+
+  /// 成長点（獲得・割り振り・残り）と、能力値ごとの成長。
+  Future<CharacterGrowth> growth({required String me}) async {
+    final data = await _api.get('/api/character/growth', query: {'me': me}) as Map<String, dynamic>;
+    return CharacterGrowth.fromJson(data);
+  }
+
+  /// 成長点を割り振る（能力値のコードと、足す点）。サーバーが既存の ?set vit などで成長だけを増やす。振り戻せない。
+  Future<CharacterRunResult> allocateGrowth({
+    required String appUserId,
+    required Map<String, int> points,
+  }) async {
+    final data = await _api.post('/api/character/growth', {'appUserId': appUserId, 'points': points})
+        as Map<String, dynamic>;
+    return CharacterRunResult.fromJson(data);
+  }
+
+  /// 装備の欄（右手・左手・頭…）に装備を付ける（item が空なら外す）。装備部位のとおりに、サーバーが欄を決めて ?set eqp で記録する。
+  Future<CharacterRunResult> equip({
+    required String appUserId,
+    required String slot,
+    required String item,
+  }) async {
+    final data = await _api.post('/api/character/equip', {'appUserId': appUserId, 'slot': slot, 'item': item})
+        as Map<String, dynamic>;
+    return CharacterRunResult.fromJson(data);
+  }
+
+  /// 設定クラスを付け外しする。サーバーが ?add sta 設定クラス・?remove sta 設定クラス と、
+  /// 能力値のクラスの値・能力値B・最大値の反映を既存のコマンドで行い、その表示を返す。
+  Future<CharacterRunResult> appliedClass({
+    required String appUserId,
+    required String name,
+    required bool add,
+  }) async {
+    final data = await _api.post('/api/character/applied-class', {'appUserId': appUserId, 'name': name, 'add': add})
+        as Map<String, dynamic>;
+    return CharacterRunResult.fromJson(data);
+  }
+
+  /// 装備の設定（?set eqppage など）を送る。結果の案内はいつものチャットに出る。
   Future<void> command({required String message, required String appUserId}) async {
     await _api.post('/api/character/command', {'message': message, 'appUserId': appUserId});
   }

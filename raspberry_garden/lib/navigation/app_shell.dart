@@ -135,7 +135,12 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           onCreated: (_) => _show(AppSection.status),
         ),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
-      AppSection.battle => BattlePage(session: session, active: active, onOpenMenu: _open),
+      AppSection.battle => BattlePage(
+          session: session,
+          active: active,
+          onOpenMenu: _open,
+          onOpenAdventure: () => _show(AppSection.adventure),
+        ),
       AppSection.status => CharacterTextPage(
           session: session,
           title: section.label,
@@ -147,7 +152,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             // 特殊ステート（宿回数・クエスト回数・行動不能）は ?show apsta と同じ内容を別に読む
             CharacterSection('特殊ステート', '/api/character/appstate'),
           ],
-          editor: const StatusEditor(),
+          editor: StatusEditor(session),
           showIcon: true,
           onOpenMenu: _open,
         ),

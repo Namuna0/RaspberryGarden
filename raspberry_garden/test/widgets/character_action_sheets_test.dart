@@ -74,6 +74,62 @@ Widget _host(String text, CharacterEditor editor, CharacterActions actions) =>
       ),
     );
 
+/// 装備の付け替えを受けるサーバー。所有品の文章（ページごと）とアイテムデータの装備部位を返し、
+/// 付け替え（/api/character/equip）の本文を [equips] に入れる。
+AppSession _equipSession({
+  required List<Map<String, dynamic>> equips,
+  Map<String, List<String>> slots = const {},
+  String Function(String? page)? inventory,
+  List<String?>? pages,
+  List<List<String>>? asked,
+  List<Map<String, dynamic>>? classes,
+  bool ok = true,
+}) => AppSession(
+  api: ApiClient(
+    baseUrl: 'https://example.test',
+    apiKey: 'KEY',
+    httpClient: MockClient((req) async {
+      if (req.url.path == '/api/database/equipslots') {
+        asked?.add(req.url.queryParametersAll['name'] ?? const []);
+        return _json({'slots': slots});
+      }
+      if (req.url.path == '/api/character/applied-class') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        classes?.add(body);
+        return _json({
+          'ok': true,
+          'message': '',
+          'record': '${body['add'] == true ? '?add' : '?remove'} sta 設定クラス ${body['name']}\n?set res bon 記録',
+        });
+      }
+      if (req.url.path == '/api/character/equip') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        equips.add(body);
+        return _json(
+          ok
+              ? {'ok': true, 'message': '', 'record': '?set eqp 記録\n装備を更新しました'}
+              : {'ok': false, 'message': '《${body['item']}》は【${body['slot']}】に付けられません。', 'record': ''},
+        );
+      }
+      final page = req.url.queryParameters['page'];
+      pages?.add(page);
+      return _json({
+        'name': 'ゾルファ',
+        'text': inventory?.call(page) ?? _inventory,
+        'page': int.parse(page ?? '1'),
+        'currentPage': 1,
+      });
+    }),
+  ),
+  userId: 'U1',
+);
+
+/// 結果の窓を閉じる。
+Future<void> _closeResult(WidgetTester tester) async {
+  await tester.tap(find.text('閉じる'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('押せる要素は札になり、押すと見出しとラベルと値が渡る（空の欄は「なし」）', (tester) async {
     final taps = <CharacterTap>[];
@@ -164,12 +220,13 @@ void main() {
     expect(sent, ['?stgp 2 道具 毒消し 2']);
   });
 
-  testWidgets('設定クラスの見出しを押すと、習得クラスから付け外しする', (tester) async {
+  testWidgets('設定クラスの見出しを押すと、習得クラスから選んでサーバーに付け外しを頼み、結果を窓で出す', (tester) async {
     final sent = <String>[];
+    final classes = <Map<String, dynamic>>[];
     await tester.pumpWidget(
       _host(
         _status,
-        const StatusEditor(),
+        StatusEditor(_equipSession(equips: [], classes: classes)),
         _actions(sent, texts: {statusPath: _status}),
       ),
     );
@@ -180,17 +237,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BattlePillButton, '弓兵'));
     await tester.pumpAndSettle();
-    expect(sent, ['?add sta 設定クラス 弓兵']);
+    expect(classes, [
+      {'appUserId': 'U1', 'name': '弓兵', 'add': true},
+    ]);
+    // チャットのコマンドは直接送らない（能力値の反映もサーバーが行う）
+    expect(sent, isEmpty);
+    expect(find.text('設定クラスに「弓兵」を付ける：できました'), findsOneWidget);
+    expect(find.textContaining('?set res bon 記録'), findsOneWidget);
+    await _closeResult(tester);
 
     await tester.tap(find.text('設定クラス'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BattlePillButton, '剣士'));
     await tester.pumpAndSettle();
-    expect(sent.last, '?remove sta 設定クラス 剣士');
+    expect(classes.last, {'appUserId': 'U1', 'name': '剣士', 'add': false});
+    await _closeResult(tester);
   });
 
   testWidgets('設定クラスのクラスを押すと、そのクラスを外すか、ほかのクラスに替える', (tester) async {
     final batches = <List<String>>[];
+    final classes = <Map<String, dynamic>>[];
     final actions = CharacterActions(
       busy: false,
       page: 1,
@@ -198,7 +264,9 @@ void main() {
       send: (command) async => batches.add([command]),
       sendAll: (commands) async => batches.add(commands),
     );
-    await tester.pumpWidget(_host(_status, const StatusEditor(), actions));
+    await tester.pumpWidget(
+      _host(_status, StatusEditor(_equipSession(equips: [], classes: classes)), actions),
+    );
 
     // 「剣士」は習得クラスの行にもあるので、設定クラスの札（後の方）を押す。
     await tester.tap(
@@ -210,9 +278,14 @@ void main() {
     expect(find.widgetWithText(BattlePillButton, '剣士'), findsNothing);
     await tester.tap(find.widgetWithText(BattlePillButton, '僧侶'));
     await tester.pumpAndSettle();
-    expect(batches, [
-      ['?remove sta 設定クラス 剣士', '?add sta 設定クラス 僧侶'],
+    // 外してから付ける。結果は1つずつ窓で出す
+    expect(classes, [
+      {'appUserId': 'U1', 'name': '剣士', 'add': false},
     ]);
+    await _closeResult(tester);
+    expect(classes.last, {'appUserId': 'U1', 'name': '僧侶', 'add': true});
+    await _closeResult(tester);
+    expect(batches, isEmpty);
 
     await tester.tap(
       find.ancestor(of: find.text('剣士').last, matching: find.byType(InkWell)),
@@ -220,12 +293,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('外す'));
     await tester.pumpAndSettle();
-    expect(batches.last, ['?remove sta 設定クラス 剣士']);
+    expect(classes.last, {'appUserId': 'U1', 'name': '剣士', 'add': false});
+    expect(classes.length, 3);
+    await _closeResult(tester);
   });
 
-  testWidgets('装備の欄を押すと、その欄だけを所有品の装備に付け替える・外す', (tester) async {
+  testWidgets('装備の欄を押すと、装備部位が合う所有品から選び、サーバーに付け替え・外しを頼んで結果を窓で出す', (tester) async {
     final sent = <String>[];
-    final editor = EquipmentEditor(_session());
+    final equips = <Map<String, dynamic>>[];
+    final editor = EquipmentEditor(
+      _equipSession(
+        equips: equips,
+        slots: const {
+          '鉄剣': ['片手'],
+          '盾': ['片手'],
+          '革鎧': ['胴体'],
+        },
+      ),
+    );
     await tester.pumpWidget(
       _host(
         _equipment,
@@ -237,15 +322,45 @@ void main() {
     await tester.tap(find.textContaining('左手'));
     await tester.pumpAndSettle();
     expect(find.text('左手：なし'), findsOneWidget);
+    // 「複部位装備」は自分では選ばない（複数の部位を使う装備を付けると、サーバーが入れる）
+    expect(find.widgetWithText(BattlePillButton, '複部位装備'), findsNothing);
     await tester.tap(find.widgetWithText(BattlePillButton, '盾'));
     await tester.pumpAndSettle();
-    expect(sent, ['?set eqp 鉄剣 盾 - 革鎧 - - -']);
+    expect(equips, [
+      {'appUserId': 'U1', 'slot': '左手', 'item': '盾'},
+    ]);
+    expect(find.text('【左手】に《盾》を付ける：できました'), findsOneWidget);
+    expect(find.textContaining('装備を更新しました'), findsOneWidget);
+    await _closeResult(tester);
 
     await tester.tap(find.textContaining('胴体'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('外す'));
     await tester.pumpAndSettle();
-    expect(sent.last, '?set eqp 鉄剣 - - - - - -');
+    expect(equips.last, {'appUserId': 'U1', 'slot': '胴体', 'item': ''});
+    expect(find.text('【胴体】を外す：できました'), findsOneWidget);
+    await _closeResult(tester);
+    // チャットのコマンド（?set eqp）は直接送らない
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('付けられなかったときは、理由を窓で出す', (tester) async {
+    final equips = <Map<String, dynamic>>[];
+    await tester.pumpWidget(
+      _host(
+        _equipment,
+        EquipmentEditor(
+          _equipSession(equips: equips, ok: false, slots: const {'盾': ['片手']}),
+        ),
+        _actions(<String>[], texts: {equipmentPath: _equipment}),
+      ),
+    );
+    await tester.tap(find.textContaining('左手'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(BattlePillButton, '盾'));
+    await tester.pumpAndSettle();
+    expect(find.text('【左手】に《盾》を付ける：できませんでした'), findsOneWidget);
+    expect(find.text('《盾》は【左手】に付けられません。'), findsOneWidget);
   });
 
   testWidgets('装備スキルの見出しを押すと、習得スキルから付け外しする', (tester) async {
@@ -317,34 +432,26 @@ void main() {
     expect(sent, isEmpty);
   });
   testWidgets('今の所有品のページに装備が無くても、ページをめくる・ほかの欄の装備・名前で付けられる', (tester) async {
-    final sent = <String>[];
+    final equips = <Map<String, dynamic>>[];
     final pages = <String?>[];
-    final session = AppSession(
-      api: ApiClient(
-        baseUrl: 'https://example.test',
-        apiKey: 'KEY',
-        httpClient: MockClient((req) async {
-          final page = req.url.queryParameters['page'];
-          pages.add(page);
-          // 今の所有品のページ（1）には装備が無く、2 にある。
-          final text = page == '2'
-              ? '✥ページ2\n●装備\n大剣×1 20/20\n●素材\n'
-              : '✥ページ1\n●装備\n\n●素材\n薬草×3\n';
-          return _json({
-            'name': 'ゾルファ',
-            'text': text,
-            'page': int.parse(page ?? '1'),
-            'currentPage': 1,
-          });
-        }),
-      ),
-      userId: 'U1',
+    final session = _equipSession(
+      equips: equips,
+      pages: pages,
+      slots: const {
+        '鉄剣': ['片手'],
+        '革鎧': ['胴体'],
+        '大剣': ['両手'],
+      },
+      // 今の所有品のページ（1）には装備が無く、2 にある。
+      inventory: (page) => page == '2'
+          ? '✥ページ2\n●装備\n大剣×1 20/20\n●素材\n'
+          : '✥ページ1\n●装備\n\n●素材\n薬草×3\n',
     );
     await tester.pumpWidget(
       _host(
         _equipment,
         EquipmentEditor(session),
-        _actions(sent, texts: {equipmentPath: _equipment}),
+        _actions(<String>[], texts: {equipmentPath: _equipment}),
       ),
     );
 
@@ -352,9 +459,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(pages, [null]);
     expect(find.textContaining('このページの所有品に装備はありません'), findsOneWidget);
-    // ほかの欄に付けている装備は、所有品に無くても選べる。
+    // ほかの欄に付けている装備は、所有品に無くても選べる（装備部位が合うものだけ）。
     expect(find.widgetWithText(BattlePillButton, '鉄剣'), findsOneWidget);
-    expect(find.widgetWithText(BattlePillButton, '革鎧'), findsOneWidget);
+    expect(find.widgetWithText(BattlePillButton, '革鎧'), findsNothing);
 
     await tester.tap(find.byTooltip('所有品の次のページ'));
     await tester.pumpAndSettle();
@@ -362,40 +469,76 @@ void main() {
     expect(find.text('ページ 2'), findsOneWidget);
     await tester.tap(find.widgetWithText(BattlePillButton, '大剣'));
     await tester.pumpAndSettle();
-    expect(sent, ['?set eqp 鉄剣 大剣 - 革鎧 - - -']);
+    expect(equips, [
+      {'appUserId': 'U1', 'slot': '左手', 'item': '大剣'},
+    ]);
+    await _closeResult(tester);
 
+    // 一覧に無い装備は名前で頼む（付けられるかはサーバーが装備部位で確かめる）
     await tester.tap(find.textContaining('頭'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '鉄兜');
     await tester.pump();
     await tester.tap(find.widgetWithText(BattlePillButton, '付ける'));
     await tester.pumpAndSettle();
-    expect(sent.last, '?set eqp 鉄剣 - 鉄兜 革鎧 - - -');
+    expect(equips.last, {'appUserId': 'U1', 'slot': '頭', 'item': '鉄兜'});
   });
+
+  testWidgets('装備の欄には、アイテムデータの装備部位が合う所有品だけを出す（データに無いものも出さない）', (tester) async {
+    final asked = <List<String>>[];
+    final session = _equipSession(
+      equips: [],
+      asked: asked,
+      slots: const {
+        '鉄剣': ['片手'],
+        '盾': ['片手'],
+        '革鎧': ['胴体'],
+        '全身鎧': ['胴体', '脚/足'],
+      },
+      inventory: (_) => '✥ページ2\n●装備\n鉄剣×1 10/10, 革鎧×1 8/8, 全身鎧×1 9/9, 謎の品×1 5/5\n●素材\n',
+    );
+    await tester.pumpWidget(
+      _host(
+        _equipment,
+        EquipmentEditor(session),
+        _actions(<String>[], texts: {equipmentPath: _equipment}),
+      ),
+    );
+
+    await tester.tap(find.textContaining('脚/足'));
+    await tester.pumpAndSettle();
+    expect(asked, [
+      ['鉄剣', '革鎧', '全身鎧', '謎の品'],
+    ]);
+    // 脚/足に付けられるのは、装備部位に脚/足のある全身鎧だけ（付けると胴体に入る）
+    expect(find.widgetWithText(BattlePillButton, '全身鎧'), findsOneWidget);
+    expect(find.textContaining('合わないので出していません：鉄剣、革鎧、謎の品'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Wrap).first,
+        matching: find.widgetWithText(BattlePillButton, '革鎧'),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('ほかの欄と同じ装備も付けられる（アクセサリー1と2に同じ指輪など）', (tester) async {
-    final sent = <String>[];
+    final equips = <Map<String, dynamic>>[];
     const text =
         '●装備\n【右手】鉄剣, 【左手】\n【頭】, 【胴体】, 【脚/足】\n【アクセサリー1】指輪, 【アクセサリー2】\n';
-    final session = AppSession(
-      api: ApiClient(
-        baseUrl: 'https://example.test',
-        apiKey: 'KEY',
-        httpClient: MockClient(
-          (req) async => _json({
-            'name': 'ゾルファ',
-            'text': '●装備\n指輪×1 5/5, 鉄剣×1 10/10\n',
-            'page': 1,
-            'currentPage': 1,
-          }),
-        ),
-      ),
-      userId: 'U1',
+    final session = _equipSession(
+      equips: equips,
+      slots: const {
+        '指輪': ['アクセサリー'],
+        '鉄剣': ['片手'],
+      },
+      inventory: (_) => '●装備\n指輪×1 5/5, 鉄剣×1 10/10\n',
     );
     await tester.pumpWidget(
       _host(
         text,
         EquipmentEditor(session),
-        _actions(sent, texts: {equipmentPath: text}),
+        _actions(<String>[], texts: {equipmentPath: text}),
       ),
     );
 
@@ -403,13 +546,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BattlePillButton, '指輪'));
     await tester.pumpAndSettle();
-    expect(sent, ['?set eqp 鉄剣 - - - - 指輪 指輪']);
+    expect(equips, [
+      {'appUserId': 'U1', 'slot': 'アクセサリー2', 'item': '指輪'},
+    ]);
+    await _closeResult(tester);
 
     // 左手にも、右手と同じ鉄剣を付けられる。
     await tester.tap(find.textContaining('左手'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(BattlePillButton, '鉄剣'));
     await tester.pumpAndSettle();
-    expect(sent.last, '?set eqp 鉄剣 鉄剣 - - - 指輪 -');
+    expect(equips.last, {'appUserId': 'U1', 'slot': '左手', 'item': '鉄剣'});
   });
 }

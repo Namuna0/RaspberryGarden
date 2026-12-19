@@ -17,6 +17,9 @@ import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
+import '../widgets/creation/creation_parts.dart';
+import '../widgets/area_mini_map.dart';
+import '../models/area_map.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -259,8 +262,14 @@ class _AdventurePageState extends State<AdventurePage>
     }
   }
 
-  /// Bot が1回で宣言できる（宣言に要る入力の情報を送ってくる）か。
-  bool get _oneShot => _choices?.choices.any((c) => c.oneShot) ?? false;
+  /// Bot が1回で宣言できる（宣言に要る入力の情報を送ってくる）か。一覧をまだ読んでいないときは、
+  /// 今の Bot は1回で宣言できるので、できるものとする（ほかの方の宣言で止まらないように）。
+  bool get _oneShot {
+    final choices = _choices;
+    return choices == null ||
+        choices.choices.isEmpty ||
+        choices.choices.any((c) => c.oneShot);
+  }
 
   /// 宣言できること（一覧の名前）を、施設の手段を探す形にする。value も名前（?dec に付けて送る）。
   static List<BattleChoice> _asChoices(AdventureChoices choices) => [
@@ -395,7 +404,7 @@ class _AdventurePageState extends State<AdventurePage>
         text: '>> ${need.title}',
         choices: need.choices,
         max: need.max,
-        input: need.kind == 'number'
+        input: need.kind == 'number' || need.kind == 'quantity'
             ? 'number'
             : need.freeText
             ? 'text'
@@ -414,6 +423,10 @@ class _AdventurePageState extends State<AdventurePage>
           num.tryParse(answer.values.firstOrNull ?? '') == null) {
         continue;
       }
+      if (need.kind == 'quantity' &&
+          !isPurchaseQuantity(answer.values.firstOrNull ?? '')) {
+        continue;
+      }
       return answer;
     }
     return null;
@@ -427,6 +440,7 @@ class _AdventurePageState extends State<AdventurePage>
       'dish' => '〈${need.category}〉',
       'option' => '使用方法',
       'rollMode' => '判定方法',
+      'quantity' => '購入する数',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -517,6 +531,16 @@ class _AdventurePageState extends State<AdventurePage>
     }
 
     try {
+      // 購入は、買う数を先に聞く（料金と入手する数を掛けて、1回で買う）
+      if (isPurchaseLabel(label) &&
+          !await ask(
+            const AdventureNeed(
+              kind: 'quantity',
+              title: '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
+            ),
+          )) {
+        return;
+      }
       if (info.number &&
           !await ask(
             const AdventureNeed(
@@ -585,6 +609,11 @@ class _AdventurePageState extends State<AdventurePage>
         item: item,
         list: list,
       );
+
+  @override
+  Future<GainRecordOutcome> dismissGain(String item) => widget.session
+      .character
+      .dismissGain(appUserId: widget.session.userId, item: item);
 
   /// 記録待ちの入手の鍵（顔ぶれが変わったかを見分ける）。
   static String _gainsKey(List<PendingGain> gains) =>
@@ -956,9 +985,17 @@ class _AdventurePageState extends State<AdventurePage>
         action: action,
         detail: detail,
         destinations: destinations,
+        // 行き先があるときは、小さな地図で場所を見せる（読めなければ出さない）
+        miniMap: destinations.isEmpty
+            ? null
+            : widget.session.areaMap.map(
+                me: widget.session.userId,
+                areas: [for (final d in destinations) d.name],
+              ),
         // 戦闘中・ほかの方の宣言中は移動できない
         canTravel:
-            !status.battle && (status.prompt == null || status.prompt!.forMe),
+            !status.battle &&
+            (status.prompt == null || status.prompt!.forMe || _oneShot),
         blockedReason: blockedReason,
         progressLabel: progressLabel,
         onChoose: (value) => Navigator.of(sheetContext).pop(value),
@@ -1109,7 +1146,8 @@ class _AdventurePageState extends State<AdventurePage>
         if (again != null && mounted) await _declare(again);
         return;
       }
-      final chosen = matches.length == 1
+      // 購入は、1品だけでも一覧で開く（品の詳細を見てから選べるように）
+      final chosen = matches.length == 1 && action != '購入'
           ? matches.single
           : await _pickFacilityChoice(facility, action, matches);
       if (chosen == null || !mounted) return;
@@ -1162,6 +1200,14 @@ class _AdventurePageState extends State<AdventurePage>
         color: color,
         icon: icon,
         onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
+        // 購入の品は、データの詳細を見られる
+        onInfo: action == '購入'
+            ? (choice) => showCreationDetail(
+                sheetContext,
+                purchaseItemName(choice.title),
+                widget.session.database.text,
+              )
+            : null,
       ),
     );
   }
@@ -1430,6 +1476,7 @@ class _AdventurePageState extends State<AdventurePage>
               prompt: prompt,
               busy: _processing,
               onClose: _closeOthers,
+              blocking: !_oneShot,
             ),
           ],
           if (area.facilities.isNotEmpty) ...[
@@ -2262,12 +2309,16 @@ class _ChoiceTile extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.onTap,
+    this.onInfo,
   });
 
   final AdventureChoice choice;
   final Color color;
   final IconData icon;
   final VoidCallback? onTap;
+
+  /// 詳細を見る。無ければボタンを出さない。
+  final VoidCallback? onInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -2341,8 +2392,17 @@ class _ChoiceTile extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, color: color),
+              if (onInfo != null)
+                IconButton(
+                  tooltip: '詳細を見る',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onInfo,
+                  icon: Icon(Icons.info_outline_rounded, color: color),
+                )
+              else ...[
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, color: color),
+              ],
             ],
           ),
         ),
@@ -2357,11 +2417,15 @@ class _WaitingCard extends StatelessWidget {
     required this.prompt,
     required this.busy,
     required this.onClose,
+    this.blocking = true,
   });
 
   final BattlePrompt prompt;
   final bool busy;
   final VoidCallback onClose;
+
+  /// ほかの方の宣言が終わるまで、こちらの宣言を待つか。1回で宣言できる Bot では待たない（知らせだけ出す）。
+  final bool blocking;
 
   @override
   Widget build(BuildContext context) => _Card(
@@ -2370,15 +2434,24 @@ class _WaitingCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 12),
+            if (blocking)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              Icon(
+                Icons.people_alt_rounded,
+                size: 18,
+                color: AppColors.inkSoft,
+              ),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'ほかの方が宣言しています。終わるまで少しお待ちください。',
+                blocking
+                    ? 'ほかの方が宣言しています。終わるまで少しお待ちください。'
+                    : 'ほかの方が宣言しています。あなたの宣言は、そのまま行えます。',
                 style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
               ),
             ),
@@ -2495,7 +2568,7 @@ IconData facilityActionIcon(String action) {
   if (action.contains('依頼') || action.contains('クエスト')) {
     return Icons.assignment_rounded;
   }
-  if (action.contains('移動') || action.contains('行き先')) {
+  if (action.contains('移動') || isTravelAction(action)) {
     return Icons.map_rounded;
   }
   return Icons.star_rounded;
@@ -2716,6 +2789,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.onChoose,
+    this.onInfo,
   });
 
   final String title;
@@ -2723,6 +2797,9 @@ class _FacilityChoiceSheet extends StatelessWidget {
   final Color color;
   final IconData icon;
   final ValueChanged<AdventureChoice> onChoose;
+
+  /// 詳細を見る（購入の品）。無ければ詳細のボタンを出さない。
+  final ValueChanged<AdventureChoice>? onInfo;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -2750,6 +2827,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
                       color: color,
                       icon: icon,
                       onTap: () => onChoose(c),
+                      onInfo: onInfo == null ? null : () => onInfo!(c),
                     ),
                   ),
               ],
@@ -2773,7 +2851,11 @@ class _ActionInfoSheet extends StatelessWidget {
     required this.onChoose,
     this.blockedReason,
     this.progressLabel,
+    this.miniMap,
   });
+
+  /// 行き先の小さな地図に使う、世界地図のピン（行き先のまとまりの名前付き）。
+  final Future<AreaMapStatus>? miniMap;
 
   final String facility;
   final String action;
@@ -2847,6 +2929,7 @@ class _ActionInfoSheet extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
                     ),
                   if (destinations.isNotEmpty) ...[
+                    if (miniMap case final map?) _miniMap(map),
                     const SizedBox(height: 12),
                     Text(
                       canTravel ? '行き先を選ぶと、移動を宣言します' : '今は移動できません',
@@ -2886,6 +2969,24 @@ class _ActionInfoSheet extends StatelessWidget {
       ),
     );
   }
+  /// 行き先の小さな地図（ピンの位置が決まっているものだけ）。地図の行き先のピンを押しても選べる。
+  Widget _miniMap(Future<AreaMapStatus> map) => FutureBuilder<AreaMapStatus>(
+    future: map,
+    builder: (context, snap) {
+      final status = snap.data;
+      if (status == null) return const SizedBox.shrink();
+      final mini = AreaMiniMap(
+        status: status,
+        areas: [for (final d in destinations) d.name],
+        onTapArea: canTravel
+            ? (area) => onChoose(destinations.firstWhere((d) => d.name == area))
+            : null,
+      );
+      if (!mini.hasPins) return const SizedBox.shrink();
+      return Padding(padding: const EdgeInsets.only(top: 12), child: mini);
+    },
+  );
+
   /// 宣言できないときのボタン：進行ロールがまだなら「進行ロールを宣言する」、ほかは「閉じる」。
   Widget _blockedButton(BuildContext context) {
     final label = progressLabel;

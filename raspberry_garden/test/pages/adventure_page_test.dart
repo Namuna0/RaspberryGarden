@@ -151,6 +151,9 @@ class _Server {
   /// 記録待ちの入手の記録（/api/character/gain）で送られたもの。
   final List<Map<String, dynamic>> gainPosts = [];
 
+  /// 手動で記録済みとして外したもの（/api/character/gain/dismiss）。
+  final List<Map<String, dynamic>> dismissPosts = [];
+
   AppSession session() => AppSession(
     api: ApiClient(
       baseUrl: 'https://example.test',
@@ -193,6 +196,17 @@ class _Server {
               'message': '',
               'record':
                   '?stg ${body['list']} ${body['item']} 1\n【キャラクター】ゾルファ\n✥ページ1\n${body['item']}×${gainPosts.length - 1} → ${gainPosts.length}',
+              'gains': <Map<String, Object?>>[],
+            });
+          case '/api/character/gain/dismiss':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            dismissPosts.add(body);
+            adventure = {...adventure, 'gains': <Map<String, Object?>>[]};
+            return _json({
+              'ok': true,
+              'message':
+                  '${body['item']}×2を記録待ちから外しました（手動で記録済み）。データベースは変更していません。',
+              'record': '',
               'gains': <Map<String, Object?>>[],
             });
           case '/api/adventure/send':
@@ -765,6 +779,34 @@ void main() {
     expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '人肉', 'list': '素材'});
     expect(find.textContaining('✥記録した内容'), findsOneWidget);
     expect(find.textContaining('?stg 素材 人肉 1'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('手動で記録済みの入手は、確かめてから記録待ちから外し、データベースを変えていないことを伝える', (tester) async {
+    final server = _Server()
+      ..adventure = _adventure(gains: [{..._shell, 'item': '人肉', 'count': 2}]);
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('手動で記録済み'));
+    await _settle(tester, 10);
+    // まだ外さない。確かめる窓を出す
+    expect(server.dismissPosts, isEmpty);
+    expect(find.textContaining('データベースには何も書きません'), findsOneWidget);
+    await tester.tap(find.text('記録待ちから外す'));
+    await _settle(tester, 20);
+    expect(server.dismissPosts.single, {'appUserId': 'U1', 'item': '人肉'});
+    expect(server.gainPosts, isEmpty);
+    expect(find.textContaining('データベースは変更していません'), findsOneWidget);
     await tester.tap(find.text('閉じる'));
     await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);

@@ -34,9 +34,13 @@ class BattlePage extends StatefulWidget {
     required this.session,
     this.active = true,
     this.onOpenMenu,
+    this.onOpenAdventure,
   });
 
   final AppSession session;
+
+  /// 冒険の画面を開く（戦闘が終わって、探索の続きを進めるとき）。
+  final VoidCallback? onOpenAdventure;
 
   /// 表示中で、アプリが前に出ているか。隠れている間は読み直さない（通信と電池を使わない）。
   final bool active;
@@ -620,6 +624,11 @@ class _BattlePageState extends State<BattlePage>
         list: list,
       );
 
+  @override
+  Future<GainRecordOutcome> dismissGain(String item) => widget.session
+      .character
+      .dismissGain(appUserId: widget.session.userId, item: item);
+
   /// 全滅ロール：確かめてから行い、ダイスロールと記録した内容を窓で見せる。
   /// 戦闘は閉じて、パーティーの全員の結果を記録する（記録できなければ戻して、その理由を見せる）。
   Future<void> _wipeRoll() async {
@@ -944,7 +953,8 @@ class _BattlePageState extends State<BattlePage>
         const SizedBox(height: 4),
       ],
       _utilityRow(
-        close: _status.inCombat ? !_status.resultPhase : _status.finished,
+        // 終わった探索の結果は、結果の欄の「閉じる」で閉じる（緊急停止は出さない）
+        close: _status.inCombat && !_status.resultPhase,
         // 処理中はログも開けない（緊急停止だけは押せる）。
         logEnabled: !processing,
       ),
@@ -975,9 +985,15 @@ class _BattlePageState extends State<BattlePage>
       body = BattleStartCard(
         onStart: _startArea,
         lastRun: _status.finished ? _status.lastRun : null,
+        onClose: _status.finished && !_processing
+            ? () => _send('?battle close')
+            : null,
       );
     } else if (!_status.started) {
-      body = BattleWaitingCard(status: _status);
+      body = BattleWaitingCard(
+        status: _status,
+        onOpenAdventure: widget.onOpenAdventure,
+      );
     } else if (_status.resultPhase && _settled) {
       // 戦闘が終わったら、戦場の代わりに結果を出す（閉じるなどの操作は窓で出す）。
       body = Center(

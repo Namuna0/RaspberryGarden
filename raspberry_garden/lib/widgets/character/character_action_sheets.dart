@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../api/api_client.dart';
+import '../../models/character_growth.dart';
 import '../../models/character_slots.dart';
 import '../../models/character_status_edit.dart';
 import '../../pages/character_text_page.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
+import '../creation/creation_parts.dart' show showCreationDetail;
 import 'character_text_view.dart';
+import 'growth_sheet.dart';
 import 'sheet_parts.dart';
 import 'status_sheets.dart';
 
@@ -33,15 +37,18 @@ void _notice(BuildContext context, String text) {
 
 /// ステータスの画面：押した欄だけを、既存のコマンドで変える。
 /// - 基本（種族・性別・ライフパス・バースプレイス）：?set sta
-/// - 能力値：?set vit など（基礎・成長・ライフパス・クラス・称号・種族倍率）
-/// - 属性値：?set fire など（基礎・称号・種族倍率）
+/// - 能力値：内訳（基礎・成長・ライフパス・クラス・称号・種族倍率）は自動で求める値なので変えない。
+///   押すと成長点の割り振りを開き、成長だけを増やす（振り戻し不可。サーバーが ?set vit などで行う）
+/// - 属性値：内訳（基礎・称号・種族倍率）は自動で求める値なので押せない
 /// - リソースの最大値：?set resrate（倍率と加算）／今のリソース：?hp・?sp・?san・?mp
 /// - 成長（レベル・経験値・決意）：?level・?exp・?det（新しい値との差を送る）
 /// - 習得称号・習得クラス・習得特性・習得スキル：見出しで足し、名前で外す（?add sta・?remove sta）
 /// - 設定クラス：習得クラスから付け外し
 /// - ディスティニースパイク：見出しで足し、名前で個数を変える（?sta ディスティニースパイク）
 class StatusEditor extends CharacterEditor {
-  const StatusEditor();
+  const StatusEditor(this.session);
+
+  final AppSession session;
 
   static const _appliedClass = '設定クラス';
 
@@ -49,7 +56,9 @@ class StatusEditor extends CharacterEditor {
   bool canTap(CharacterTap tap) {
     final label = tap.label;
     if (label == null) {
-      if (tap.heading == _appliedClass || statusLists.contains(tap.heading)) {
+      if (tap.heading == _appliedClass ||
+          tap.heading == statusAbilityHeading ||
+          statusLists.contains(tap.heading)) {
         return true;
       }
       return tap.heading == statusSpike &&
@@ -57,8 +66,7 @@ class StatusEditor extends CharacterEditor {
     }
     return switch (tap.heading) {
       '基本' => statusBasicLabels.contains(label),
-      '能力値' => statusAbilityCode(label) != null,
-      '属性値' => statusElementCode(label) != null,
+      statusAbilityHeading => statusAbilityCode(label) != null,
       '成長' => statusGrowthCommands.containsKey(label),
       'リソース' =>
         statusResourceMaxLabels.contains(label) ||
@@ -73,6 +81,14 @@ class StatusEditor extends CharacterEditor {
   void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
     final text = actions.texts[statusPath]?.text ?? '';
     final label = tap.label;
+    // 能力値は、成長点の割り振りだけ（ほかの内訳は自動で求める値）
+    if (tap.heading == statusAbilityHeading) {
+      _openSheet(
+        context,
+        GrowthSheet(session: session, actions: actions, focus: label),
+      );
+      return;
+    }
     final sheet = label == null
         ? _listSheet(actions, tap, text)
         : _valueSheet(actions, tap, label, text);
@@ -81,6 +97,40 @@ class StatusEditor extends CharacterEditor {
       return;
     }
     _openSheet(context, sheet);
+  }
+
+  /// 設定クラスの付け外しを、サーバーに1つずつ頼む。サーバーは ?add sta 設定クラス・?remove sta 設定クラス に加えて、
+  /// 能力値のクラスの値と、変わった分の能力値B・最大値も既存のコマンドで合わせる。結果は1つずつ窓で見せる。
+  Future<void> _runAppliedClass(
+    BuildContext context,
+    CharacterActions actions,
+    List<(String, bool)> changes,
+  ) async {
+    for (final (name, add) in changes) {
+      CharacterRunResult result;
+      try {
+        result = await session.character.appliedClass(
+          appUserId: session.userId,
+          name: name,
+          add: add,
+        );
+      } on ApiException catch (e) {
+        result = CharacterRunResult(ok: false, message: e.message);
+      } catch (e) {
+        debugPrint('applied class error: $e');
+        result = const CharacterRunResult(ok: false, message: '送信できませんでした。');
+      }
+      if (!context.mounted) return;
+      await showRunResult(
+        context,
+        title: add ? '設定クラスに「$name」を付ける' : '設定クラスから「$name」を外す',
+        ok: result.ok,
+        message: result.message,
+        record: result.record,
+      );
+      if (!result.ok) break;
+    }
+    await actions.reload?.call();
   }
 
   /// 一覧（見出し・名前）を押したとき。
@@ -95,6 +145,7 @@ class StatusEditor extends CharacterEditor {
         options: Future.value(readListUnder(text, '習得クラス')),
         optionsName: '習得クラス',
         command: appliedClassCommand,
+        run: (context, changes) => _runAppliedClass(context, actions, changes),
       );
     }
     if (heading == statusSpike) {
@@ -166,42 +217,6 @@ class StatusEditor extends CharacterEditor {
             StatusField(name, parts[i], StatusFieldKind.name),
         ],
         command: basicCommand,
-      );
-    }
-    if (statusAbilityCode(label) case final code?) {
-      final parts = readAbilityParts(tap.value);
-      if (parts == null) return null;
-      return StatusFieldsSheet(
-        actions: actions,
-        title: '能力値：$label',
-        hint: '内訳を設定します（?set $code）。能力値は（基礎＋成長＋ライフパス＋クラス＋称号）×種族倍率です。',
-        fields: [
-          for (final (i, name) in const [
-            '基礎',
-            '成長',
-            'ライフパス',
-            'クラス',
-            '称号',
-          ].indexed)
-            integer(name, parts[i]),
-          number('種族倍率', parts[5]),
-        ],
-        command: (values) => abilityCommand(code, values),
-      );
-    }
-    if (statusElementCode(label) case final code?) {
-      final parts = readElementParts(tap.value);
-      if (parts == null) return null;
-      return StatusFieldsSheet(
-        actions: actions,
-        title: '属性値：$label',
-        hint: '内訳を設定します（?set $code）。属性値は（基礎＋称号）×種族倍率です。',
-        fields: [
-          integer('基礎', parts[0]),
-          integer('称号', parts[1]),
-          number('種族倍率', parts[2]),
-        ],
-        command: (values) => elementCommand(code, values),
       );
     }
     if (statusGrowthCommands[label] case final command?) {
@@ -331,6 +346,7 @@ class EquipmentEditor extends CharacterEditor {
               .then((status) => readListUnder(status.text, '習得スキル')),
           optionsName: '習得スキル',
           command: equippedSkillCommand,
+          detail: session.database.text,
         ),
       );
       return;
@@ -387,19 +403,37 @@ class _ChoiceListSheet extends StatelessWidget {
     required this.options,
     required this.optionsName,
     required this.command,
+    this.detail,
+    this.run,
   });
 
   final CharacterActions actions;
   final String listName;
+
+  /// 付け外しをサーバーの専用の処理で行うとき（設定クラス）。(名前, 付けるか) の順に渡す。null なら [command] を送る。
+  final Future<void> Function(BuildContext context, List<(String, bool)> changes)? run;
   final String? focus;
   final List<String> current;
   final Future<List<String>> options;
   final String optionsName;
   final String Function(String name, {required bool add}) command;
 
-  void _send(BuildContext context, List<String> commands) {
-    Navigator.of(context).pop();
-    actions.sendEach(commands);
+  /// 名前の詳細の文章を読む。null のときは詳細を出さない。
+  final Future<String?> Function(String name)? detail;
+
+  void _info(BuildContext context, String name) =>
+      showCreationDetail(context, name, detail!);
+
+  void _send(BuildContext context, List<(String, bool)> changes) {
+    final navigator = Navigator.of(context);
+    final outer = navigator.context;
+    navigator.pop();
+    final custom = run;
+    if (custom != null) {
+      custom(outer, changes);
+      return;
+    }
+    actions.sendEach([for (final (name, add) in changes) command(name, add: add)]);
   }
 
   Widget _pills(BuildContext context, List<String> options) {
@@ -425,16 +459,14 @@ class _ChoiceListSheet extends StatelessWidget {
             style: focused == null && current.contains(name)
                 ? 'primary'
                 : 'secondary',
+            onLongPress: detail == null ? null : () => _info(context, name),
             onTap: actions.busy
                 ? null
                 : () => _send(
                     context,
                     focused == null
-                        ? [command(name, add: !current.contains(name))]
-                        : [
-                            command(focused, add: false),
-                            command(name, add: true),
-                          ],
+                        ? [(name, !current.contains(name))]
+                        : [(focused, false), (name, true)],
                   ),
           ),
       ],
@@ -446,6 +478,9 @@ class _ChoiceListSheet extends StatelessWidget {
     final focused = focus;
     return SheetShell(
       title: focused == null ? listName : '$listName：$focused',
+      onInfo: detail != null && focused != null && isPlainName(focused)
+          ? () => _info(context, focused)
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -453,7 +488,9 @@ class _ChoiceListSheet extends StatelessWidget {
           Text(
             focused == null
                 ? '$optionsNameから選びます。色の付いたものが今の$listNameです。押すと付け外しします。'
-                : '「$focused」を外すか、ほかの$optionsNameに替えます。',
+                      '${detail == null ? '' : '\n長押しで詳細を見られます。'}'
+                : '「$focused」を外すか、ほかの$optionsNameに替えます。'
+                      '${detail == null ? '' : '\n長押しで詳細を見られます。'}',
             style: sheetHint,
           ),
           const SizedBox(height: 10),
@@ -482,7 +519,7 @@ class _ChoiceListSheet extends StatelessWidget {
               style: 'danger',
               onTap: actions.busy || !isPlainName(focused)
                   ? null
-                  : () => _send(context, [command(focused, add: false)]),
+                  : () => _send(context, [(focused, false)]),
             ),
           ],
         ],
@@ -492,7 +529,8 @@ class _ChoiceListSheet extends StatelessWidget {
 }
 
 /// 装備の欄を一つだけ付け替える。所有品の装備（ページをめくれる）か、ほかの欄に付けている装備から選ぶ。
-/// 一覧に無いものは、名前を入れて付けられる。外すこともできる。
+/// 出すのは、アイテムデータの装備部位がこの欄に合う装備だけ。一覧に無いものは名前を入れて付けられる（サーバーが装備部位を確かめる）。
+/// 付け替えはサーバーが行い、両手の装備は左手、複数の部位を使う防具は胴体に付けて、ほかの欄を「複部位装備」にする。
 class _SlotSheet extends StatefulWidget {
   const _SlotSheet({
     required this.session,
@@ -519,8 +557,16 @@ class _SlotSheetState extends State<_SlotSheet> {
   /// Bot が答えた、読んだ所有品のページ。
   int? _shownPage;
 
-  /// 所有品の装備（読んだページ）。読んでいるあいだは null。
+  /// 所有品の装備（読んだページ）のうち、この欄に付けられるもの。読んでいるあいだは null。
   List<String>? _items;
+
+  /// 装備部位がこの欄に合わないので一覧から外した装備。
+  List<String> _unfit = const [];
+
+  /// ほかの欄に付けている装備のうち、この欄に付けられるもの。
+  List<String> _wornFits = const [];
+
+  bool _sending = false;
   String? _error;
   final _name = TextEditingController();
 
@@ -549,11 +595,26 @@ class _SlotSheetState extends State<_SlotSheet> {
         page: page,
       );
       if (!mounted || page != _page) return;
+      final names = readEquipmentItems(text.text)
+          .where((item) => isPlainName(item) && item != multiSlotFiller)
+          .toList();
+      final slots = await _equipSlots({...names, ..._worn}.toList());
+      if (!mounted || page != _page) return;
+      final label = equipmentSlotLabels[widget.index];
       setState(() {
         _shownPage = text.page;
-        _items = readEquipmentItems(text.text)
-            .where((item) => isPlainName(item) && item != multiSlotFiller)
-            .toList();
+        _wornFits = [
+          for (final n in _worn)
+            if (fitsEquipmentSlot(label, slots[n])) n,
+        ];
+        _items = [
+          for (final n in names)
+            if (fitsEquipmentSlot(label, slots[n])) n,
+        ];
+        _unfit = [
+          for (final n in names)
+            if (!fitsEquipmentSlot(label, slots[n])) n,
+        ];
       });
     } catch (e) {
       debugPrint('equipment items error: $e');
@@ -561,14 +622,54 @@ class _SlotSheetState extends State<_SlotSheet> {
     }
   }
 
+  /// アイテムデータの装備部位。読めなかったときは空（どれも付けられないとして、一覧に出さない）。
+  Future<Map<String, List<String>>> _equipSlots(List<String> names) async {
+    try {
+      return await widget.session.database.equipSlots(names);
+    } catch (e) {
+      debugPrint('equip slots error: $e');
+      return const {};
+    }
+  }
+
+  void _info(String name) =>
+      showCreationDetail(context, name, widget.session.database.text);
+
   void _turn(int page) {
     _page = page;
     _loadItems();
   }
 
-  void _send(String value) {
-    Navigator.of(context).pop();
-    widget.actions.send(equipmentCommand(widget.slots, widget.index, value));
+  /// サーバーに付け替えを頼み（value が空なら外す）、結果を窓で知らせてから読み直す。
+  Future<void> _send(String value) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    final label = equipmentSlotLabels[widget.index];
+    CharacterRunResult result;
+    try {
+      result = await widget.session.character.equip(
+        appUserId: widget.session.userId,
+        slot: label,
+        item: value,
+      );
+    } on ApiException catch (e) {
+      result = CharacterRunResult(ok: false, message: e.message);
+    } catch (e) {
+      debugPrint('equip error: $e');
+      result = const CharacterRunResult(ok: false, message: '送信できませんでした。');
+    }
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final resultContext = navigator.context;
+    navigator.pop();
+    await showRunResult(
+      resultContext,
+      title: value.isEmpty ? '【$label】を外す' : '【$label】に《$value》を付ける',
+      ok: result.ok,
+      message: result.message,
+      record: result.record,
+    );
+    await widget.actions.reload?.call();
   }
 
   /// ほかの欄に付けている装備（左手から右手へ移すときなど）。
@@ -624,6 +725,7 @@ class _SlotSheetState extends State<_SlotSheet> {
           label: item,
           style: item == value ? 'primary' : 'secondary',
           onTap: busy || item == value ? null : () => _send(item),
+          onLongPress: item == multiSlotFiller ? null : () => _info(item),
         ),
     ],
   );
@@ -632,21 +734,27 @@ class _SlotSheetState extends State<_SlotSheet> {
   Widget build(BuildContext context) {
     final index = widget.index;
     final value = index < widget.slots.length ? widget.slots[index] : '';
-    final busy = widget.actions.busy;
+    final busy = widget.actions.busy || _sending;
     final items = _items;
-    final worn = _worn
+    final worn = _wornFits
         .where((name) => !(items ?? const <String>[]).contains(name))
         .toList();
     final typed = _name.text.trim();
     return SheetShell(
       title: '${equipmentSlotLabels[index]}：${value.isEmpty ? 'なし' : value}',
+      onInfo: isPlainName(value) && value != multiSlotFiller
+          ? () => _info(value)
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             '装備を選んで付け替えます。（所有品の数は変わりません）\n'
-            '両手武器などは、もう片方の欄を「$multiSlotFiller」にします。',
+            'アイテムデータの装備部位に書かれた欄にだけ付けられます。'
+            '両手の装備は左手に、複数の部位を使う防具は胴体に付き、ほかの欄は「$multiSlotFiller」になります。'
+            'その欄にあった装備は外れます。\n'
+            '長押しで詳細を見られます。',
             style: sheetHint,
           ),
           const SizedBox(height: 6),
@@ -659,9 +767,21 @@ class _SlotSheetState extends State<_SlotSheet> {
           else if (items == null)
             Center(child: CircularProgressIndicator(color: AppColors.raspberry))
           else if (items.isEmpty)
-            Text('このページの所有品に装備はありません。ページを変えるか、下で名前を入れてください。', style: sheetHint)
+            Text(
+              _unfit.isEmpty
+                  ? 'このページの所有品に装備はありません。ページを変えるか、下で名前を入れてください。'
+                  : 'このページの所有品に、この欄に付けられる装備はありません。ページを変えるか、下で名前を入れてください。',
+              style: sheetHint,
+            )
           else
             _pills(items, value, busy),
+          if (items != null && _unfit.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '装備部位が「${equipmentSlotLabels[index]}」に合わないので出していません：${_unfit.join('、')}',
+              style: sheetHint,
+            ),
+          ],
           if (worn.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
@@ -675,8 +795,6 @@ class _SlotSheetState extends State<_SlotSheet> {
             const SizedBox(height: 8),
             _pills(worn, value, busy),
           ],
-          const SizedBox(height: 12),
-          _pills([multiSlotFiller], value, busy),
           const SizedBox(height: 12),
           Row(
             children: [

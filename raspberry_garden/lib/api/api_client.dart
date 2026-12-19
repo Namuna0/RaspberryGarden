@@ -6,9 +6,17 @@ import 'package:http/http.dart' as http;
 
 /// Bot の API が失敗したときの例外。message はそのまま利用者に見せてよい文章。
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode, this.data});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.data,
+    this.noReply = false,
+  });
 
   final String message;
+
+  /// 待つ上限までに返事が来なかった（サーバーでは処理が終わっていることもある）。
+  final bool noReply;
 
   /// サーバーが返した状態の番号。つながらなかった・返事が無かったときは null。
   final int? statusCode;
@@ -42,7 +50,8 @@ class ApiClient {
 
   final http.Client _http;
 
-  Uri _uri(String path, [Map<String, String>? query]) {
+  /// [query] の値は文字列か、同じ名前で繰り返して送る文字列の並び。
+  Uri _uri(String path, [Map<String, Object>? query]) {
     final uri = Uri.parse('$baseUrl$path');
     return query == null ? uri : uri.replace(queryParameters: query);
   }
@@ -50,30 +59,42 @@ class ApiClient {
   Map<String, String> get _headers => {'X-API-KEY': apiKey};
 
   /// GET して、JSON を読んで返す。
-  Future<Object?> get(String path, {Map<String, String>? query}) async {
+  Future<Object?> get(String path, {Map<String, Object>? query}) async {
     final res = await _send(() => _http.get(_uri(path, query), headers: _headers));
     return _decode(res);
   }
 
   /// JSON を POST して、JSON を読んで返す。
-  Future<Object?> post(String path, Map<String, Object?> body) async {
+  /// [timeout] を渡すと、その要求だけ返事を待つ上限を変える（時間のかかる登録など）。
+  Future<Object?> post(
+    String path,
+    Map<String, Object?> body, {
+    Duration? timeout,
+  }) async {
     final res = await _send(
       () => _http.post(
         _uri(path),
         headers: {..._headers, 'Content-Type': 'application/json'},
         body: jsonEncode(body),
       ),
+      timeout,
     );
     return _decode(res);
   }
 
   /// 要求を送る。つながらない・返事が来ないときは、利用者に見せてよい文章の ApiException にする
   /// （元の例外には接続先の URL などが入っているので、そのまま画面に出さない）。
-  Future<http.Response> _send(Future<http.Response> Function() request) async {
+  Future<http.Response> _send(
+    Future<http.Response> Function() request, [
+    Duration? wait,
+  ]) async {
     try {
-      return await request().timeout(timeout);
+      return await request().timeout(wait ?? timeout);
     } on TimeoutException {
-      throw const ApiException('サーバーからの返事がありません。時間をおいて、もう一度お試しください。');
+      throw const ApiException(
+        'サーバーからの返事がありません。時間をおいて、もう一度お試しください。',
+        noReply: true,
+      );
     } catch (e) {
       debugPrint('api transport error: $e');
       throw const ApiException('サーバーに接続できませんでした。通信の状態を確かめてください。');

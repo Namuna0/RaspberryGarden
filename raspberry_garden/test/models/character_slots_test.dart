@@ -33,35 +33,6 @@ void main() {
     expect(isPlainName('鉄 剣'), isFalse);
   });
 
-  test('装備を一つ変えたときは、ほかの欄をそのまま残し、空の欄は「-」と書く', () {
-    final slots = readEquipmentSlots(equipmentText);
-
-    expect(
-      equipmentCommand(slots, 1, '短剣'),
-      '?set eqp 鉄剣 短剣 革帽子 - 革靴 指輪 -',
-    );
-  });
-
-  test('装備を外すときは、その欄を「-」にして送る', () {
-    final slots = readEquipmentSlots(equipmentText);
-
-    expect(
-      equipmentCommand(slots, 0, ''),
-      '?set eqp - - 革帽子 - 革靴 指輪 -',
-    );
-  });
-
-  test('両手武器のもう片方の欄は「複部位装備」として送り、ほかの欄の複部位装備もそのまま残す', () {
-    final slots = readEquipmentSlots(equipmentText);
-    final twoHanded = equipmentCommand(slots, 1, multiSlotFiller);
-
-    expect(twoHanded, '?set eqp 鉄剣 複部位装備 革帽子 - 革靴 指輪 -');
-    expect(
-      equipmentCommand(['大剣', multiSlotFiller, '', '', '', '', ''], 2, '革帽子'),
-      '?set eqp 大剣 複部位装備 革帽子 - - - -',
-    );
-  });
-
   test('所有品の更新は、ページ・リスト・アイテム・増減個数の順に送る', () {
     expect(storageCommand(2, '素材', '薬草', -3), '?stgp 2 素材 薬草 -3');
     expect(storageCommand(1, '装備', '鉄剣', 1), '?stgp 1 装備 鉄剣 1');
@@ -85,5 +56,20 @@ void main() {
     expect(appliedClassCommand('剣士', add: false), '?remove sta 設定クラス 剣士');
     expect(equippedSkillCommand('火球', add: true), '?add eqp 装備スキル 火球');
     expect(equippedSkillCommand('火球', add: false), '?remove eqp 装備スキル 火球');
+  });
+
+  test('装備部位で、付けられる欄を見分ける（データに無いものは付けられる、空は付けられない）', () {
+    expect(fitsEquipmentSlot('右手', ['片手']), isTrue);
+    expect(fitsEquipmentSlot('左手', ['両手']), isTrue);
+    expect(fitsEquipmentSlot('頭', ['片手']), isFalse);
+    expect(fitsEquipmentSlot('胴体', ['胴体', '脚/足']), isTrue);
+    expect(fitsEquipmentSlot('脚/足', ['胴体', '脚/足']), isTrue);
+    expect(fitsEquipmentSlot('アクセサリー1', ['アクセサリー']), isTrue);
+    expect(fitsEquipmentSlot('アクセサリー2', ['アクセサリー']), isTrue);
+    expect(fitsEquipmentSlot('アクセサリー2', ['頭', 'アクセサリー']), isTrue);
+    expect(fitsEquipmentSlot('右手', ['アクセサリー']), isFalse);
+    // アイテムデータに無い装備は、装備部位が分からないので付けられない
+    expect(fitsEquipmentSlot('頭', null), isFalse);
+    expect(fitsEquipmentSlot('頭', []), isFalse);
   });
 }

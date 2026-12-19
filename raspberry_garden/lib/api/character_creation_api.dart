@@ -19,9 +19,29 @@ class CharacterCreationApi {
   /// 途中のコマンドが断られたときは、そこで止めて ApiException（data に records）になる。
   Future<CreationOutcome> create(Map<String, Object?> request) async {
     final json =
-        await _api.post('/api/character/create', request)
+        await _api.post(
+              '/api/character/create',
+              request,
+              timeout: createTimeout,
+            )
             as Map<String, dynamic>;
     return CreationOutcome.fromJson(json, request['name'].toString());
+  }
+
+  /// 登録の返事を待つ上限。Bot は数十個のコマンドを順に処理し、最長60秒待ってから答えるので、それより長く待つ。
+  static const createTimeout = Duration(seconds: 120);
+
+  /// 利用者 [me] が今 [name] でログインしているか（返事が来なかった・「もういます」と断られたときに、
+  /// 登録が済んでいるかを確かめる）。確かめられなければ false。
+  Future<bool> loggedInAs(String name, String me) async {
+    try {
+      final json =
+          await _api.get('/api/character/status', query: {'me': me})
+              as Map<String, dynamic>;
+      return json['name']?.toString().trim() == name.trim();
+    } catch (_) {
+      return false;
+    }
   }
 }
 

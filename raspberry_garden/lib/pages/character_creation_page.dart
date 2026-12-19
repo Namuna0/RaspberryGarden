@@ -820,8 +820,23 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       CreationSection(
         title: '設定クラス',
         hint:
-            '習得したクラスから$creationMaxAppliedClassesつまで。合計ランクは$rankLimitまで（レベル1）。設定したクラスのクラス能力値が能力値に入ります。',
-        trailing: CountBadge(count: sheet.appliedRank, max: rankLimit),
+            '習得したクラスから$creationMaxAppliedClassesつまで。合計ランクは$rankLimitまで（レベル1）。《一般》はランク0なので、ランクの合計には入りません。設定したクラスのクラス能力値が能力値に入ります。',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CountBadge(
+              label: 'クラス',
+              count: _draft.appliedClasses.length,
+              max: creationMaxAppliedClasses,
+            ),
+            const SizedBox(width: 6),
+            CountBadge(
+              label: 'ランク',
+              count: sheet.appliedRank,
+              max: rankLimit,
+            ),
+          ],
+        ),
         child: Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -849,7 +864,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       CreationSection(
         title: 'スキル',
         hint:
-            '習得したクラスのスキルと、そのクラスの共通スキルから$creationMaxClassSkillsつまで。習得に要る決意はかかりません（ほかの習得条件を満たすものだけ出ます）。長押しで説明を見られます。',
+            '習得したクラスのスキルと、そのクラスの共通スキルから$creationMaxClassSkillsつまで（ライフパスで習得するスキルも、この枠を使います）。習得に要る決意はかかりません（ほかの習得条件を満たすものだけ出ます）。長押しで説明を見られます。',
         trailing: CountBadge(count: skillCount, max: creationMaxClassSkills),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -878,9 +893,56 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
           ],
         ),
       ),
+      for (final choice in sheet.lifePathSkillChoices)
+        _lifePathSkills(choice, skillCount),
       for (final choice in sheet.bonusSkillChoices)
         _bonusSkills(choice, skillCount),
     ];
+  }
+
+  /// ライフパスで習得するスキル（《剣豪の弟子》の《リファインドスラッシュ》など）。クラススキルの枠を使う。
+  Widget _lifePathSkills(
+    ({
+      String key,
+      String lifePath,
+      CreationSkillChoice choice,
+      List<String> skills,
+    })
+    choice,
+    int skillCount,
+  ) {
+    final picked = _draft.lifePathSkills[choice.key] ?? const <String>[];
+    // まだ選んでいない欄は、選ぶとクラススキルの枠を使うので、枠が足りなければ選べない
+    final full =
+        picked.length >= choice.choice.choose ||
+        picked.isEmpty &&
+            skillCount + choice.choice.slots > creationMaxClassSkills;
+    return CreationSection(
+      title: '《${choice.lifePath}》で習得するスキル',
+      hint:
+          'クラススキルの枠を${choice.choice.slots}つ使って、'
+          '${choice.choice.skills.length == 1 ? 'このスキルを習得できます。' : '${choice.choice.choose}つ選んで習得できます。'}'
+          '長押しで説明を見られます。',
+      trailing: CountBadge(count: picked.length, max: choice.choice.choose),
+      child: choice.skills.isEmpty
+          ? Text(
+              '選べるスキルがありません。',
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
+            )
+          : _skillWrap(
+              choice.skills,
+              selected: picked,
+              full: full,
+              onToggle: (s) => _change(() {
+                final list = _draft.lifePathSkills.putIfAbsent(
+                  choice.key,
+                  () => [],
+                );
+                if (!list.remove(s) && !full) list.add(s);
+                if (list.isEmpty) _draft.lifePathSkills.remove(choice.key);
+              }),
+            ),
+    );
   }
 
   /// クラス習得時に選んで習得するスキル（ソーサラーの〈ソーサラースキル〉など）。
@@ -1109,25 +1171,25 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         request.remove('iconUrl');
       }
       final outcome = await widget.session.creation.create(request);
-      _saveTimer?.cancel();
-      await widget.store.clear();
-      if (!mounted) return;
-      setState(() {
-        _registering = false;
-        _useDraft(CharacterDraft());
-        _step = CreationStep.values.first;
-      });
-      await _showRegistration(
-        title: '「${outcome.name}」を登録しました',
-        lead:
-            'このキャラクターでログインしました。\n'
-            'キャラクター作成のスレッドで宣言し、ステータス記録に投稿するのも忘れずに。'
-            'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！',
-        records: outcome.records,
-        ok: true,
-      );
-      widget.onCreated?.call(outcome.name);
+      await _registered(outcome.name, outcome.records);
     } catch (e) {
+      // 返事が来なかった・「もういます」と断られたときは、登録が済んでいる（そのキャラクターでログインしている）か確かめる
+      final name = sheet.draft.name.trim();
+      if (e is ApiException &&
+          (e.noReply || e.statusCode == 409) &&
+          await widget.session.creation.loggedInAs(
+            name,
+            widget.session.userId,
+          )) {
+        await _registered(
+          name,
+          const [],
+          note: e.noReply
+              ? 'サーバーの返事が遅れましたが、登録は終わっていました。'
+              : 'このキャラクターは、さきほどの登録で登録が終わっていました。',
+        );
+        return;
+      }
       if (!mounted) return;
       setState(() => _registering = false);
       final records = e is ApiException
@@ -1144,6 +1206,33 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         widget.onCreated?.call(e.data?['name']?.toString() ?? sheet.draft.name.trim());
       }
     }
+  }
+
+  /// 登録できたあと：作りかけを消して最初の段階に戻し、結果の窓を出す。[note] は、返事が遅れたときなどの添え書き。
+  Future<void> _registered(
+    String name,
+    List<String> records, {
+    String? note,
+  }) async {
+    _saveTimer?.cancel();
+    await widget.store.clear();
+    if (!mounted) return;
+    setState(() {
+      _registering = false;
+      _useDraft(CharacterDraft());
+      _step = CreationStep.values.first;
+    });
+    await _showRegistration(
+      title: '「$name」を登録しました',
+      lead:
+          '${note == null ? '' : '$note\nステータス・装備・所有品の画面で、登録した内容を確かめてください。\n'}'
+          'このキャラクターでログインしました。\n'
+          'キャラクター作成のスレッドで宣言し、ステータス記録に投稿するのも忘れずに。'
+          'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！',
+      records: records,
+      ok: true,
+    );
+    widget.onCreated?.call(name);
   }
 
   /// 登録の結果の窓：実行したコマンドと、ステータス・装備・所持金・所有品の表示。

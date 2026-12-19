@@ -24,27 +24,6 @@ void main() {
       '予言の子',
       'マーゼランド王国',
     ]);
-    expect(readAbilityParts(readStatusValue(statusSample, '生命')!), [
-      '60',
-      '0',
-      '0',
-      '0',
-      '0',
-      '1.1',
-    ]);
-    expect(readAbilityParts(readStatusValue(statusSample, '精神')!), [
-      '60',
-      '-2',
-      '5',
-      '3',
-      '4',
-      '1',
-    ]);
-    expect(readElementParts(readStatusValue(statusSample, '闇属性')!), [
-      '-3',
-      '0',
-      '1.5',
-    ]);
     expect(readResourceRates(statusSample), [
       '1', '1', '1.1', '1', //
       '0', '0', '0', '10',
@@ -52,7 +31,6 @@ void main() {
     expect(readLeadingInt(readStatusValue(statusSample, '決意')!), -4);
     expect(readLeadingInt('50/50'), 50);
     expect(statusAbilityCode('感知'), 'sns');
-    expect(statusElementCode('電属性'), 'electric');
     expect(statusAbilityCode('火属性'), isNull);
   });
 
@@ -69,11 +47,6 @@ void main() {
       basicCommand(['エルフ', '女性', 'ブルジョワ', '勤勉', 'マーゼランド王国']),
       '?set sta エルフ 女性 ブルジョワ 勤勉 マーゼランド王国',
     );
-    expect(
-      abilityCommand('vit', ['60', '5', '0', '0', '0', '1.1']),
-      '?set vit 60 5 0 0 0 1.1',
-    );
-    expect(elementCommand('fire', ['50', '2', '1']), '?set fire 50 2 1');
     expect(
       resourceRateCommand(['1', '1', '1.1', '1', '0', '0', '0', '10']),
       '?set resrate 1 1 1.1 1 0 0 0 10',

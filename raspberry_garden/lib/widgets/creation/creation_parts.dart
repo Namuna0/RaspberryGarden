@@ -73,10 +73,18 @@ class CreationSection extends StatelessWidget {
 
 /// 「3/7」のような数のバッジ。上限を超えたら赤くする。
 class CountBadge extends StatelessWidget {
-  const CountBadge({super.key, required this.count, required this.max});
+  const CountBadge({
+    super.key,
+    required this.count,
+    required this.max,
+    this.label,
+  });
 
   final int count;
   final int max;
+
+  /// 数の前に付ける名前（「ランク 2/3」など）。
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +98,7 @@ class CountBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        '$count/$max',
+        '${label == null ? '' : '$label '}$count/$max',
         style: TextStyle(
           color: over ? AppColors.danger : AppColors.raspberry,
           fontSize: 12.5,

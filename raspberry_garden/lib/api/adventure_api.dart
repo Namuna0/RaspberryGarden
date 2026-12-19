@@ -233,6 +233,9 @@ class AdventureDeclareRequest {
   bool? chooseRoll;
   int? rollPick;
 
+  /// 購入する数（購入だけ。省略は1）。
+  int? quantity;
+
   /// 窓で選んだ答えを入れる。
   void answer(AdventureNeed need, AdventureAnswer answer) {
     switch (need.kind) {
@@ -257,6 +260,8 @@ class AdventureDeclareRequest {
         chooseRoll = answer.values.firstOrNull == 'choose';
       case 'rollPick':
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
+      case 'quantity':
+        quantity = int.tryParse(answer.values.firstOrNull ?? '');
     }
   }
 
@@ -269,6 +274,7 @@ class AdventureDeclareRequest {
     if (dishes.isNotEmpty) 'dishes': dishes,
     'chooseRoll': ?chooseRoll,
     'rollPick': ?rollPick,
+    'quantity': ?quantity,
   };
 }
 

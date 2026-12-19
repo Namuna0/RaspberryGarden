@@ -1,7 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/models/character.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
+import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/character/character_action_sheets.dart';
 import 'package:raspberry_garden/widgets/character/character_text_view.dart';
@@ -11,8 +17,55 @@ import '../models/character_status_edit_test.dart' show statusSample;
 const _resources =
     '✥ページ1\n●リソース\n【HP】50/660【SP】40/66\n【SAN】700/726【MP】43/43\n【倍率】1.0\n●状態\n';
 
+http.Response _json(Object data) => http.Response.bytes(
+  utf8.encode(jsonEncode(data)),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+/// 成長点の返事（レベル3：獲得36・割り振り済み10、生命の成長は上限20まで）。
+Map<String, Object> _growth({int vit = 10, int remaining = 26}) => {
+  'level': 3,
+  'startingLevel': 1,
+  'earned': 36,
+  'spent': 36 - remaining,
+  'remaining': remaining,
+  'perAbilityLimit': 20,
+  'perLevelUpLimit': 10,
+  'abilities': [
+    {'code': 'vit', 'label': '生命', 'growth': vit},
+    {'code': 'pow', 'label': '精神', 'growth': 0},
+  ],
+};
+
+/// 成長点の読み書きを受けるサーバー。割り振りの本文を [posts] に入れる。
+AppSession _session(List<Map<String, dynamic>> posts) => AppSession(
+  api: ApiClient(
+    baseUrl: 'https://example.test',
+    apiKey: 'KEY',
+    httpClient: MockClient((req) async {
+      if (req.method == 'POST' && req.url.path == '/api/character/growth') {
+        posts.add(jsonDecode(req.body) as Map<String, dynamic>);
+        return _json({
+          'ok': true,
+          'message': '',
+          'record': '?set vit 60 12 0 0 0 1.1\nステータスを更新しました',
+          'growth': _growth(vit: 12, remaining: 24),
+        });
+      }
+      return _json(_growth());
+    }),
+  ),
+  userId: 'U1',
+);
+
 /// ステータスとリソースの文章を表示し、押した要素を StatusEditor の窓に渡す画面。
-Widget _host(List<String> sent, {String status = statusSample}) {
+Widget _host(
+  List<String> sent, {
+  String status = statusSample,
+  List<Map<String, dynamic>>? posts,
+  List<String>? reloads,
+}) {
   final actions = CharacterActions(
     busy: false,
     page: 1,
@@ -24,8 +77,9 @@ Widget _host(List<String> sent, {String status = statusSample}) {
       ),
     },
     send: (command) async => sent.add(command),
+    reload: () async => reloads?.add('reload'),
   );
-  const editor = StatusEditor();
+  final editor = StatusEditor(_session(posts ?? []));
   return MaterialApp(
     home: Scaffold(
       body: Builder(
@@ -84,42 +138,87 @@ void main() {
     expect(sent, ['?set sta エルフ 女性 ブルジョワ 勤勉 マーゼランド王国']);
   });
 
-  testWidgets('能力値を押すと、成長などの内訳を ?set で設定する', (tester) async {
+  testWidgets('能力値を押すと成長点の割り振りを開き、確かめてから送り、結果を窓で出す（内訳の入力は無い）', (tester) async {
     final sent = <String>[];
-    await tester.pumpWidget(_host(sent));
+    final posts = <Map<String, dynamic>>[];
+    final reloads = <String>[];
+    await tester.pumpWidget(_host(sent, posts: posts, reloads: reloads));
     await _open(tester, _label('生命'));
-    expect(find.text('能力値：生命'), findsOneWidget);
-    // 変えるまでは送れない
-    await _submit(tester, 'この値にする');
+    expect(find.text('成長点の割り振り'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.textContaining('残りの成長点 26'), findsOneWidget);
+
+    // 割り振るまでは送れない
+    expect(
+      tester.widget<BattlePillButton>(find.widgetWithText(BattlePillButton, '割り振る')).onTap,
+      isNull,
+    );
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('生命に1割り振る'));
+      await tester.pump();
+    }
+    expect(find.text('成長 10 → 12'), findsOneWidget);
+    expect(find.textContaining('残りの成長点 24'), findsOneWidget);
+    await _submit(tester, '2 点を割り振る');
+
+    // 振り戻せないことを確かめてから送る
+    expect(find.textContaining('振り戻せません'), findsWidgets);
+    await tester.tap(find.widgetWithText(TextButton, '割り振る'));
+    await tester.pumpAndSettle();
+    expect(posts, [
+      {
+        'appUserId': 'U1',
+        'points': {'vit': 2},
+      },
+    ]);
+    // チャットのコマンドは送らない（サーバーが既存の ?set vit で行う）。結果は窓で出す
     expect(sent, isEmpty);
-    final growth = find.byType(TextField).at(1);
-    await tester.enterText(growth, '5');
-    await tester.pump();
-    await _submit(tester, 'この値にする');
-    expect(sent, ['?set vit 60 5 0 0 0 1.1']);
+    expect(find.text('成長点の割り振り：できました'), findsOneWidget);
+    expect(find.textContaining('?set vit 60 12 0 0 0 1.1'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    expect(reloads, ['reload']);
   });
 
-  testWidgets('属性値とリソースの最大値も、内訳を設定する', (tester) async {
+  testWidgets('1つの能力値の上限と残りの成長点より多くは割り振れない', (tester) async {
+    await tester.pumpWidget(_host([]));
+    await _open(tester, _label('生命'));
+    // 生命の成長は10・上限20なので、10まで
+    for (var i = 0; i < 12; i++) {
+      await tester.tap(find.byTooltip('生命に1割り振る'));
+      await tester.pump();
+    }
+    expect(find.text('成長 10 → 20'), findsOneWidget);
+    // 割り振る前なら、その場で減らせる
+    await tester.tap(find.byTooltip('生命の割り振りを1減らす'));
+    await tester.pump();
+    expect(find.text('成長 10 → 19'), findsOneWidget);
+  });
+
+  testWidgets('属性値は自動で求める値なので押せない。リソースの最大値は内訳を設定する', (tester) async {
     final sent = <String>[];
     await tester.pumpWidget(_host(sent));
-    await _open(tester, _label('火属性'));
-    await tester.enterText(find.byType(TextField).at(1), '3');
-    await tester.pump();
-    await _submit(tester, 'この値にする');
+    expect(
+      find.ancestor(
+        of: find.textContaining(RegExp('^火属性  '), findRichText: true),
+        matching: find.byType(InkWell),
+      ),
+      findsNothing,
+    );
 
     await _open(tester, _label('MP最大値'));
     expect(find.text('リソースの最大値'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(7), '15');
     await tester.pump();
     await _submit(tester, 'この値にする');
-    expect(sent, ['?set fire 50 3 1', '?set resrate 1 1 1.1 1 0 0 0 15']);
+    expect(sent, ['?set resrate 1 1 1.1 1 0 0 0 15']);
   });
 
   testWidgets('数でないものは送れない', (tester) async {
     final sent = <String>[];
     await tester.pumpWidget(_host(sent));
-    await _open(tester, _label('生命'));
-    await tester.enterText(find.byType(TextField).first, 'あ');
+    await _open(tester, _label('MP最大値'));
+    await tester.enterText(find.byType(TextField).at(4), 'あ');
     await tester.pump();
     expect(find.text('整数を入れてください'), findsOneWidget);
     await _submit(tester, 'この値にする');

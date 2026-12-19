@@ -6,10 +6,18 @@ import 'battle_controls.dart';
 
 /// 戦闘が無いときの入口。エリア名を入れると、参加者を集める画面になる（?enc エリア名）。
 class BattleStartCard extends StatefulWidget {
-  const BattleStartCard({super.key, required this.onStart, this.lastRun});
+  const BattleStartCard({
+    super.key,
+    required this.onStart,
+    this.lastRun,
+    this.onClose,
+  });
 
   /// 入力したエリア名で探索を始める。
   final ValueChanged<String> onStart;
+
+  /// 終わった探索の結果を閉じる（?battle close）。結果があるときだけ出す。
+  final VoidCallback? onClose;
 
   /// 前回の探索の結果（遭遇なしで完了したとき）。無ければ null。
   final String? lastRun;
@@ -80,6 +88,14 @@ class _BattleStartCardState extends State<BattleStartCard> {
                         height: 1.5,
                       ),
                     ),
+                    if (widget.onClose case final close?) ...[
+                      const SizedBox(height: 8),
+                      BattlePillButton(
+                        label: '探索の結果を閉じる',
+                        style: 'secondary',
+                        onTap: close,
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 14),
                   Container(
@@ -122,9 +138,19 @@ class _BattleStartCardState extends State<BattleStartCard> {
 
 /// 戦闘は作ったが、まだ始まっていないときの画面（エリア・エネミー・参加者）。
 class BattleWaitingCard extends StatelessWidget {
-  const BattleWaitingCard({super.key, required this.status});
+  const BattleWaitingCard({
+    super.key,
+    required this.status,
+    this.onOpenAdventure,
+  });
 
   final BattleStatus status;
+
+  /// 冒険の画面を開く（戦闘が終わって、探索の続きを進めるとき）。
+  final VoidCallback? onOpenAdventure;
+
+  /// 戦闘のあいだ（前の戦闘が終わり、次の遭遇の前）。続きの進行は冒険の画面で行う。
+  bool get _betweenBattles => status.area.isEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +165,7 @@ class BattleWaitingCard extends StatelessWidget {
           children: [
             Text(
               // エリアが決まる前（探索の途中）は、参加者を集める段階ではない。
-              status.area.isEmpty ? '探索を進めています' : '参加者を集めています',
+              _betweenBattles ? '探索を進めています' : '参加者を集めています',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.raspberry,
@@ -165,8 +191,8 @@ class BattleWaitingCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              status.area.isEmpty
-                  ? '案内にしたがって、探索を進めてください。'
+              _betweenBattles
+                  ? '戦闘は終わりました。\n冒険の画面で、探索の続き（進行）を進めてください。'
                   : '「参加」でパーティーに加わります。\nそろったら進行役が「戦闘開始」を押してください。',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -175,6 +201,14 @@ class BattleWaitingCard extends StatelessWidget {
                 height: 1.6,
               ),
             ),
+            if (_betweenBattles && onOpenAdventure != null) ...[
+              const SizedBox(height: 12),
+              BattlePillButton(
+                label: '冒険の画面へ',
+                style: 'primary',
+                onTap: onOpenAdventure,
+              ),
+            ],
           ],
         ),
       ),

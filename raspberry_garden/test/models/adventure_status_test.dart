@@ -25,6 +25,23 @@ void main() {
     expect(adventureDeclarableActions, contains('修理'));
   });
 
+  test('ボス戦は進行のまとまりに「ボスと戦う」で出す', () {
+    const choices = [
+      BattleChoice(value: '7', label: '進行・エンカウント'),
+      BattleChoice(value: '8', label: 'ボス戦・コリンダンジョン-第2層-'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.progress, '進行'));
+    expect(
+      [for (final c in group.choices) c.title],
+      ['エンカウント', 'ボスと戦う（コリンダンジョン-第2層-）'],
+    );
+    expect(
+      BattlePrompt.declarationHeading('ミナ：ボス戦・コリンダンジョン-第2層-'),
+      '行動を宣言します',
+    );
+  });
+
   test('治療は施設のまとまりに出し、施設のボタンから選べる', () {
     const choices = [BattleChoice(value: '3', label: '治療・聖堂（6ジルダ）')];
     final group = groupAdventureChoices(choices).single;
@@ -134,6 +151,7 @@ void main() {
     );
     expect(isTravelAction('行き先（馬車）'), isTrue);
     expect(isTravelAction('帰り道'), isTrue);
+    expect(isTravelAction('行先'), isTrue);
     expect(isTravelAction('宿泊'), isFalse);
   });
 
@@ -334,5 +352,42 @@ void main() {
       area: 'ヒエルヘルタ果園',
     ).single;
     expect((apple.title, apple.price, apple.unit), ('リンゴ×1', 2, 'フィファナ'));
+  });
+
+  test('莱銭・穂銭の料金も読み、通貨を見せる（移動の運賃も）', () {
+    const choices = [
+      BattleChoice(value: '1', label: '購入・市場・大豆×2（1莱銭）'),
+      BattleChoice(value: '2', label: '移動・渡し舟・俵大町（4穂銭）'),
+    ];
+    final soy = choicesForFacility(
+      choices,
+      facility: '市場',
+      action: '購入',
+      area: '洛殷',
+    ).single;
+    expect((soy.title, soy.price, soy.unit), ('大豆×2', 1, '莱銭'));
+    final ferry = travelDestinationsFor(
+      choices,
+      facility: '渡し舟',
+      area: '惣谷町',
+    ).single;
+    expect((ferry.name, ferry.fare), ('俵大町', '4穂銭'));
+  });
+
+  test('購入は「購入します」、施設の行動は「行動を宣言します」、ほかは「スキルを宣言します」と見出す', () {
+    expect(BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1\n…'), '購入します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：宿泊・宿屋'), '行動を宣言します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：リファインドスラッシュ'), 'スキルを宣言します');
+  });
+
+  test('購入する数は 1〜99 の整数、名前から ×N を外す', () {
+    expect(isPurchaseLabel('購入・ポーション×1'), isTrue);
+    expect(isPurchaseLabel('宿泊・宿屋'), isFalse);
+    expect(isPurchaseQuantity('1'), isTrue);
+    expect(isPurchaseQuantity('99'), isTrue);
+    expect(isPurchaseQuantity('0'), isFalse);
+    expect(isPurchaseQuantity('100'), isFalse);
+    expect(isPurchaseQuantity('a'), isFalse);
+    expect(purchaseItemName('ポーション×3'), 'ポーション');
   });
 }

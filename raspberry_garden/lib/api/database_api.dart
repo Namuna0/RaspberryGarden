@@ -24,4 +24,18 @@ class DatabaseApi {
       rethrow;
     }
   }
+
+  /// 装備の名前ごとの装備部位（片手・両手・頭 など）。データに無い名前は入らない。
+  Future<Map<String, List<String>>> equipSlots(List<String> names) async {
+    if (names.isEmpty) return const {};
+    final data = await _api.get(
+      '/api/database/equipslots',
+      query: {'name': names},
+    ) as Map<String, dynamic>;
+    final slots = data['slots'] as Map<String, dynamic>? ?? const {};
+    return {
+      for (final e in slots.entries)
+        e.key: [for (final s in e.value as List<dynamic>) s.toString()],
+    };
+  }
 }

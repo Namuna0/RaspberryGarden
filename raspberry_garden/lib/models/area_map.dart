@@ -5,6 +5,7 @@ class AreaMapStatus {
     this.me,
     this.myGroup,
     this.canEdit = false,
+    this.areaGroups = const {},
   });
 
   factory AreaMapStatus.fromJson(Map<String, dynamic> json) => AreaMapStatus(
@@ -15,7 +16,22 @@ class AreaMapStatus {
     me: json['me']?.toString(),
     myGroup: json['myGroup']?.toString(),
     canEdit: json['canEdit'] == true,
+    areaGroups: {
+      if (json['areaGroups'] case final Map<String, dynamic> m)
+        for (final e in m.entries) e.key: e.value.toString(),
+    },
   );
+
+  /// 問い合わせたエリアの名前 → そのエリアのまとまり（ピン）の名前。
+  final Map<String, String> areaGroups;
+
+  /// 名前のまとまり（無ければ null）。
+  AreaMapGroup? group(String? name) {
+    for (final g in groups) {
+      if (g.name == name) return g;
+    }
+    return null;
+  }
 
   /// 国・エリアの順に並んだまとまり（誰もいないものも含む）。
   final List<AreaMapGroup> groups;

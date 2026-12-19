@@ -314,13 +314,38 @@ class BattlePrompt {
 
   bool get multi => maxSelections > 1;
 
+  /// 宣言の確認の見出し。購入・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
+  /// 文章の1行目（「キャラクター名：行動の名前」）の名前の頭で見分ける。
+  static String declarationHeading(String text) {
+    final first = text.trimLeft().split('\n').first;
+    final at = first.indexOf('：');
+    final name = at < 0 ? first : first.substring(at + 1);
+    if (name.startsWith('購入・')) return '購入します';
+    const actions = [
+      '宿泊',
+      '修理',
+      '治療',
+      '食事',
+      '採取',
+      '特殊行動',
+      '進行',
+      'ボス戦',
+      '移動',
+      '捕獲',
+    ];
+    if (actions.any((a) => name.startsWith('$a・') || name.startsWith('$a（'))) {
+      return '行動を宣言します';
+    }
+    return 'スキルを宣言します';
+  }
+
   /// 窓の見出し（案内の種類ごと）。
   String get heading => switch (kind) {
     'declare' => 'スキルを宣言',
     'target' => '対象選択',
     'other' => 'その他の処理',
     'execute' => '実行処理',
-    'declaration' => 'スキルを宣言します',
+    'declaration' => declarationHeading(text),
     'result' => '処理結果',
     'gain' => '入手の記録',
     _ => '今やること',
