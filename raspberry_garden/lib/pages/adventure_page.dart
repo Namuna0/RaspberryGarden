@@ -610,6 +610,11 @@ class _AdventurePageState extends State<AdventurePage>
         list: list,
       );
 
+  @override
+  Future<GainRecordOutcome> dismissGain(String item) => widget.session
+      .character
+      .dismissGain(appUserId: widget.session.userId, item: item);
+
   /// 記録待ちの入手の鍵（顔ぶれが変わったかを見分ける）。
   static String _gainsKey(List<PendingGain> gains) =>
       [for (final g in gains) g.label].join('\n');

@@ -40,6 +40,13 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
   /// 選んだ記録先に記録する（サーバーへ送る）。
   Future<GainRecordOutcome> recordGain(String item, String list);
 
+  /// Discord で手動で記録済みのものを、記録待ちから外す（データベースは変えない）。
+  Future<GainRecordOutcome> dismissGain(String item);
+
+  /// 「手動で記録済み」のボタンの合図（サーバーへは送らない）。
+  static const manualCommand = '?manual';
+  static const _yes = '?yes';
+
   /// [gains] を1つずつ、記録先を選んでもらって記録する。窓を閉じたら、残りは記録待ちのままにする。
   /// [reuse] なら、前に記録先を選んだアイテムは、聞かずに同じリストへ記録する（「続けて採取する」）。
   Future<GainFilingResult> fileGains(
@@ -84,6 +91,11 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
                   style: 'success',
                 ),
               const BattlePromptButton(
+                label: '手動で記録済み',
+                command: manualCommand,
+                style: 'secondary',
+              ),
+              const BattlePromptButton(
                 label: 'あとで記録する',
                 command: '?n',
                 style: 'secondary',
@@ -92,6 +104,47 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
           );
           final reply = await askLocal(local);
           if (reply == null || !mounted) break;
+          if (reply == manualCommand) {
+            // Discord の ?stg などで記録済みなら、二重に記録しないよう記録待ちから外す（確かめてから）
+            final sure = await askLocal(
+              LocalPrompt(
+                text: [
+                  '${gain.label}を記録待ちから外します。',
+                  '所有品・所持金は変わりません（データベースには何も書きません）。',
+                  'Discord で手動で記録済みのときだけ選んでください。外したものは戻せません。',
+                ].join('\n'),
+                kind: 'gain',
+                buttons: const [
+                  BattlePromptButton(
+                    label: '記録待ちから外す',
+                    command: _yes,
+                    style: 'danger',
+                  ),
+                  BattlePromptButton(
+                    label: 'やめる',
+                    command: '?n',
+                    style: 'secondary',
+                  ),
+                ],
+              ),
+            );
+            if (sure == null || !mounted) break;
+            if (sure != _yes) continue;
+            try {
+              final outcome = await dismissGain(gain.item);
+              records.add(
+                outcome.message.isEmpty
+                    ? '${gain.label}：記録待ちから外せませんでした。'
+                    : outcome.message,
+              );
+              if (!outcome.ok) skipped.add(gain.item);
+              queue = outcome.gains;
+            } on ApiException catch (e) {
+              records.add('${gain.label}：記録待ちから外せませんでした（${e.message}）。');
+              break;
+            }
+            continue;
+          }
           list = local.read(reply)?.values.firstOrNull;
           // 「あとで記録する」
           if (list == null) break;

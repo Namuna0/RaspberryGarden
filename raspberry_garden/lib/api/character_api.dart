@@ -41,6 +41,16 @@ class CharacterApi {
     return GainRecordOutcome.fromJson(data);
   }
 
+  /// 記録待ちの入手を、Discord で手動で記録済みとして記録待ちから外す（データベースは変えない）。
+  Future<GainRecordOutcome> dismissGain({
+    required String appUserId,
+    required String item,
+  }) async {
+    final data = await _api.post('/api/character/gain/dismiss', {'appUserId': appUserId, 'item': item})
+        as Map<String, dynamic>;
+    return GainRecordOutcome.fromJson(data);
+  }
+
   /// 成長点（獲得・割り振り・残り）と、能力値ごとの成長。
   Future<CharacterGrowth> growth({required String me}) async {
     final data = await _api.get('/api/character/growth', query: {'me': me}) as Map<String, dynamic>;

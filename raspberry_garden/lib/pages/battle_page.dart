@@ -624,6 +624,11 @@ class _BattlePageState extends State<BattlePage>
         list: list,
       );
 
+  @override
+  Future<GainRecordOutcome> dismissGain(String item) => widget.session
+      .character
+      .dismissGain(appUserId: widget.session.userId, item: item);
+
   /// 全滅ロール：確かめてから行い、ダイスロールと記録した内容を窓で見せる。
   /// 戦闘は閉じて、パーティーの全員の結果を記録する（記録できなければ戻して、その理由を見せる）。
   Future<void> _wipeRoll() async {
