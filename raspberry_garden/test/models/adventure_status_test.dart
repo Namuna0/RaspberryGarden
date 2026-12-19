@@ -134,6 +134,7 @@ void main() {
     );
     expect(isTravelAction('行き先（馬車）'), isTrue);
     expect(isTravelAction('帰り道'), isTrue);
+    expect(isTravelAction('行先'), isTrue);
     expect(isTravelAction('宿泊'), isFalse);
   });
 

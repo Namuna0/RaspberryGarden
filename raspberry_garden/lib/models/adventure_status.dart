@@ -504,9 +504,10 @@ List<AdventureDestination> travelDestinationsFor(
 }
 
 /// 行き先を選ぶ行動（「行き先」「行き先（馬車）」「帰り道」など）か。
+/// エリアのデータには「行先」と書かれたもの（郊外など）もあるので、それも行き先として扱う。
 bool isTravelAction(String action) {
   final a = action.trim();
-  return a.startsWith('行き先') || a == '帰り道';
+  return a.startsWith('行き先') || a.startsWith('行先') || a == '帰り道';
 }
 
 /// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。

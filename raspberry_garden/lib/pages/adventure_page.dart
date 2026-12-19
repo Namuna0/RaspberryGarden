@@ -2563,7 +2563,7 @@ IconData facilityActionIcon(String action) {
   if (action.contains('依頼') || action.contains('クエスト')) {
     return Icons.assignment_rounded;
   }
-  if (action.contains('移動') || action.contains('行き先')) {
+  if (action.contains('移動') || isTravelAction(action)) {
     return Icons.map_rounded;
   }
   return Icons.star_rounded;
