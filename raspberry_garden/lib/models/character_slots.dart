@@ -12,9 +12,9 @@ const equipmentSlotLabels = [
 ];
 
 /// アイテムデータの装備部位（片手・両手・頭・アクセサリー など）で、[label] の欄に付けられるか。
-/// [slots] が null（データに無い）のときは、分からないので付けられるとする。空なら装備できない。
+/// 装備部位に書かれた欄にだけ付けられる。[slots] が null（データに無い）・空なら付けられない。
 bool fitsEquipmentSlot(String label, List<String>? slots) {
-  if (slots == null) return true;
+  if (slots == null) return false;
   bool has(List<String> names) => slots.any(names.contains);
   return switch (label) {
     '右手' || '左手' => has(const ['片手', '両手', '右手', '左手']),
@@ -51,17 +51,9 @@ List<String> readEquipmentItems(String text) => {
 bool isPlainName(String name) =>
     name.isNotEmpty && !RegExp(r'\s').hasMatch(name);
 
-/// 装備の欄を一つ変えたときの「?set eqp」の文章。空の欄は「-」と書く（ボットは「-」を空にする）。
 /// 両手武器など、別の部位の装備が使っている欄に記載する名前。空きでも素手でもない。
+/// 付け替えはサーバー（/api/character/equip）が装備部位から決めて記録する。
 const multiSlotFiller = '複部位装備';
-
-String equipmentCommand(List<String> slots, int index, String value) {
-  final values = [
-    for (var i = 0; i < equipmentSlotLabels.length; i++)
-      i == index ? value : (i < slots.length ? slots[i] : ''),
-  ];
-  return '?set eqp ${values.map((v) => v.isEmpty ? '-' : v).join(' ')}';
-}
 
 /// 所有品のアイテムを増減する「?stgp」の文章（ページ・リスト名・アイテム名・増減個数）。
 String storageCommand(int page, String list, String item, int count) =>

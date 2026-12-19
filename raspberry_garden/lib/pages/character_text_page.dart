@@ -29,6 +29,7 @@ class CharacterActions {
     required this.texts,
     required this.send,
     this.sendAll,
+    this.reload,
     this.onCurrentPage = true,
   });
 
@@ -51,6 +52,9 @@ class CharacterActions {
   /// 設定をいくつか続けて送り、送り終えてから読み直す（例：設定クラスを外して、別のクラスを付ける）。
   /// 無いときは [send] を順に呼ぶ。
   final Future<void> Function(List<String> commands)? sendAll;
+
+  /// 読み直す（サーバーの操作のあとに、新しい表示にする）。
+  final Future<void> Function()? reload;
 
   Future<void> sendEach(List<String> commands) async {
     final all = sendAll;
@@ -406,6 +410,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     texts: _results,
     send: _sendCommand,
     sendAll: _sendCommands,
+    reload: _load,
   );
 
   /// 「このページに切り替え」：見ているページを、キャラクターが今使うページにする。

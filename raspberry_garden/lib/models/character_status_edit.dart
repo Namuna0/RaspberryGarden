@@ -16,17 +16,8 @@ const statusAbilities = <(String, String)>[
   ('幸運', 'luk'),
 ];
 
-/// 属性値の名前と「?set 〇〇」のコード。
-const statusElements = <(String, String)>[
-  ('火属性', 'fire'),
-  ('水属性', 'water'),
-  ('風属性', 'wind'),
-  ('電属性', 'electric'),
-  ('冷属性', 'cold'),
-  ('土属性', 'soil'),
-  ('光属性', 'light'),
-  ('闇属性', 'dark'),
-];
+/// 能力値の見出し。内訳は自動で求める値なので、押すと成長点の割り振りを開く。
+const statusAbilityHeading = '能力値';
 
 /// 基本の欄（?set sta 種族 性別 ライフパス1 ライフパス2 バースプレイス で変える）。名前は変えられない。
 const statusBasicLabels = ['種族', '性別', 'ライフパス', 'バースプレイス'];
@@ -51,9 +42,8 @@ const statusLists = ['習得称号', '習得クラス', '習得特性', '習得�
 /// ディスティニースパイクの見出し（?sta ディスティニースパイク 名前 増減個数）。
 const statusSpike = 'ディスティニースパイク';
 
-/// 能力値・属性値の「?set」のコード。無い名前は null。
+/// 能力値の「?set」のコード。無い名前は null。
 String? statusAbilityCode(String label) => _code(statusAbilities, label);
-String? statusElementCode(String label) => _code(statusElements, label);
 
 String? _code(List<(String, String)> list, String label) {
   for (final (name, code) in list) {
@@ -66,23 +56,6 @@ String? _code(List<(String, String)> list, String label) {
 String? readStatusValue(String text, String label) {
   final m = RegExp('【${RegExp.escape(label)}】([^【\r\n]*)').firstMatch(text);
   return m?.group(1)?.trim();
-}
-
-/// 能力値の内訳（「66((基礎60+成長0+ライフパス0+クラス0+称号0)×種族1.1)」）を
-/// [基礎, 成長, ライフパス, クラス, 称号, 種族倍率] の文字で読む。形が違えば null。
-List<String>? readAbilityParts(String value) {
-  final m = RegExp(
-    r'基礎(-?\d+)\+成長(-?\d+)\+ライフパス(-?\d+)\+クラス(-?\d+)\+称号(-?\d+)\)×種族([-\d.]+)',
-  ).firstMatch(value);
-  if (m == null) return null;
-  return [for (var i = 1; i <= 6; i++) m.group(i)!];
-}
-
-/// 属性値の内訳（「50((基礎50+称号0)×種族1)」）を [基礎, 称号, 種族倍率] で読む。
-List<String>? readElementParts(String value) {
-  final m = RegExp(r'基礎(-?\d+)\+称号(-?\d+)\)×種族([-\d.]+)').firstMatch(value);
-  if (m == null) return null;
-  return [for (var i = 1; i <= 3; i++) m.group(i)!];
 }
 
 /// リソースの最大値の倍率と加算（「660(660×1+0)」の 1 と 0）を、HP・SP・SAN・MP の順の
@@ -136,14 +109,6 @@ int? readLeadingInt(String value) =>
 
 /// ?set sta 種族 性別 ライフパス1 ライフパス2 バースプレイス
 String basicCommand(List<String> parts) => '?set sta ${parts.join(' ')}';
-
-/// ?set vit 基礎 成長 ライフパス クラス 称号 種族倍率
-String abilityCommand(String code, List<String> parts) =>
-    '?set $code ${parts.join(' ')}';
-
-/// ?set fire 基礎 称号 種族倍率
-String elementCommand(String code, List<String> parts) =>
-    '?set $code ${parts.join(' ')}';
 
 /// ?set resrate HP倍率 SP倍率 SAN倍率 MP倍率 HP加算 SP加算 SAN加算 MP加算
 String resourceRateCommand(List<String> parts) =>
