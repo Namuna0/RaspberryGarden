@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../models/character.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../utils/format.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/character/character_icon.dart';
@@ -499,13 +500,22 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
         for (final s in widget.sections) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-            child: Text(
-              s.label,
-              style: TextStyle(
-                color: AppColors.raspberry,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.label,
+                    style: TextStyle(
+                      color: AppColors.raspberry,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                // 防御点はアプリにだけ出す（チャットの ?show eqp には無い）
+                if (_results[s.path]?.defense case final defense?)
+                  DefenseBadge(defense: defense),
+              ],
             ),
           ),
           Container(
@@ -584,6 +594,40 @@ class _PageChooser extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 装備の画面の見出しの横に出す防御点。
+class DefenseBadge extends StatelessWidget {
+  const DefenseBadge({super.key, required this.defense});
+
+  final double defense;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.raspberry.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.raspberry.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.shield_outlined, size: 14, color: AppColors.raspberry),
+          const SizedBox(width: 4),
+          Text(
+            '防御点 ${formatNumber(defense)}',
+            style: TextStyle(
+              color: AppColors.raspberry,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),

@@ -143,6 +143,40 @@ void main() {
     });
   }
 
+  testWidgets('装備の画面は、Bot が答えた防御点を見出しの横に出す（答えが無ければ出さない）', (tester) async {
+    final session = _session(
+      (req) async => _json({
+        'name': 'ゾルファ',
+        'text': '✥ページ1\n●装備\n【胴体】《傷だらけの鎧》',
+        'page': 1,
+        'currentPage': 1,
+        'defense': 30,
+      }),
+    );
+    await tester.pumpWidget(
+      _page(
+        session,
+        title: '装備',
+        path: '/api/character/equipment',
+        pageCommand: '?set eqppage',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('防御点 30'), findsOneWidget);
+    // 防御点は見出しの横だけで、Bot の文章には足さない
+    final view = tester.widget<CharacterTextView>(
+      find.byType(CharacterTextView),
+    );
+    expect(view.text.contains('防御点'), isFalse);
+
+    final plain = _session((req) async => _text(1));
+    await tester.pumpWidget(_page(plain));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('防御点'), findsNothing);
+  });
+
   testWidgets('下の操作は「このページに切り替え」だけで、ほかのボタンは無い', (tester) async {
     final session = _session((req) async => _text(1));
     await tester.pumpWidget(_page(session, editor: _Recorder()));

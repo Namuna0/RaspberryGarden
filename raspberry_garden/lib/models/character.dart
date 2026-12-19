@@ -25,6 +25,7 @@ class CharacterText {
     required this.text,
     this.shownPage,
     this.currentPage,
+    this.defense,
   });
 
   factory CharacterText.fromJson(Map<String, dynamic> json) => CharacterText(
@@ -32,6 +33,7 @@ class CharacterText {
         text: json['text']?.toString() ?? '',
         shownPage: (json['page'] as num?)?.toInt(),
         currentPage: (json['currentPage'] as num?)?.toInt(),
+        defense: (json['defense'] as num?)?.toDouble(),
       );
 
   static final _pageMark = RegExp(r'✥ページ(\d+)');
@@ -44,6 +46,9 @@ class CharacterText {
 
   /// キャラクターが今使っているページ（ページのある画面だけ）。コマンドは、このページに働く。
   final int? currentPage;
+
+  /// 防御点（装備の画面だけ。装備アイテムとパッシブスキルから求めた値で、アプリにだけ出す）。無ければ null。
+  final double? defense;
 
   /// この文章のページ番号。Bot の答えが無ければ、文章の「✥ページN」から読む。それも無ければ null。
   int? get page {
