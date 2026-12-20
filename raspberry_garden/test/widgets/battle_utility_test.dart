@@ -84,6 +84,17 @@ void main() {
     expect((image.image as NetworkImage).url, defaultCharacterIconUrl);
   });
 
+  test('Discord の既定のアイコンは、決まった絵に置き換える', () {
+    expect(
+      isDiscordDefaultAvatarUrl('https://cdn.discordapp.com/embed/avatars/3.png'),
+      isTrue,
+    );
+    expect(
+      isDiscordDefaultAvatarUrl('https://cdn.discordapp.com/avatars/1/abc.png'),
+      isFalse,
+    );
+  });
+
   test('エネミーのアイコンは名前の絵、無ければ A・B などを除いた名前の絵', () {
     const base = 'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/enemy/';
     expect(enemyIconUrls('アクシスディア'), [

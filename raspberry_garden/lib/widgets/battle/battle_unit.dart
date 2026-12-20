@@ -515,7 +515,9 @@ class _Portrait extends StatelessWidget {
     final iconUrls = enemy
         ? enemyIconUrls(actor.name)
         : [
-            if (actor.iconUrl?.trim() case final url? when url.isNotEmpty) url,
+            if (actor.iconUrl?.trim() case final url?
+                when url.isNotEmpty && !isDiscordDefaultAvatarUrl(url))
+              url,
             // プレイヤーのアイコンが決まっていない・読めないときは、決まった絵
             if (!actor.isNpc) defaultCharacterIconUrl,
           ];
