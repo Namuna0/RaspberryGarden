@@ -153,6 +153,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           ],
           editor: StatusEditor(session),
           showIcon: true,
+          showBetaSwitch: true,
           onOpenMenu: _open,
         ),
       AppSection.inventory => CharacterTextPage(

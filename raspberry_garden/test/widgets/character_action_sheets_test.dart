@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/models/character.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
+import 'package:raspberry_garden/services/beta_test_switch.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/character/character_action_sheets.dart';
@@ -190,6 +191,43 @@ void main() {
     await tester.enterText(find.byType(TextField), '0');
     await tester.pump();
     await tester.tap(find.text('0 個にする'));
+    await tester.pumpAndSettle();
+    expect(sent.last, '?stgp 2 装備 鉄剣 -1');
+  });
+
+  testWidgets('βテストスイッチが OFF なら、所有品は足せず、減らす・削除だけできる', (tester) async {
+    BetaTestSwitch.enabled.value = false;
+    addTearDown(() => BetaTestSwitch.enabled.value = true);
+    final sent = <String>[];
+    await tester.pumpWidget(
+      _host(
+        _inventory,
+        const InventoryEditor(),
+        _actions(sent, texts: {inventoryPath: _inventory}),
+      ),
+    );
+    // 一覧の見出し（新しく入れる）は押せない
+    await tester.tap(find.text('道具'));
+    await tester.pumpAndSettle();
+    expect(find.text('道具に入れる（ページ 2）'), findsNothing);
+
+    await tester.tap(find.text('薬草×3'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('増やすことはできません'), findsOneWidget);
+    // 今の個数より多くはできない
+    expect(tester.widget<BattlePillButton>(find.widgetWithText(BattlePillButton, '＋')).onTap, isNull);
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.pump();
+    expect(find.text('5 個にする'), findsNothing);
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    await tester.tap(find.text('1 個にする'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?stgp 2 素材 薬草 -2']);
+
+    await tester.tap(find.text('鉄剣×1 10/10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('削除する'));
     await tester.pumpAndSettle();
     expect(sent.last, '?stgp 2 装備 鉄剣 -1');
   });

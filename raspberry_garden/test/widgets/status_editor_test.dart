@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/models/character.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
+import 'package:raspberry_garden/services/beta_test_switch.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/character/character_action_sheets.dart';
@@ -112,6 +113,14 @@ Finder _label(String label) => find
     )
     .first;
 
+/// 能力値の見出し（成長点の割り振りを開くボタン）。
+Finder _abilityHeading() => find
+    .ancestor(
+      of: find.textContaining('能力値', findRichText: true),
+      matching: find.byType(InkWell),
+    )
+    .first;
+
 Future<void> _open(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await tester.tap(target);
@@ -138,12 +147,12 @@ void main() {
     expect(sent, ['?set sta エルフ 女性 ブルジョワ 勤勉 マーゼランド王国']);
   });
 
-  testWidgets('能力値を押すと成長点の割り振りを開き、確かめてから送り、結果を窓で出す（内訳の入力は無い）', (tester) async {
+  testWidgets('能力値の見出しを押すと成長点の割り振りを開き、確かめてから送り、結果を窓で出す（内訳の入力は無い）', (tester) async {
     final sent = <String>[];
     final posts = <Map<String, dynamic>>[];
     final reloads = <String>[];
     await tester.pumpWidget(_host(sent, posts: posts, reloads: reloads));
-    await _open(tester, _label('生命'));
+    await _open(tester, _abilityHeading());
     expect(find.text('成長点の割り振り'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(find.textContaining('残りの成長点 26'), findsOneWidget);
@@ -182,7 +191,7 @@ void main() {
 
   testWidgets('1つの能力値の上限と残りの成長点より多くは割り振れない', (tester) async {
     await tester.pumpWidget(_host([]));
-    await _open(tester, _label('生命'));
+    await _open(tester, _abilityHeading());
     // 生命の成長は10・上限20なので、10まで
     for (var i = 0; i < 12; i++) {
       await tester.tap(find.byTooltip('生命に1割り振る'));
@@ -195,10 +204,10 @@ void main() {
     expect(find.text('成長 10 → 19'), findsOneWidget);
   });
 
-  testWidgets('属性値・リソース（最大値・今の値）は自動で求める・記録する値なので押せない', (tester) async {
+  testWidgets('属性値・リソース（最大値・今の値）と各能力値の行は押せない（能力値は見出しで割り振る）', (tester) async {
     final sent = <String>[];
     await tester.pumpWidget(_host(sent));
-    for (final label in ['火属性', 'MP最大値', 'HP最大値', 'HP', 'MP']) {
+    for (final label in ['火属性', 'MP最大値', 'HP最大値', 'HP', 'MP', '生命', '精神']) {
       expect(
         find.ancestor(
           of: find.textContaining(RegExp('^$label  '), findRichText: true),
@@ -291,6 +300,36 @@ void main() {
         reason: label,
       );
     }
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('βテストスイッチが OFF なら、基本・成長・習得の一覧・ディスティニースパイクは押せない', (tester) async {
+    BetaTestSwitch.enabled.value = false;
+    addTearDown(() => BetaTestSwitch.enabled.value = true);
+    final sent = <String>[];
+    await tester.pumpWidget(_host(sent));
+    for (final label in ['種族', '性別', 'レベル', '経験値', '決意']) {
+      expect(
+        find.ancestor(
+          of: find.textContaining(RegExp('^$label  '), findRichText: true),
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+        reason: label,
+      );
+    }
+    for (final text in ['女神ウタレアの加護', '突撃', '一般', 'スラッシュ3rd', '習得スキル', 'ディスティニースパイク']) {
+      final shown = find.textContaining(text, findRichText: true);
+      expect(shown, findsWidgets, reason: text);
+      expect(
+        find.ancestor(of: shown, matching: find.byType(InkWell)),
+        findsNothing,
+        reason: text,
+      );
+    }
+    // 能力値（成長点の割り振り）と設定クラスは、OFF でも変えられる
+    await _open(tester, _abilityHeading());
+    expect(find.text('成長点の割り振り'), findsOneWidget);
     expect(sent, isEmpty);
   });
 }

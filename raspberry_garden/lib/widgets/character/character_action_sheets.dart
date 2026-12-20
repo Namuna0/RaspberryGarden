@@ -5,6 +5,7 @@ import '../../models/character_growth.dart';
 import '../../models/character_slots.dart';
 import '../../models/character_status_edit.dart';
 import '../../pages/character_text_page.dart';
+import '../../services/beta_test_switch.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
@@ -55,18 +56,21 @@ class StatusEditor extends CharacterEditor {
   @override
   bool canTap(CharacterTap tap) {
     final label = tap.label;
+    // βテストスイッチが OFF なら、基本・成長・習得の一覧・ディスティニースパイクは手で変えない
+    final beta = BetaTestSwitch.enabled.value;
     if (label == null) {
-      if (tap.heading == _appliedClass ||
-          tap.heading == statusAbilityHeading ||
-          statusLists.contains(tap.heading)) {
+      // 能力値は見出しのボタンだけ（各能力値の行は同じ割り振りの窓なので押せない）
+      if (tap.heading == _appliedClass || tap.heading == statusAbilityHeading) {
         return true;
       }
+      if (!beta) return false;
+      if (statusLists.contains(tap.heading)) return true;
       return tap.heading == statusSpike &&
           (tap.isHeading || readSpikeEntry(tap.value) != null);
     }
+    if (!beta) return false;
     return switch (tap.heading) {
       '基本' => statusBasicLabels.contains(label),
-      statusAbilityHeading => statusAbilityCode(label) != null,
       '成長' => statusGrowthCommands.containsKey(label),
       // リソース・特殊ステートは、宣言の処理が既存のコマンドで記録する値なので、手では変えない
       _ => false,
@@ -309,15 +313,20 @@ class EquipmentEditor extends CharacterEditor {
 class InventoryEditor extends CharacterEditor {
   const InventoryEditor();
 
+  /// βテストスイッチが OFF なら、新しく足すこと・増やすことはできない（減らす・削除だけ）。
   @override
   bool canTap(CharacterTap tap) =>
       storageListNames.contains(tap.heading) &&
       tap.label == null &&
-      (tap.isHeading || readCountEntry(tap.value) != null);
+      (tap.isHeading
+          ? BetaTestSwitch.enabled.value
+          : readCountEntry(tap.value) != null);
 
   @override
   void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
     final entry = readCountEntry(tap.value);
+    final beta = BetaTestSwitch.enabled.value;
+    if (entry == null && !beta) return;
     _openSheet(
       context,
       entry == null
@@ -327,6 +336,7 @@ class InventoryEditor extends CharacterEditor {
               list: tap.heading,
               item: entry.name,
               count: entry.count,
+              decreaseOnly: !beta,
             ),
     );
   }
@@ -827,12 +837,16 @@ class _ItemCountSheet extends StatefulWidget {
     required this.count,
     this.title,
     this.command,
+    this.decreaseOnly = false,
   });
 
   final CharacterActions actions;
   final String list;
   final String item;
   final int count;
+
+  /// 減らす・削除だけ（βテストスイッチが OFF のとき）。今の個数より多くはできない。
+  final bool decreaseOnly;
 
   /// 窓の見出し（無いときは「リスト：アイテム（ページ N）」）。
   final String? title;
@@ -855,11 +869,14 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
 
   int? get _value {
     final n = int.tryParse(_target.text.trim());
-    return n == null || n < 0 ? null : n;
+    if (n == null || n < 0) return null;
+    if (widget.decreaseOnly && n > widget.count) return null;
+    return n;
   }
 
   void _step(int delta) {
-    final next = ((_value ?? widget.count) + delta).clamp(0, 99999);
+    final max = widget.decreaseOnly ? widget.count : 99999;
+    final next = ((_value ?? widget.count) + delta).clamp(0, max);
     setState(() => _target.text = '$next');
   }
 
@@ -889,7 +906,9 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '今は ${widget.count} 個です。新しい個数にします（0 にすると一覧から消えます）。',
+            widget.decreaseOnly
+                ? '今は ${widget.count} 個です。減らすか、削除できます（0 にすると一覧から消えます）。増やすことはできません。'
+                : '今は ${widget.count} 個です。新しい個数にします（0 にすると一覧から消えます）。',
             style: sheetHint,
           ),
           const SizedBox(height: 12),
@@ -919,17 +938,34 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
                 child: BattlePillButton(
                   label: '＋',
                   style: 'secondary',
-                  onTap: () => _step(1),
+                  onTap: widget.decreaseOnly &&
+                          (value ?? widget.count) >= widget.count
+                      ? null
+                      : () => _step(1),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           BattlePillButton(
-            label: value == null ? '個数を入れてください' : '$value 個にする',
+            label: value == null
+                ? (widget.decreaseOnly
+                      ? '0〜${widget.count} の個数を入れてください'
+                      : '個数を入れてください')
+                : '$value 個にする',
             style: 'primary',
             onTap: ok ? () => _submit(value) : null,
           ),
+          if (widget.decreaseOnly) ...[
+            const SizedBox(height: 8),
+            BattlePillButton(
+              label: '削除する',
+              style: 'danger',
+              onTap: widget.actions.busy || !isPlainName(widget.item)
+                  ? null
+                  : () => _submit(0),
+            ),
+          ],
         ],
       ),
     );

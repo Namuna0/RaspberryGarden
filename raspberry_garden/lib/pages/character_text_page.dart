@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../models/character.dart';
 import '../models/character_slots.dart';
+import '../services/beta_test_switch.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -93,6 +94,7 @@ class CharacterTextPage extends StatefulWidget {
     this.pageCommand,
     this.editor,
     this.showIcon = false,
+    this.showBetaSwitch = false,
   });
 
   final AppSession session;
@@ -112,6 +114,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// 上に顔アイコンの欄（見て、変えられる）を出すか（ステータスの画面）。
   final bool showIcon;
+
+  /// 上にβテストスイッチ（ステータス・所有品などを自由に編集できるか）を出すか（ステータスの画面）。
+  final bool showBetaSwitch;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -141,7 +146,19 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   @override
   void initState() {
     super.initState();
+    // βテストスイッチを切り換えたら、押せる欄が変わるので描き直す
+    BetaTestSwitch.enabled.addListener(_onBetaSwitch);
     if (widget.active) _load();
+  }
+
+  @override
+  void dispose() {
+    BetaTestSwitch.enabled.removeListener(_onBetaSwitch);
+    super.dispose();
+  }
+
+  void _onBetaSwitch() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -503,6 +520,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
             key: ValueKey(_results.values.firstOrNull?.name ?? ''),
             session: widget.session,
           ),
+        if (widget.showBetaSwitch) const BetaTestSwitchCard(),
         for (final s in widget.sections) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
@@ -683,4 +701,52 @@ class DefenseBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// βテストスイッチの欄。ON のあいだは、ステータス・所有品・装備の画面の値を今までどおり自由に編集できる。
+/// OFF にすると、宣言の処理が記録する値（ステータスの基本・成長・習得の一覧、所有品の追加・増加）は手で変えない。
+class BetaTestSwitchCard extends StatelessWidget {
+  const BetaTestSwitchCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: BetaTestSwitch.enabled,
+    builder: (context, on, _) => Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 6, 8, 8),
+      decoration: descriptionCard(radius: 18),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'βテストスイッチ',
+                  style: TextStyle(
+                    color: AppColors.raspberry,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  on
+                      ? 'ON：ステータス・所有品・装備を自由に編集できます。'
+                      : 'OFF：基本・成長・習得の一覧と、所有品の追加・増加は編集できません（所有品の削除・ページの切り替えはできます）。',
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: on,
+            onChanged: BetaTestSwitch.set,
+            activeThumbColor: AppColors.raspberry,
+          ),
+        ],
+      ),
+    ),
+  );
 }

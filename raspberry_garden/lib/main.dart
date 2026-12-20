@@ -4,6 +4,7 @@ import 'api/api_client.dart';
 import 'config/app_config.dart';
 import 'pages/splash_page.dart';
 import 'services/app_user_service.dart';
+import 'services/beta_test_switch.dart';
 import 'session/app_session.dart';
 import 'theme/app_theme.dart';
 
@@ -17,6 +18,8 @@ Future<void> main() async {
   );
   // 前に選んだスキン（見た目）を読む
   await AppSkins.load();
+  // βテストスイッチ（ステータスなどを自由に編集できるか）
+  await BetaTestSwitch.load();
 
   runApp(RaspberryGardenApp(session: session));
 }
