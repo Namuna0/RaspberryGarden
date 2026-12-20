@@ -544,6 +544,35 @@ void main() {
       return {'status': 'done', 'actor': 'ゾルファ', 'skill': '斬撃'};
     }
 
+    testWidgets('進行ロールの途中の戦闘の結果では、次へ進む（?y）で残りの進行に進む', (tester) async {
+      final commands = <String>[];
+      final session = sessionFor(
+        () => {
+          ..._status(),
+          'resultPhase': true,
+          'continues': true,
+          'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
+        },
+        [],
+        commands,
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(inSheet('探索を終了'), findsOneWidget);
+      expect(inSheet('閉じる'), findsNothing);
+      await tester.tap(inSheet('次へ進む'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?y']);
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('参加済みなら、始まる前の操作に参加のボタンを出さない', (tester) async {
       final commands = <String>[];
       final session = sessionFor(

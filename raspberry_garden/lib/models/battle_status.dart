@@ -9,6 +9,7 @@ class BattleStatus {
     this.started = false,
     this.isHost = false,
     this.resultPhase = false,
+    this.continues = false,
     this.gains = const [],
     this.result,
     this.turn = 0,
@@ -40,6 +41,7 @@ class BattleStatus {
       started: json['started'] == true,
       isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
+      continues: json['continues'] == true,
       gains: PendingGain.listFrom(json['gains']),
       result: resultJson is Map<String, dynamic>
           ? BattleResult.fromJson(resultJson)
@@ -89,6 +91,9 @@ class BattleStatus {
   /// 今の戦闘の進行役か（戦闘開始などを押せるのは進行役だけ）。
   final bool isHost;
   final bool resultPhase;
+
+  /// 結果のあと、進行ロールの残りに進めるか（勝てば続けて次の進行・戦闘を行う）。
+  final bool continues;
 
   /// 自分の記録待ちの入手（記録先のリストを、窓で選んでもらう）。
   final List<PendingGain> gains;

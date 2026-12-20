@@ -420,6 +420,20 @@ class _BattlePageState extends State<BattlePage>
   /// 案内が無いときの操作（参加・戦闘開始・宣言・行動終了・結果の閉じる）。
   BattlePrompt _idleOperation() {
     if (_status.resultPhase) {
+      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）
+      if (_status.continues) {
+        return const BattlePrompt(
+          text: '戦闘は終了しました。ドロップの記録などを済ませたら、次の進行に進んでください。',
+          buttons: [
+            BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
+            BattlePromptButton(
+              label: '探索を終了',
+              command: '?battle close',
+              style: 'danger',
+            ),
+          ],
+        );
+      }
       return const BattlePrompt(
         text: '戦闘は終了しています。',
         buttons: [
