@@ -432,14 +432,21 @@ class _BattlePageState extends State<BattlePage>
       );
     }
     if (!_status.started && _status.area.isNotEmpty) {
+      // もう自分のキャラクターが参加していれば、参加のボタンは出さない
+      final joined = _status.actors.any((a) => a.mine);
       return BattlePrompt(
-        text: 'パーティーに参加して、「戦闘開始」で始めます。',
+        text: joined
+            ? (_status.isHost
+                  ? '参加者がそろったら「戦闘開始」を押してください。'
+                  : '進行役が「戦闘開始」を押すのを待っています。')
+            : 'パーティーに参加して、「戦闘開始」で始めます。',
         buttons: [
-          const BattlePromptButton(
-            label: '参加',
-            command: '?add party',
-            style: 'primary',
-          ),
+          if (!joined)
+            const BattlePromptButton(
+              label: '参加',
+              command: '?add party',
+              style: 'primary',
+            ),
           if (_status.isHost)
             const BattlePromptButton(
               label: '戦闘開始',
@@ -462,8 +469,41 @@ class _BattlePageState extends State<BattlePage>
         ],
       );
     }
+    // エンカウントフェーズなど（メインフェーズ以外）：案内が届いていなくても、効果の選択・辞退ができる
+    if (_status.started && _status.inCombat && _declinesWithN) {
+      return BattlePrompt(
+        text:
+            '${_status.phaseName.isEmpty ? _status.phase : _status.phaseName}\n'
+            '効果を使うなら「効果を選択」、使わないなら「辞退」を押してください。',
+        buttons: const [
+          BattlePromptButton(label: '効果を選択', command: '?dec', style: 'primary'),
+          BattlePromptButton(label: '辞退', command: '?n', style: 'danger'),
+          _resumeButton,
+        ],
+      );
+    }
+    if (_status.started && _status.inCombat) {
+      return const BattlePrompt(
+        text: '今は操作がありません。止まっているときは「処理を再開」を押してください。',
+        buttons: [_resumeButton],
+      );
+    }
     return const BattlePrompt(text: '今は操作がありません。');
   }
+
+  /// 止まった戦闘を進め直す（Bot が案内を出し直し、自動の処理をもう一度試す）。
+  static const _resumeButton = BattlePromptButton(
+    label: '処理を再開',
+    command: '?battle status',
+    style: 'secondary',
+  );
+
+  /// 辞退（?n）で抜けるフェーズか（エンカウント・スタンバイ・ターン終了時など。メインフェーズと行動順ロールは除く）。
+  bool get _declinesWithN =>
+      !_status.resultPhase &&
+      _status.phase.isNotEmpty &&
+      _status.phase != 'Action' &&
+      _status.phase != 'Initiative';
 
   /// 操作の窓に出す中身。Bot の案内があればそれ、無ければ今の状況でできる操作。
   _Shown _shownContent({bool busy = false}) {
@@ -844,7 +884,8 @@ class _BattlePageState extends State<BattlePage>
               if (reply == null) return;
               if (reply == '?n') {
                 // 行動終了・辞退は Bot に送る（Bot が自分の案内を出しているときだけ）
-                if (_botPrompt?.forMe == true) after = '?n';
+                // 案内が届いていないときも、メインフェーズ以外では辞退を送る（送らないとフェーズが進まない）
+                if (_botPrompt?.forMe ?? _declinesWithN) after = '?n';
                 return;
               }
               final answer = local.read(reply);

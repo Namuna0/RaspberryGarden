@@ -544,6 +544,80 @@ void main() {
       return {'status': 'done', 'actor': 'ゾルファ', 'skill': '斬撃'};
     }
 
+    testWidgets('参加済みなら、始まる前の操作に参加のボタンを出さない', (tester) async {
+      final commands = <String>[];
+      final session = sessionFor(
+        () => {..._status(), 'started': false, 'isHost': true, 'phase': ''},
+        [],
+        commands,
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(inSheet('参加'), findsNothing);
+      expect(inSheet('戦闘開始'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('エンカウントフェーズで案内が無くても、効果の選択・辞退・再開ができる', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      Map<String, Object?> encounter() => {
+        ..._status(),
+        'activeTeam': '味方',
+        'phase': 'Encounter',
+        'phaseName': 'エンカウントフェーズ',
+      };
+      final session = sessionFor(
+        encounter,
+        declares,
+        commands,
+        onDeclare: (_) => {
+          'status': 'need',
+          'actor': 'ゾルファ',
+          'need': {
+            'kind': 'skill',
+            'title': '使用するスキルを選択してください。',
+            'choices': <Object>[],
+            'decline': '辞退',
+          },
+        },
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(inSheet('効果を選択'), findsOneWidget);
+      expect(inSheet('辞退'), findsOneWidget);
+      expect(inSheet('処理を再開'), findsOneWidget);
+
+      // 効果の一覧で辞退すると、案内が届いていなくても Bot に辞退（?n）を送る
+      await tester.tap(inSheet('効果を選択'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares, hasLength(1));
+      await tester.tap(inSheet('辞退'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(commands, ['?n']);
+
+      // 処理を再開は ?battle status を送る
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      await tester.tap(inSheet('処理を再開'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?n', '?battle status']);
+      // 返事待ちの時間を過ぎるまで進めて、残りのタイマーを終わらせる
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('スキルと対象を手元で選び、取消は送らず、宣言は1回で送る', (tester) async {
       final declares = <Map<String, dynamic>>[];
       final commands = <String>[];
