@@ -420,11 +420,15 @@ class _BattlePageState extends State<BattlePage>
   /// 案内が無いときの操作（参加・戦闘開始・宣言・行動終了・結果の閉じる）。
   BattlePrompt _idleOperation() {
     if (_status.resultPhase) {
-      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）
+      final drops = _status.gains.isNotEmpty;
+      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。
+      // ドロップが記録待ちなら、「次へ進む」で記録先を選んでから進む（窓を閉じて選び直さなくてよい）
       if (_status.continues) {
-        return const BattlePrompt(
-          text: '戦闘は終了しました。ドロップの記録などを済ませたら、次の進行に進んでください。',
-          buttons: [
+        return BattlePrompt(
+          text: drops
+              ? '戦闘は終了しました。「次へ進む」でドロップの記録先を選んでから、次の進行に進みます。'
+              : '戦闘は終了しました。次の進行に進んでください。',
+          buttons: const [
             BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
             BattlePromptButton(
               label: '探索を終了',
@@ -434,10 +438,16 @@ class _BattlePageState extends State<BattlePage>
           ],
         );
       }
-      return const BattlePrompt(
+      return BattlePrompt(
         text: '戦闘は終了しています。',
         buttons: [
-          BattlePromptButton(
+          if (drops)
+            const BattlePromptButton(
+              label: 'ドロップを記録する',
+              command: _fileGainsCommand,
+              style: 'success',
+            ),
+          const BattlePromptButton(
             label: '閉じる',
             command: '?battle close',
             style: 'danger',
@@ -504,6 +514,9 @@ class _BattlePageState extends State<BattlePage>
     }
     return const BattlePrompt(text: '今は操作がありません。');
   }
+
+  /// 結果の窓の「ドロップを記録する」：サーバーには送らず、手元で記録先を選ぶ窓を開く。
+  static const _fileGainsCommand = 'local:gains';
 
   /// 止まった戦闘を進め直す（Bot が案内を出し直し、自動の処理をもう一度試す）。
   static const _resumeButton = BattlePromptButton(
@@ -699,7 +712,60 @@ class _BattlePageState extends State<BattlePage>
       await _declare();
       return;
     }
+    if (command == _fileGainsCommand) {
+      await _openGains();
+      return;
+    }
+    // 進行の途中の戦闘のあと：ドロップが記録待ちなら、記録先を選んでから次の進行に進む
+    if (command == '?y' &&
+        _status.resultPhase &&
+        _status.continues &&
+        _status.gains.isNotEmpty) {
+      await _fileGainsThenNext();
+      return;
+    }
     await _send(command);
+  }
+
+  /// ドロップの記録先を選んでもらって記録し、記録した内容と「次へ進む」を同じ窓で見せる。
+  /// 「次へ進む」を押したら、残りの進行に進む（?y）。閉じたら何も送らない。
+  Future<void> _fileGainsThenNext() async {
+    if (_declaring || filingGains || localPrompt != null) return;
+    String? reply;
+    try {
+      final filing = await fileGains(_status.gains);
+      if (!mounted) return;
+      if (filing.records.isNotEmpty) await _refresh();
+      if (!mounted) return;
+      reply = await askLocal(
+        LocalPrompt(
+          text: [
+            if (filing.lines.isEmpty) 'ドロップは記録していません。' else ...filing.lines,
+            '',
+            '次の進行に進みます。',
+          ].join('\n'),
+          kind: 'result',
+          buttons: const [
+            BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
+            BattlePromptButton(
+              label: '閉じる',
+              command: '?n',
+              style: 'secondary',
+            ),
+          ],
+        ),
+      );
+    } finally {
+      endLocalPrompt();
+      if (mounted) {
+        setState(() {});
+        _syncPrompt();
+      }
+    }
+    if (reply == '?y' && mounted) {
+      closePromptSheet();
+      await _send('?y');
+    }
   }
 
   @override

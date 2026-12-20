@@ -195,37 +195,23 @@ void main() {
     expect(find.text('成長 10 → 19'), findsOneWidget);
   });
 
-  testWidgets('属性値は自動で求める値なので押せない。リソースの最大値は内訳を設定する', (tester) async {
+  testWidgets('属性値・リソース（最大値・今の値）は自動で求める・記録する値なので押せない', (tester) async {
     final sent = <String>[];
     await tester.pumpWidget(_host(sent));
-    expect(
-      find.ancestor(
-        of: find.textContaining(RegExp('^火属性  '), findRichText: true),
-        matching: find.byType(InkWell),
-      ),
-      findsNothing,
-    );
-
-    await _open(tester, _label('MP最大値'));
-    expect(find.text('リソースの最大値'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(7), '15');
-    await tester.pump();
-    await _submit(tester, 'この値にする');
-    expect(sent, ['?set resrate 1 1 1.1 1 0 0 0 15']);
-  });
-
-  testWidgets('数でないものは送れない', (tester) async {
-    final sent = <String>[];
-    await tester.pumpWidget(_host(sent));
-    await _open(tester, _label('MP最大値'));
-    await tester.enterText(find.byType(TextField).at(4), 'あ');
-    await tester.pump();
-    expect(find.text('整数を入れてください'), findsOneWidget);
-    await _submit(tester, 'この値にする');
+    for (final label in ['火属性', 'MP最大値', 'HP最大値', 'HP', 'MP']) {
+      expect(
+        find.ancestor(
+          of: find.textContaining(RegExp('^$label  '), findRichText: true),
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+        reason: label,
+      );
+    }
     expect(sent, isEmpty);
   });
 
-  testWidgets('レベル・経験値・決意と今のリソースは、新しい値との差を送る', (tester) async {
+  testWidgets('レベル・経験値・決意は、新しい値との差を送る', (tester) async {
     final sent = <String>[];
     await tester.pumpWidget(_host(sent));
     await _open(tester, _label('経験値'));
@@ -237,13 +223,7 @@ void main() {
     await tester.tap(find.widgetWithText(BattlePillButton, '＋'));
     await tester.pump();
     await _submit(tester, '2 にする');
-
-    await _open(tester, _label('HP'));
-    expect(find.text('今のHP'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '660');
-    await tester.pump();
-    await _submit(tester, '660 にする');
-    expect(sent, ['?exp -5', '?level 1', '?hp 610']);
+    expect(sent, ['?exp -5', '?level 1']);
   });
 
   testWidgets('習得スキルなどは、見出しで足し、名前で外す', (tester) async {
@@ -291,32 +271,26 @@ void main() {
     expect(sent, ['?sta ディスティニースパイク 一般 1', '?sta ディスティニースパイク スラッシュ -2']);
   });
 
-  testWidgets('特殊ステートの宿回数・クエスト回数は残りの差を、行動不能は ?down を送る', (tester) async {
+  testWidgets('特殊ステートは表示だけで、押して変えられない', (tester) async {
     final sent = <String>[];
     const daily =
-        '$statusSample●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【行動不能】12/18 6:00まで\n【最後に訪れた町】ハーセルドルフ\n';
+        '$statusSample●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【採取回数】残り5/5\n【行動不能】12/18 6:00まで\n【最後に訪れた町】ハーセルドルフ\n';
     await tester.pumpWidget(_host(sent, status: daily));
-    // 最後に訪れた町は表示だけ（押して変える欄ではない）
-    expect(find.textContaining('ハーセルドルフ', findRichText: true), findsOneWidget);
-    expect(
-      find.ancestor(
-        of: find.textContaining('ハーセルドルフ', findRichText: true),
-        matching: find.byType(InkWell),
-      ),
-      findsNothing,
-    );
-    await _open(tester, _label('宿回数'));
-    await tester.enterText(find.byType(TextField), '3');
-    await tester.pump();
-    await _submit(tester, '3 にする');
-
-    await _open(tester, _label('クエスト回数'));
-    await tester.enterText(find.byType(TextField), '1');
-    await tester.pump();
-    await _submit(tester, '1 にする');
-
-    await _open(tester, _label('行動不能'));
-    await _submit(tester, '解除する');
-    expect(sent, ['?inn 1', '?quest -2', '?down off']);
+    for (final label in ['宿回数', 'クエスト回数', '採取回数', '行動不能', '最後に訪れた町']) {
+      expect(
+        find.textContaining(RegExp('^$label  '), findRichText: true),
+        findsOneWidget,
+        reason: label,
+      );
+      expect(
+        find.ancestor(
+          of: find.textContaining(RegExp('^$label  '), findRichText: true),
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+        reason: label,
+      );
+    }
+    expect(sent, isEmpty);
   });
 }

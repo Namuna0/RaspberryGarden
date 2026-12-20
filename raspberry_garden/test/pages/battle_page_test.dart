@@ -573,6 +573,81 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('進行の途中の戦闘でドロップがあれば、次へ進むで記録先を選び、同じ流れで次の進行に進む', (tester) async {
+      final commands = <String>[];
+      final posts = <Map<String, dynamic>>[];
+      Map<String, Object?> status = {
+        ..._status(),
+        'resultPhase': true,
+        'continues': true,
+        'result': {
+          'headline': 'エネミーを全て撃破しました。',
+          'loot': [
+            {'name': '人肉', 'count': 2},
+          ],
+          'records': <String>[],
+        },
+        'gains': [
+          {
+            'item': '人肉',
+            'count': 2,
+            'lists': ['装備', '素材'],
+          },
+        ],
+      };
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            if (req.url.path == '/api/battle/command') {
+              commands.add((jsonDecode(req.body) as Map<String, dynamic>)['message'] as String);
+              return _json({'ok': true});
+            }
+            if (req.url.path == '/api/character/gain') {
+              posts.add(jsonDecode(req.body) as Map<String, dynamic>);
+              status = {...status, 'gains': <Map<String, Object?>>[]};
+              return _json({
+                'ok': true,
+                'message': '',
+                'record': '?stg 素材 人肉 2\n人肉×0 → 2',
+                'gains': <Map<String, Object?>>[],
+              });
+            }
+            return _json(status);
+          }),
+        ),
+        userId: 'U1',
+      );
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      await tester.tap(inSheet('次へ進む'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      // まだ進まずに、記録先を選ぶ窓を出す
+      expect(commands, isEmpty);
+      expect(find.textContaining('入手：人肉×2'), findsOneWidget);
+      await tester.tap(inSheet('素材'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(posts.single['list'], '素材');
+      // 記録した内容と「次へ進む」を同じ窓で見せ、押したら進む
+      expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
+      expect(commands, isEmpty);
+      await tester.tap(inSheet('次へ進む'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?y']);
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('参加済みなら、始まる前の操作に参加のボタンを出さない', (tester) async {
       final commands = <String>[];
       final session = sessionFor(

@@ -40,7 +40,7 @@ void _notice(BuildContext context, String text) {
 /// - 能力値：内訳（基礎・成長・ライフパス・クラス・称号・種族倍率）は自動で求める値なので変えない。
 ///   押すと成長点の割り振りを開き、成長だけを増やす（振り戻し不可。サーバーが ?set vit などで行う）
 /// - 属性値：内訳（基礎・称号・種族倍率）は自動で求める値なので押せない
-/// - リソースの最大値：?set resrate（倍率と加算）／今のリソース：?hp・?sp・?san・?mp
+/// - リソース（最大値・今の値）と特殊ステートは、宣言の処理が自動で記録するので、ここでは変えない（押せない）
 /// - 成長（レベル・経験値・決意）：?level・?exp・?det（新しい値との差を送る）
 /// - 習得称号・習得クラス・習得特性・習得スキル：見出しで足し、名前で外す（?add sta・?remove sta）
 /// - 設定クラス：習得クラスから付け外し
@@ -68,11 +68,7 @@ class StatusEditor extends CharacterEditor {
       '基本' => statusBasicLabels.contains(label),
       statusAbilityHeading => statusAbilityCode(label) != null,
       '成長' => statusGrowthCommands.containsKey(label),
-      'リソース' =>
-        statusResourceMaxLabels.contains(label) ||
-            statusResourceCommands.containsKey(label),
-      statusDailyHeading =>
-        statusDailyCommands.containsKey(label) || label == statusDown,
+      // リソース・特殊ステートは、宣言の処理が既存のコマンドで記録する値なので、手では変えない
       _ => false,
     };
   }
@@ -195,11 +191,6 @@ class StatusEditor extends CharacterEditor {
     String label,
     String text,
   ) {
-    StatusField integer(String name, String value) =>
-        StatusField(name, value, StatusFieldKind.integer);
-    StatusField number(String name, String value) =>
-        StatusField(name, value, StatusFieldKind.number);
-
     if (tap.heading == '基本') {
       final parts = readBasicParts(text);
       return StatusFieldsSheet(
@@ -225,57 +216,6 @@ class StatusEditor extends CharacterEditor {
       return StatusTargetSheet(
         actions: actions,
         title: label,
-        current: current,
-        command: (target) => deltaCommand(command, current, target),
-      );
-    }
-    if (statusResourceMaxLabels.contains(label)) {
-      final parts = readResourceRates(text);
-      if (parts == null) return null;
-      return StatusFieldsSheet(
-        actions: actions,
-        title: 'リソースの最大値',
-        hint: 'HP・SP・SAN・MP の倍率と加算を、まとめて設定します（?set resrate）。最大値は 元の値×倍率＋加算 です。',
-        fields: [
-          for (final (i, name) in const ['HP', 'SP', 'SAN', 'MP'].indexed)
-            number('$name倍率', parts[i]),
-          for (final (i, name) in const ['HP', 'SP', 'SAN', 'MP'].indexed)
-            integer('$name加算', parts[i + 4]),
-        ],
-        command: resourceRateCommand,
-      );
-    }
-    if (tap.heading == statusDailyHeading) {
-      if (label == statusDown) {
-        final down = readDown(tap.value);
-        return StatusCommandSheet(
-          actions: actions,
-          title: statusDown,
-          hint: down
-              ? '今は行動不能です（${tap.value}）。行動不能を解除します（?down off）。'
-              : '次の日（日本時間の午前6時）まで行動不能にします（?down on）。',
-          label: down ? '解除する' : '行動不能にする',
-          style: down ? 'primary' : 'danger',
-          command: downCommand(!down),
-        );
-      }
-      final command = statusDailyCommands[label];
-      final current = readRemaining(tap.value);
-      if (command == null || current == null) return null;
-      return StatusTargetSheet(
-        actions: actions,
-        title: '$labelの残り',
-        current: current,
-        hint: '今日の残りは $current 回です（日本時間の午前6時に戻ります）。新しい残りの回数にします。',
-        command: (target) => deltaCommand(command, current, target),
-      );
-    }
-    if (statusResourceCommands[label] case final command?) {
-      final current = readLeadingInt(tap.value);
-      if (current == null) return null;
-      return StatusTargetSheet(
-        actions: actions,
-        title: '今の$label',
         current: current,
         command: (target) => deltaCommand(command, current, target),
       );
