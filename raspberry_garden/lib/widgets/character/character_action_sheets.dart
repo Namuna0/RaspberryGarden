@@ -426,6 +426,24 @@ class _ChoiceListSheet extends StatelessWidget {
   /// 名前の詳細の文章を読む。null のときは詳細を出さない。
   final Future<String?> Function(String name)? detail;
 
+  /// 上限まで付けているか（上限が分からなければ false）。
+  bool get _full => limit != null && _count() >= limit!;
+
+  /// 上限を超えて付けようとしたときの知らせ（付けない）。
+  void _refuseOverLimit(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text('$listNameは${limit}個までです'),
+      content: Text('今は${_count()}個付けています。新しく付けるには、先にほかの$listNameを外してください。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('閉じる'),
+        ),
+      ],
+    ),
+  );
+
   /// 今付いている数（名前として読めるものだけ）。
   int _count() =>
       current.where((name) => isPlainName(name) && name != 'なし').length;
@@ -471,12 +489,21 @@ class _ChoiceListSheet extends StatelessWidget {
             onLongPress: detail == null ? null : () => _info(context, name),
             onTap: actions.busy
                 ? null
-                : () => _send(
-                    context,
-                    focused == null
-                        ? [(name, !current.contains(name))]
-                        : [(focused, false), (name, true)],
-                  ),
+                : () {
+                    // 上限まで付けているときは、新しく付けない（替えるのは数が変わらないので付けられる）
+                    if (focused == null &&
+                        !current.contains(name) &&
+                        _full) {
+                      _refuseOverLimit(context);
+                      return;
+                    }
+                    _send(
+                      context,
+                      focused == null
+                          ? [(name, !current.contains(name))]
+                          : [(focused, false), (name, true)],
+                    );
+                  },
           ),
       ],
     );

@@ -47,13 +47,14 @@ CharacterActions _actions(
   required Map<String, String> texts,
   bool onCurrentPage = true,
   bool busy = false,
+  int? skillLimit,
 }) => CharacterActions(
   busy: busy,
   page: 2,
   onCurrentPage: onCurrentPage,
   texts: {
     for (final e in texts.entries)
-      e.key: CharacterText(name: 'ゾルファ', text: e.value),
+      e.key: CharacterText(name: 'ゾルファ', text: e.value, skillLimit: skillLimit),
   },
   send: (command) async => sent.add(command),
 );
@@ -379,6 +380,31 @@ void main() {
     await tester.tap(find.widgetWithText(BattlePillButton, '治癒'));
     await tester.pumpAndSettle();
     expect(sent, ['?add eqp 装備スキル 治癒']);
+  });
+
+  testWidgets('装備スキルが上限まで付いていれば、新しく付けずに知らせる（外すのはできる）', (tester) async {
+    final sent = <String>[];
+    await tester.pumpWidget(
+      _host(
+        _equipment,
+        EquipmentEditor(_session()),
+        _actions(sent, texts: {equipmentPath: _equipment}, skillLimit: 1),
+      ),
+    );
+
+    await tester.tap(find.text('装備スキル'));
+    await tester.pumpAndSettle();
+    expect(find.text('装備スキル 1/1（上限です）'), findsOneWidget);
+    await tester.tap(find.widgetWithText(BattlePillButton, '治癒'));
+    await tester.pumpAndSettle();
+    expect(find.text('装備スキルは1個までです'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    // 付いているものは外せる
+    await tester.tap(find.widgetWithText(BattlePillButton, '火球'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?remove eqp 装備スキル 火球']);
   });
 
   testWidgets('所持品は、アイテムを押すとその数を変え、見出しで新しいアイテムを入れる（?inv）', (tester) async {
