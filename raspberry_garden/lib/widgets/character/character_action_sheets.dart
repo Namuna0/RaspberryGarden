@@ -347,6 +347,7 @@ class EquipmentEditor extends CharacterEditor {
           optionsName: '習得スキル',
           command: equippedSkillCommand,
           detail: session.database.text,
+          limit: actions.texts[equipmentPath]?.skillLimit,
         ),
       );
       return;
@@ -405,10 +406,14 @@ class _ChoiceListSheet extends StatelessWidget {
     required this.command,
     this.detail,
     this.run,
+    this.limit,
   });
 
   final CharacterActions actions;
   final String listName;
+
+  /// 付けられる数の上限（装備スキル）。null なら出さない。
+  final int? limit;
 
   /// 付け外しをサーバーの専用の処理で行うとき（設定クラス）。(名前, 付けるか) の順に渡す。null なら [command] を送る。
   final Future<void> Function(BuildContext context, List<(String, bool)> changes)? run;
@@ -420,6 +425,10 @@ class _ChoiceListSheet extends StatelessWidget {
 
   /// 名前の詳細の文章を読む。null のときは詳細を出さない。
   final Future<String?> Function(String name)? detail;
+
+  /// 今付いている数（名前として読めるものだけ）。
+  int _count() =>
+      current.where((name) => isPlainName(name) && name != 'なし').length;
 
   void _info(BuildContext context, String name) =>
       showCreationDetail(context, name, detail!);
@@ -493,6 +502,18 @@ class _ChoiceListSheet extends StatelessWidget {
                       '${detail == null ? '' : '\n長押しで詳細を見られます。'}',
             style: sheetHint,
           ),
+          if (limit case final max?) ...[
+            const SizedBox(height: 6),
+            Text(
+              '$listName ${_count()}/$max'
+              '${_count() > max ? '（装備できる数を超えています）' : _count() == max ? '（上限です）' : ''}',
+              style: TextStyle(
+                color: _count() > max ? AppColors.danger : AppColors.raspberry,
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           FutureBuilder<List<String>>(
             future: options,

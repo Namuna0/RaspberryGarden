@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../models/character.dart';
+import '../models/character_slots.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -520,6 +521,14 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                 // 防御点はアプリにだけ出す（チャットの ?show eqp には無い）
                 if (_results[s.path]?.defense case final defense?)
                   DefenseBadge(defense: defense),
+                // 装備スキルの数と上限もアプリにだけ出す
+                if (_results[s.path] case CharacterText(
+                  :final text,
+                  skillLimit: final limit?,
+                )) ...[
+                  const SizedBox(width: 6),
+                  SkillLimitBadge(count: equippedSkillCount(text), limit: limit),
+                ],
               ],
             ),
           ),
@@ -599,6 +608,42 @@ class _PageChooser extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 装備の画面の見出しの横に出す、装備スキルの数と装備できる数（上限を超えていれば赤）。
+class SkillLimitBadge extends StatelessWidget {
+  const SkillLimitBadge({super.key, required this.count, required this.limit});
+
+  final int count;
+  final int limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = count > limit ? AppColors.danger : AppColors.raspberry;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.auto_awesome_outlined, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            '装備スキル $count/$limit',
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
