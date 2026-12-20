@@ -77,7 +77,6 @@ class _AdventurePageState extends State<AdventurePage>
   bool _refreshing = false;
 
   /// 行き先への移動を送っているあいだ（二重に送らない）。
-  bool _traveling = false;
 
   /// ログの画面を出しているか。
   bool _logMode = false;
@@ -1011,7 +1010,7 @@ class _AdventurePageState extends State<AdventurePage>
     if (!mounted || result == null) return null;
     if (result is String) return result;
     if (result is AdventureDestination) {
-      await _declareTravel(facility.name, result);
+      await _declareTravel(facility.name, result, detail?.text ?? '');
     } else {
       _setLogMode(true);
     }
@@ -1020,10 +1019,11 @@ class _AdventurePageState extends State<AdventurePage>
 
   /// 行き先への移動を宣言する。宣言できることにその行き先があれば、?dec 行動名 で選ぶ
   /// （料金の支払いと移動の条件は Bot が確かめ、いつもの確認へ進む）。
-  /// 一覧に無い行き先（条件を満たしていない、または Bot が自動で扱えない）は、手動の移動を確かめる。
+  /// 一覧に無い行き先（進行ロールがまだなど、条件を満たしていない、または Bot が自動で扱えない）へは移動しない。理由だけ見せる。
   Future<void> _declareTravel(
     String facility,
     AdventureDestination destination,
+    String detail,
   ) async {
     if (_declaring || _processing) return;
     AdventureChoice? choice;
@@ -1041,64 +1041,22 @@ class _AdventurePageState extends State<AdventurePage>
         await _declare(choice.value);
         return;
       }
-      // Bot が「今は移動できない」と理由を送っていれば（ジルダが足りないなど）、それを見せる。手動の移動は勧めない
-      final blocked = unavailableTravelReason(
-        _choices?.unavailable ?? const {},
-        facility: facility,
-        destination: destination.name,
-        area: _status?.area.name,
+      // 宣言できない行き先へは移動しない（手動の ?set area も送らない）。理由（ジルダが足りない・進行ロールがまだなど）を見せる
+      final blocked = travelBlockedReason(
+        detail,
+        unavailable: unavailableTravelReason(
+          _choices?.unavailable ?? const {},
+          facility: facility,
+          destination: destination.name,
+          area: _status?.area.name,
+        ),
       );
-      if (blocked != null) {
-        _notice('「${destination.name}」へは今は移動できません。$blocked');
-        return;
-      }
+      _notice('「${destination.name}」へは今は移動できません。$blocked');
     } finally {
       if (mounted) setState(() => _declaring = false);
     }
-    if (mounted) await _travelTo(destination);
   }
 
-  /// 宣言の一覧に無い行き先へ、手動で移る。料金や移動の条件は確かめられないので、その旨を出して確かめてから ?set area を送る。
-  Future<void> _travelTo(AdventureDestination destination) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('「${destination.name}」へ移動しますか？'),
-        content: Text(
-          'この行き先は、今の宣言の一覧にありません（移動の条件を満たしていないか、自動では扱えない行き先です）。\n'
-          '手動で現在地を「${destination.name}」に登録します（?set area）。\n'
-          '${destination.fare.isEmpty ? '' : '料金（${destination.fare}）の支払いと、'}'
-          '進行ロールなどの移動の条件は自動では確かめません。条件を満たしてから移動してください。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('やめる'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('移動する'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted || _traveling) return;
-    setState(() => _traveling = true);
-    try {
-      await widget.session.adventure.send(
-        message: '?set area ${destination.name}',
-        appUserId: widget.session.userId,
-      );
-      // Bot が現在地を書き換えるのを少し待ってから読み直す
-      await Future<void>.delayed(_settleDelay);
-      if (mounted) await _refresh();
-    } catch (e) {
-      debugPrint('adventure travel error: $e');
-      _notice(failureText('移動できませんでした', e));
-    } finally {
-      if (mounted) setState(() => _traveling = false);
-    }
-  }
 
   /// 施設のボタンで宣言する。宣言できることから、その施設の手段を選び、?dec 行動名 を送る。
   /// 手段が1つならそのまま選び、いくつもあれば窓で選んでもらう。宣言の確認は、いつもの窓で開く。

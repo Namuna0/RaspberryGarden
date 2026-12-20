@@ -1291,7 +1291,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('宣言の一覧に無い行き先は、確かめてから手動で ?set area を送る', (tester) async {
+  testWidgets('宣言の一覧に無い行き先（条件を満たしていない）へは移動せず、理由だけ出す', (tester) async {
     final server = _Server()..adventure = portTown();
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
@@ -1304,13 +1304,10 @@ void main() {
     await _settle(tester, 10);
     await tester.tap(find.text('ルケルケ島'));
     await _settle(tester, 60);
-    // 宣言できることに移動が無いので、手動の移動を確かめる
-    expect(server.sent, isEmpty);
-    expect(find.textContaining('料金（8ジルダ）'), findsOneWidget);
+    // 宣言できることに移動が無いので、移動しない（手動の ?set area も送らない）
+    expect(find.textContaining('「ルケルケ島」へは今は移動できません。'), findsOneWidget);
+    expect(find.text('移動する'), findsNothing);
     expect(server.posted, isEmpty);
-    await tester.tap(find.text('移動する'));
-    await _settle(tester, 60);
-    expect(server.posted, ['?set area ルケルケ島']);
     expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());

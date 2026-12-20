@@ -526,6 +526,22 @@ const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治
 /// 行動の説明に「進行ロール達成後」の宣言条件があるか。
 bool needsProgressRoll(String detail) => detail.contains('進行ロール達成後');
 
+/// 行き先へ今は移動できない理由（宣言できることの一覧にその移動が無いとき）。
+/// Bot が送った理由（[unavailable]）を先に、無ければ行動の説明の移動条件から作る。
+String travelBlockedReason(String detail, {String? unavailable}) {
+  if (unavailable != null && unavailable.trim().isNotEmpty) {
+    return unavailable.trim();
+  }
+  if (needsProgressRoll(detail)) {
+    return 'このエリアの進行ロールをすべて終えると移動できます。先に進行ロールを宣言してください。';
+  }
+  if (detail.contains('ボス討伐後')) return 'このエリアのボスを討伐すると移動できます。';
+  if (detail.contains('ボスエンカウント後')) {
+    return 'このエリアでボスと遭遇すると移動できます。';
+  }
+  return '移動の条件を満たしていないか、自動では扱えない行き先です。';
+}
+
 /// 施設の行動が、今は宣言できない理由（宣言できることの一覧に無いとき）。
 /// 説明の宣言条件と、Bot が送った理由（[unavailable] はその施設の行動の理由、[message] は全体の理由）から作る。
 String facilityBlockedReason(

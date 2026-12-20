@@ -595,11 +595,12 @@ void main() {
     testWidgets('エンカウントフェーズで案内が無くても、効果の選択・辞退・再開ができる', (tester) async {
       final declares = <Map<String, dynamic>>[];
       final commands = <String>[];
+      // 辞退を送ったら、Bot の状態が進む（次の人の番になる）
       Map<String, Object?> encounter() => {
         ..._status(),
         'activeTeam': '味方',
         'phase': 'Encounter',
-        'phaseName': 'エンカウントフェーズ',
+        'phaseName': commands.isEmpty ? 'エンカウントフェーズ' : 'エンカウントフェーズ（次の人）',
       };
       final session = sessionFor(
         encounter,
@@ -629,8 +630,12 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares, hasLength(1));
       await tester.tap(inSheet('辞退'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
       expect(commands, ['?n']);
+      // 読み直して状態が進んだら、処理中が終わる
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 100));
 
       // 処理を再開は ?battle status を送る
       if (find.byType(BottomSheet).evaluate().isEmpty) {
