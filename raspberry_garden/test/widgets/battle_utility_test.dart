@@ -73,4 +73,35 @@ void main() {
     expect(find.text('ア'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
   });
+
+  test('エネミーのアイコンは名前の絵、無ければ A・B などを除いた名前の絵', () {
+    const base = 'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/enemy/';
+    expect(enemyIconUrls('アクシスディア'), [
+      '$base%E3%82%A2%E3%82%AF%E3%82%B7%E3%82%B9%E3%83%87%E3%82%A3%E3%82%A2.webp',
+    ]);
+    expect(enemyIconUrls('ゴブリンB'), [
+      '$base${Uri.encodeComponent('ゴブリンB')}.webp',
+      '$base${Uri.encodeComponent('ゴブリン')}.webp',
+    ]);
+    expect(
+      enemyIconUrls('ゴブリン27').last,
+      '$base${Uri.encodeComponent('ゴブリン')}.webp',
+    );
+    expect(enemyIconUrls('  '), isEmpty);
+  });
+
+  testWidgets('エネミーはアイコンを読み込むまで頭文字の丸を出す', (tester) async {
+    final enemy = BattleActor.fromJson({
+      'id': 'e',
+      'name': 'ゴブリンA',
+      'team': '敵',
+      'state': '行動前',
+      'resources': [],
+      'buffs': [],
+    });
+    await tester.pumpWidget(_host(BattleUnit(actor: enemy)));
+
+    expect(find.byType(Image), findsWidgets);
+    expect(find.text('ゴ'), findsOneWidget);
+  });
 }
