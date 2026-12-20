@@ -62,6 +62,12 @@ String storageCommand(int page, String list, String item, int count) =>
 /// 装備の画面の所持品を増減する「?inv」の文章（アイテム名・増減個数）。キャラクターの今の装備ページに働く。
 String carriedItemCommand(String item, int amount) => '?inv $item $amount';
 
+/// 装備の文章の「●装備スキル」に付いているスキルの数。
+int equippedSkillCount(String text) => readListUnder(
+  text,
+  '装備スキル',
+).where((name) => isPlainName(name) && name != 'なし').length;
+
 /// 文章の「●見出し」の下の一覧（「A, B, C」の行）を読む。次の●までの行をつなげる。見出しが無ければ空。
 List<String> readListUnder(String text, String heading) {
   final lines = text.replaceAll('\r\n', '\n').split('\n');

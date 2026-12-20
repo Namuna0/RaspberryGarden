@@ -60,6 +60,9 @@ class ChatController extends ChangeNotifier {
   /// 読み直しに失敗したときの知らせ（つながらないなど）。読めたら消える。
   String? error;
 
+  /// 今いるエリアを選んでいて、キャラクターにログインしていないため読めないとき（ログインの欄を出す）。
+  bool needsLogin = false;
+
   bool _active = true;
 
   /// 表示中で、アプリが前に出ているか。隠れている間は読み直さない。表示に戻ったら、すぐ読み直す。
@@ -108,6 +111,7 @@ class ChatController extends ChangeNotifier {
     _generation++;
     _messages.clear();
     error = null;
+    needsLogin = false;
     notifyListeners();
     SharedPreferences.getInstance()
         .then((prefs) => prefs.setString(targetKey, value.name))
@@ -159,11 +163,28 @@ class ChatController extends ChangeNotifier {
             ..clear()
             ..addAll(fresh);
         }
-        if (changed || error != null) {
+        if (changed || error != null || needsLogin) {
           error = null;
+          needsLogin = false;
           notifyListeners();
         }
       } while (_refreshAgain);
+    } on ApiException catch (e) {
+      // 今いるエリアは、ログインしたキャラクターのエリア。ログインしていなければ、知らせの代わりにログインの欄を出す
+      if (_target == ChatTarget.area && e.statusCode == 409) {
+        if (!_disposed && (!needsLogin || error != null || _messages.isNotEmpty)) {
+          needsLogin = true;
+          error = null;
+          _messages.clear();
+          notifyListeners();
+        }
+        return;
+      }
+      debugPrint('refreshMessages error: $e');
+      if (!_disposed && error != e.message) {
+        error = e.message;
+        notifyListeners();
+      }
     } catch (e) {
       debugPrint('refreshMessages error: $e');
       final message = e is ApiException ? e.message : '通信できませんでした';

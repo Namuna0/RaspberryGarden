@@ -5,6 +5,7 @@ import '../controllers/chat_controller.dart';
 import '../models/command_catalog.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/character/character_login_form.dart';
 import '../widgets/chat/chat_message_list.dart';
 import '../widgets/chat/chat_target_switch.dart';
 import '../widgets/command_list_sheet.dart';
@@ -194,10 +195,16 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
             Expanded(
-              child: ChatMessageList(
-                messages: _chat.messages,
-                scrollController: _scrollCtrl,
-              ),
+              // 今いるエリアは、ログインしたキャラクターのエリア。ログインしていなければ、ここでログインする
+              child: _chat.target == ChatTarget.area && _chat.needsLogin
+                  ? _AreaLogin(
+                      session: widget.session,
+                      onLoggedIn: (_) => _chat.refreshMessages(),
+                    )
+                  : ChatMessageList(
+                      messages: _chat.messages,
+                      scrollController: _scrollCtrl,
+                    ),
             ),
           ],
         ),
@@ -227,6 +234,34 @@ class _ChatPageState extends State<ChatPage> {
       ],
     );
   }
+}
+
+/// 今いるエリアを選んでいて、ログインしていないとき：キャラクター名でログインする欄。
+class _AreaLogin extends StatelessWidget {
+  const _AreaLogin({required this.session, required this.onLoggedIn});
+
+  final AppSession session;
+  final ValueChanged<String> onLoggedIn;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: const EdgeInsets.only(top: 12, bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          decoration: descriptionCard(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '今いるエリアの会話を読むには、キャラクターにログインしてください。',
+                style: TextStyle(fontSize: 13, color: AppColors.ink),
+              ),
+              const SizedBox(height: 12),
+              CharacterLoginForm(session: session, onLoggedIn: onLoggedIn),
+            ],
+          ),
+        ),
+      );
 }
 
 /// 読み直せないときの知らせ（ほかの画面と同じ見た目）。

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/models/character_slots.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_text_view.dart';
@@ -175,6 +176,41 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('防御点'), findsNothing);
+  });
+
+  testWidgets('装備の画面は、装備スキルの数と装備できる数を見出しの横に出す（超えていれば知らせる色）', (tester) async {
+    final session = _session(
+      (req) async => _json({
+        'name': 'ゾルファ',
+        'text': '✥ページ1\n●装備\n【胴体】《傷だらけの鎧》\n●装備スキル\n斬撃, ヒール, ガード',
+        'page': 1,
+        'currentPage': 1,
+        'skillLimit': 12,
+      }),
+    );
+    await tester.pumpWidget(
+      _page(
+        session,
+        title: '装備',
+        path: '/api/character/equipment',
+        pageCommand: '?set eqppage',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('装備スキル 3/12'), findsOneWidget);
+
+    final plain = _session((req) async => _text(1));
+    await tester.pumpWidget(_page(plain));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('装備スキル 3/'), findsNothing);
+  });
+
+  test('装備スキルの数は、名前として読めるものだけ数える', () {
+    expect(equippedSkillCount('●装備スキル\n斬撃, ヒール\n●所持品\n薬草×1'), 2);
+    expect(equippedSkillCount('●装備スキル\nなし'), 0);
+    expect(equippedSkillCount('●装備\n【胴体】'), 0);
   });
 
   testWidgets('下の操作は「このページに切り替え」だけで、ほかのボタンは無い', (tester) async {

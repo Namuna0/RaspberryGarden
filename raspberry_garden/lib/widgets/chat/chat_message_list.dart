@@ -5,6 +5,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/clipboard.dart';
 import '../../utils/discord_text.dart';
 import '../../utils/format.dart';
+import '../character/character_icon.dart';
 
 /// Discord の絵文字の名前を、表示できる絵文字に置き換える。
 String normalizeDiscordText(String text) {
@@ -265,17 +266,8 @@ class _Avatar extends StatelessWidget {
         border: Border.all(color: Colors.white, width: 2),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SizedBox.expand(
-        child: iconUrl != null && iconUrl.isNotEmpty
-            ? Image.network(
-                iconUrl,
-                fit: BoxFit.cover,
-                // Web 版：外部の画像（Gyazo など）が読み込みを許可していなくても、<img> で出す
-                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
-      ),
+      // アイコンが無い・読めないときは、決まった絵（それも読めなければ頭文字）
+      child: SizedBox.expand(child: characterIconImage(iconUrl, fallback)),
     );
   }
 }

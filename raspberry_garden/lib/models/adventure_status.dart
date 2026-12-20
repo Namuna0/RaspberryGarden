@@ -127,6 +127,24 @@ class AdventureResult {
 
   /// 結果の窓に出す文章（入手の記録が無いとき）。
   String get text => describe();
+
+  /// 続けて宣言した結果（回数を決めた採取）を1つにまとめる。処理結果は「✥N回目」ごとに、記録した内容は順に並べる。
+  /// [stopped] は、決めた回数の途中で止めたときの理由（最後に出す）。
+  static AdventureResult combine(
+    List<AdventureResult> results, {
+    String stopped = '',
+  }) => AdventureResult(
+    id: results.isEmpty ? '' : results.last.id,
+    log: [
+      for (final (i, r) in results.indexed) ...[
+        if (i > 0) '',
+        '✥${i + 1}回目',
+        if (r.log.isEmpty) '処理しました。' else ...r.log,
+      ],
+      if (stopped.isNotEmpty) ...['', '✥途中で止めました', stopped],
+    ],
+    records: [for (final r in results) ...r.records],
+  );
 }
 
 /// エリアの情報（ルールブックの記載）。
@@ -526,6 +544,22 @@ const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治
 /// 行動の説明に「進行ロール達成後」の宣言条件があるか。
 bool needsProgressRoll(String detail) => detail.contains('進行ロール達成後');
 
+/// 行き先へ今は移動できない理由（宣言できることの一覧にその移動が無いとき）。
+/// Bot が送った理由（[unavailable]）を先に、無ければ行動の説明の移動条件から作る。
+String travelBlockedReason(String detail, {String? unavailable}) {
+  if (unavailable != null && unavailable.trim().isNotEmpty) {
+    return unavailable.trim();
+  }
+  if (needsProgressRoll(detail)) {
+    return 'このエリアの進行ロールをすべて終えると移動できます。先に進行ロールを宣言してください。';
+  }
+  if (detail.contains('ボス討伐後')) return 'このエリアのボスを討伐すると移動できます。';
+  if (detail.contains('ボスエンカウント後')) {
+    return 'このエリアでボスと遭遇すると移動できます。';
+  }
+  return '移動の条件を満たしていないか、自動では扱えない行き先です。';
+}
+
 /// 施設の行動が、今は宣言できない理由（宣言できることの一覧に無いとき）。
 /// 説明の宣言条件と、Bot が送った理由（[unavailable] はその施設の行動の理由、[message] は全体の理由）から作る。
 String facilityBlockedReason(
@@ -675,6 +709,12 @@ String purchaseItemName(String title) =>
 
 /// 宣言の一覧の名前が採取か（「採取・浜辺の貝殻」「採取（…）」など）。
 bool isGatheringLabel(String label) => label.trim().startsWith('採取');
+
+/// 続けて採取する回数として選べる数（1〜今日の残り回数）。サーバーが数えていなければ、1日の上限まで。
+List<int> gatherCounts(int? left, int limit) {
+  final n = (left ?? limit).clamp(0, limit);
+  return [for (var i = 1; i <= n; i++) i];
+}
 
 /// 採取の名前の、見出しを外した部分（「採取・浜辺の貝殻（…）」→「浜辺の貝殻」）。
 String gatheringTitle(String label) {

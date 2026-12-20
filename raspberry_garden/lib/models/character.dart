@@ -26,6 +26,7 @@ class CharacterText {
     this.shownPage,
     this.currentPage,
     this.defense,
+    this.skillLimit,
   });
 
   factory CharacterText.fromJson(Map<String, dynamic> json) => CharacterText(
@@ -34,6 +35,7 @@ class CharacterText {
         shownPage: (json['page'] as num?)?.toInt(),
         currentPage: (json['currentPage'] as num?)?.toInt(),
         defense: (json['defense'] as num?)?.toDouble(),
+        skillLimit: (json['skillLimit'] as num?)?.toInt(),
       );
 
   static final _pageMark = RegExp(r'✥ページ(\d+)');
@@ -49,6 +51,9 @@ class CharacterText {
 
   /// 防御点（装備の画面だけ。装備アイテムとパッシブスキルから求めた値で、アプリにだけ出す）。無ければ null。
   final double? defense;
+
+  /// 装備できるスキルの数（装備の画面だけ。レベルと特性・ライフパスなどの効果から求めた値で、アプリにだけ出す）。無ければ null。
+  final int? skillLimit;
 
   /// この文章のページ番号。Bot の答えが無ければ、文章の「✥ページN」から読む。それも無ければ null。
   int? get page {

@@ -8,6 +8,33 @@ import '../garden_popup.dart';
 /// 顔アイコンの URL の長さの上限（Bot と同じ）。
 const characterIconMaxLength = 500;
 
+/// 顔アイコンが決まっていない（または読めない）プレイヤーに出す絵。
+const defaultCharacterIconUrl =
+    'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/other/raspberry.png';
+
+/// 顔アイコンの絵。[url] が無い・読めないときは [defaultCharacterIconUrl]、それも読めなければ [fallback]。
+Widget characterIconImage(String? url, Widget fallback) {
+  final image = url?.trim() ?? '';
+  final defaultIcon = Image.network(
+    defaultCharacterIconUrl,
+    key: const ValueKey(defaultCharacterIconUrl),
+    fit: BoxFit.cover,
+    // Web 版：外部の画像が読み込みを許可していなくても、<img> で出す
+    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+    frameBuilder: (context, child, frame, synchronous) =>
+        frame == null && !synchronous ? fallback : child,
+    errorBuilder: (_, _, _) => fallback,
+  );
+  if (image.isEmpty || !isCharacterIconUrl(image)) return defaultIcon;
+  return Image.network(
+    image,
+    key: ValueKey(image),
+    fit: BoxFit.cover,
+    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+    errorBuilder: (_, _, _) => defaultIcon,
+  );
+}
+
 /// 顔アイコンに使える URL か（https で始まり、空白が無く、長すぎない）。空はアイコン無しとして使える。
 bool isCharacterIconUrl(String text) {
   final url = text.trim();
@@ -19,7 +46,7 @@ bool isCharacterIconUrl(String text) {
   return uri != null && uri.scheme == 'https' && uri.host.contains('.');
 }
 
-/// キャラクターの丸い顔アイコン。画像が無い・読めないときは名前の頭文字を出す。
+/// キャラクターの丸い顔アイコン。画像が無い・読めないときは決まった絵（それも読めなければ名前の頭文字）を出す。
 class CharacterAvatar extends StatelessWidget {
   const CharacterAvatar({
     super.key,
@@ -45,7 +72,6 @@ class CharacterAvatar extends StatelessWidget {
         ),
       ),
     );
-    final image = url?.trim() ?? '';
     return Container(
       width: size,
       height: size,
@@ -64,17 +90,7 @@ class CharacterAvatar extends StatelessWidget {
         border: Border.all(color: Colors.white, width: 2),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SizedBox.expand(
-        child: image.isNotEmpty && isCharacterIconUrl(image)
-            ? Image.network(
-                image,
-                key: ValueKey(image),
-                fit: BoxFit.cover,
-                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
-      ),
+      child: SizedBox.expand(child: characterIconImage(url, fallback)),
     );
   }
 }

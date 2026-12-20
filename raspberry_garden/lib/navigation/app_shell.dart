@@ -119,7 +119,6 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           session: session,
           active: active,
           onOpenMenu: _open,
-          onOpenBattle: () => _show(AppSection.battle),
         ),
       AppSection.areaMap => AreaMapPage(
           session: session,
@@ -154,6 +153,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           ],
           editor: StatusEditor(session),
           showIcon: true,
+          showBetaSwitch: true,
           onOpenMenu: _open,
         ),
       AppSection.inventory => CharacterTextPage(

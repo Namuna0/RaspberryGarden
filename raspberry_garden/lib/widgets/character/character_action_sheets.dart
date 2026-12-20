@@ -5,6 +5,7 @@ import '../../models/character_growth.dart';
 import '../../models/character_slots.dart';
 import '../../models/character_status_edit.dart';
 import '../../pages/character_text_page.dart';
+import '../../services/beta_test_switch.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
@@ -40,7 +41,7 @@ void _notice(BuildContext context, String text) {
 /// - 能力値：内訳（基礎・成長・ライフパス・クラス・称号・種族倍率）は自動で求める値なので変えない。
 ///   押すと成長点の割り振りを開き、成長だけを増やす（振り戻し不可。サーバーが ?set vit などで行う）
 /// - 属性値：内訳（基礎・称号・種族倍率）は自動で求める値なので押せない
-/// - リソースの最大値：?set resrate（倍率と加算）／今のリソース：?hp・?sp・?san・?mp
+/// - リソース（最大値・今の値）と特殊ステートは、宣言の処理が自動で記録するので、ここでは変えない（押せない）
 /// - 成長（レベル・経験値・決意）：?level・?exp・?det（新しい値との差を送る）
 /// - 習得称号・習得クラス・習得特性・習得スキル：見出しで足し、名前で外す（?add sta・?remove sta）
 /// - 設定クラス：習得クラスから付け外し
@@ -55,24 +56,23 @@ class StatusEditor extends CharacterEditor {
   @override
   bool canTap(CharacterTap tap) {
     final label = tap.label;
+    // βテストスイッチが OFF なら、基本・成長・習得の一覧・ディスティニースパイクは手で変えない
+    final beta = BetaTestSwitch.enabled.value;
     if (label == null) {
-      if (tap.heading == _appliedClass ||
-          tap.heading == statusAbilityHeading ||
-          statusLists.contains(tap.heading)) {
+      // 能力値は見出しのボタンだけ（各能力値の行は同じ割り振りの窓なので押せない）
+      if (tap.heading == _appliedClass || tap.heading == statusAbilityHeading) {
         return true;
       }
+      if (!beta) return false;
+      if (statusLists.contains(tap.heading)) return true;
       return tap.heading == statusSpike &&
           (tap.isHeading || readSpikeEntry(tap.value) != null);
     }
+    if (!beta) return false;
     return switch (tap.heading) {
       '基本' => statusBasicLabels.contains(label),
-      statusAbilityHeading => statusAbilityCode(label) != null,
       '成長' => statusGrowthCommands.containsKey(label),
-      'リソース' =>
-        statusResourceMaxLabels.contains(label) ||
-            statusResourceCommands.containsKey(label),
-      statusDailyHeading =>
-        statusDailyCommands.containsKey(label) || label == statusDown,
+      // リソース・特殊ステートは、宣言の処理が既存のコマンドで記録する値なので、手では変えない
       _ => false,
     };
   }
@@ -195,11 +195,6 @@ class StatusEditor extends CharacterEditor {
     String label,
     String text,
   ) {
-    StatusField integer(String name, String value) =>
-        StatusField(name, value, StatusFieldKind.integer);
-    StatusField number(String name, String value) =>
-        StatusField(name, value, StatusFieldKind.number);
-
     if (tap.heading == '基本') {
       final parts = readBasicParts(text);
       return StatusFieldsSheet(
@@ -225,57 +220,6 @@ class StatusEditor extends CharacterEditor {
       return StatusTargetSheet(
         actions: actions,
         title: label,
-        current: current,
-        command: (target) => deltaCommand(command, current, target),
-      );
-    }
-    if (statusResourceMaxLabels.contains(label)) {
-      final parts = readResourceRates(text);
-      if (parts == null) return null;
-      return StatusFieldsSheet(
-        actions: actions,
-        title: 'リソースの最大値',
-        hint: 'HP・SP・SAN・MP の倍率と加算を、まとめて設定します（?set resrate）。最大値は 元の値×倍率＋加算 です。',
-        fields: [
-          for (final (i, name) in const ['HP', 'SP', 'SAN', 'MP'].indexed)
-            number('$name倍率', parts[i]),
-          for (final (i, name) in const ['HP', 'SP', 'SAN', 'MP'].indexed)
-            integer('$name加算', parts[i + 4]),
-        ],
-        command: resourceRateCommand,
-      );
-    }
-    if (tap.heading == statusDailyHeading) {
-      if (label == statusDown) {
-        final down = readDown(tap.value);
-        return StatusCommandSheet(
-          actions: actions,
-          title: statusDown,
-          hint: down
-              ? '今は行動不能です（${tap.value}）。行動不能を解除します（?down off）。'
-              : '次の日（日本時間の午前6時）まで行動不能にします（?down on）。',
-          label: down ? '解除する' : '行動不能にする',
-          style: down ? 'primary' : 'danger',
-          command: downCommand(!down),
-        );
-      }
-      final command = statusDailyCommands[label];
-      final current = readRemaining(tap.value);
-      if (command == null || current == null) return null;
-      return StatusTargetSheet(
-        actions: actions,
-        title: '$labelの残り',
-        current: current,
-        hint: '今日の残りは $current 回です（日本時間の午前6時に戻ります）。新しい残りの回数にします。',
-        command: (target) => deltaCommand(command, current, target),
-      );
-    }
-    if (statusResourceCommands[label] case final command?) {
-      final current = readLeadingInt(tap.value);
-      if (current == null) return null;
-      return StatusTargetSheet(
-        actions: actions,
-        title: '今の$label',
         current: current,
         command: (target) => deltaCommand(command, current, target),
       );
@@ -347,6 +291,7 @@ class EquipmentEditor extends CharacterEditor {
           optionsName: '習得スキル',
           command: equippedSkillCommand,
           detail: session.database.text,
+          limit: actions.texts[equipmentPath]?.skillLimit,
         ),
       );
       return;
@@ -368,15 +313,20 @@ class EquipmentEditor extends CharacterEditor {
 class InventoryEditor extends CharacterEditor {
   const InventoryEditor();
 
+  /// βテストスイッチが OFF なら、新しく足すこと・増やすことはできない（減らす・削除だけ）。
   @override
   bool canTap(CharacterTap tap) =>
       storageListNames.contains(tap.heading) &&
       tap.label == null &&
-      (tap.isHeading || readCountEntry(tap.value) != null);
+      (tap.isHeading
+          ? BetaTestSwitch.enabled.value
+          : readCountEntry(tap.value) != null);
 
   @override
   void open(BuildContext context, CharacterActions actions, CharacterTap tap) {
     final entry = readCountEntry(tap.value);
+    final beta = BetaTestSwitch.enabled.value;
+    if (entry == null && !beta) return;
     _openSheet(
       context,
       entry == null
@@ -386,6 +336,7 @@ class InventoryEditor extends CharacterEditor {
               list: tap.heading,
               item: entry.name,
               count: entry.count,
+              decreaseOnly: !beta,
             ),
     );
   }
@@ -405,10 +356,14 @@ class _ChoiceListSheet extends StatelessWidget {
     required this.command,
     this.detail,
     this.run,
+    this.limit,
   });
 
   final CharacterActions actions;
   final String listName;
+
+  /// 付けられる数の上限（装備スキル）。null なら出さない。
+  final int? limit;
 
   /// 付け外しをサーバーの専用の処理で行うとき（設定クラス）。(名前, 付けるか) の順に渡す。null なら [command] を送る。
   final Future<void> Function(BuildContext context, List<(String, bool)> changes)? run;
@@ -420,6 +375,28 @@ class _ChoiceListSheet extends StatelessWidget {
 
   /// 名前の詳細の文章を読む。null のときは詳細を出さない。
   final Future<String?> Function(String name)? detail;
+
+  /// 上限まで付けているか（上限が分からなければ false）。
+  bool get _full => limit != null && _count() >= limit!;
+
+  /// 上限を超えて付けようとしたときの知らせ（付けない）。
+  void _refuseOverLimit(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text('$listNameは${limit}個までです'),
+      content: Text('今は${_count()}個付けています。新しく付けるには、先にほかの$listNameを外してください。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('閉じる'),
+        ),
+      ],
+    ),
+  );
+
+  /// 今付いている数（名前として読めるものだけ）。
+  int _count() =>
+      current.where((name) => isPlainName(name) && name != 'なし').length;
 
   void _info(BuildContext context, String name) =>
       showCreationDetail(context, name, detail!);
@@ -462,12 +439,21 @@ class _ChoiceListSheet extends StatelessWidget {
             onLongPress: detail == null ? null : () => _info(context, name),
             onTap: actions.busy
                 ? null
-                : () => _send(
-                    context,
-                    focused == null
-                        ? [(name, !current.contains(name))]
-                        : [(focused, false), (name, true)],
-                  ),
+                : () {
+                    // 上限まで付けているときは、新しく付けない（替えるのは数が変わらないので付けられる）
+                    if (focused == null &&
+                        !current.contains(name) &&
+                        _full) {
+                      _refuseOverLimit(context);
+                      return;
+                    }
+                    _send(
+                      context,
+                      focused == null
+                          ? [(name, !current.contains(name))]
+                          : [(focused, false), (name, true)],
+                    );
+                  },
           ),
       ],
     );
@@ -493,6 +479,18 @@ class _ChoiceListSheet extends StatelessWidget {
                       '${detail == null ? '' : '\n長押しで詳細を見られます。'}',
             style: sheetHint,
           ),
+          if (limit case final max?) ...[
+            const SizedBox(height: 6),
+            Text(
+              '$listName ${_count()}/$max'
+              '${_count() > max ? '（装備できる数を超えています）' : _count() == max ? '（上限です）' : ''}',
+              style: TextStyle(
+                color: _count() > max ? AppColors.danger : AppColors.raspberry,
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           FutureBuilder<List<String>>(
             future: options,
@@ -839,12 +837,16 @@ class _ItemCountSheet extends StatefulWidget {
     required this.count,
     this.title,
     this.command,
+    this.decreaseOnly = false,
   });
 
   final CharacterActions actions;
   final String list;
   final String item;
   final int count;
+
+  /// 減らす・削除だけ（βテストスイッチが OFF のとき）。今の個数より多くはできない。
+  final bool decreaseOnly;
 
   /// 窓の見出し（無いときは「リスト：アイテム（ページ N）」）。
   final String? title;
@@ -867,11 +869,14 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
 
   int? get _value {
     final n = int.tryParse(_target.text.trim());
-    return n == null || n < 0 ? null : n;
+    if (n == null || n < 0) return null;
+    if (widget.decreaseOnly && n > widget.count) return null;
+    return n;
   }
 
   void _step(int delta) {
-    final next = ((_value ?? widget.count) + delta).clamp(0, 99999);
+    final max = widget.decreaseOnly ? widget.count : 99999;
+    final next = ((_value ?? widget.count) + delta).clamp(0, max);
     setState(() => _target.text = '$next');
   }
 
@@ -901,7 +906,9 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '今は ${widget.count} 個です。新しい個数にします（0 にすると一覧から消えます）。',
+            widget.decreaseOnly
+                ? '今は ${widget.count} 個です。減らすか、削除できます（0 にすると一覧から消えます）。増やすことはできません。'
+                : '今は ${widget.count} 個です。新しい個数にします（0 にすると一覧から消えます）。',
             style: sheetHint,
           ),
           const SizedBox(height: 12),
@@ -931,17 +938,34 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
                 child: BattlePillButton(
                   label: '＋',
                   style: 'secondary',
-                  onTap: () => _step(1),
+                  onTap: widget.decreaseOnly &&
+                          (value ?? widget.count) >= widget.count
+                      ? null
+                      : () => _step(1),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           BattlePillButton(
-            label: value == null ? '個数を入れてください' : '$value 個にする',
+            label: value == null
+                ? (widget.decreaseOnly
+                      ? '0〜${widget.count} の個数を入れてください'
+                      : '個数を入れてください')
+                : '$value 個にする',
             style: 'primary',
             onTap: ok ? () => _submit(value) : null,
           ),
+          if (widget.decreaseOnly) ...[
+            const SizedBox(height: 8),
+            BattlePillButton(
+              label: '削除する',
+              style: 'danger',
+              onTap: widget.actions.busy || !isPlainName(widget.item)
+                  ? null
+                  : () => _submit(0),
+            ),
+          ],
         ],
       ),
     );

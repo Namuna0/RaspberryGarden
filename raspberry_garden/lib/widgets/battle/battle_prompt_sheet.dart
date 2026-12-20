@@ -67,6 +67,14 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
     ];
   }
 
+  /// 宣言の確認の文章を、スキルの詳細と同じ囲み（装飾した書き方）で出すか。詳細が別にあれば、そちらを囲みで出す。
+  bool get _declarationCard {
+    final prompt = widget.prompt;
+    return prompt.kind == 'declaration' &&
+        prompt.detail.isEmpty &&
+        prompt.text.isNotEmpty;
+  }
+
   void _submitText() {
     final text = _textCtrl.text.trim();
     if (text.isEmpty) return;
@@ -131,7 +139,12 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                     const SizedBox(height: 8),
                     DataCard(text: prompt.detail, maxHeight: textMax),
                   ],
-                  if (prompt.text.isNotEmpty) ...[
+                  // 宣言の確認（スキルと処理予定）は、詳細が別に無ければ、文章をスキルの詳細と同じ囲みで出す。
+                  if (_declarationCard) ...[
+                    const SizedBox(height: 8),
+                    DataCard(text: prompt.text, maxHeight: textMax),
+                  ],
+                  if (prompt.text.isNotEmpty && !_declarationCard) ...[
                     const SizedBox(height: 8),
                     Container(
                       width: double.infinity,

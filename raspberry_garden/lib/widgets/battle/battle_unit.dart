@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
+import '../character/character_icon.dart';
 import 'battle_cue.dart';
 import 'battle_events.dart';
 import 'battle_dice.dart';
@@ -27,8 +28,23 @@ const _heal = Color(0xFF2E9C73);
 const _impactPhysical = Color(0xFFE5303A);
 const _impactMagic = Color(0xFF2F7BEA);
 
+/// エネミーのアイコンの置き場所（「エネミー名.webp」）。
+const enemyImageBase = 'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/enemy/';
+
+/// エネミーのアイコンの URL（試す順）。同じエネミーが複数いると、Bot は名前の後ろに
+/// 「A」「B」…（27体目からは番号）を付けるので、その名前の絵が無ければ、付けた文字を除いた名前の絵を使う。
+List<String> enemyIconUrls(String name) {
+  final full = name.trim();
+  if (full.isEmpty) return const [];
+  final base = full.replaceFirst(RegExp(r'(?:[A-Z]|[0-9]+)$'), '');
+  return [
+    for (final n in {full, base})
+      if (n.isNotEmpty) '$enemyImageBase${Uri.encodeComponent(n)}.webp',
+  ];
+}
+
 /// 戦場の1体（丸い肖像・名前・資源のゲージ）。エネミーは紫、味方は苺色。
-/// 味方は Discord のアイコンを出し、アイコンが無いときは頭文字の丸にする。
+/// 味方は Discord のアイコン、エネミーはエネミーのアイコンを出し、アイコンが無いときは頭文字の丸にする。
 /// 資源（HP・SAN・SP・MP の順）は、持っているものをすべて2列のゲージで出す。
 class BattleUnit extends StatelessWidget {
   const BattleUnit({
@@ -469,7 +485,7 @@ class _ImpactPainter extends CustomPainter {
 }
 
 /// 丸い肖像。行動できる人は金色に光り、味方には小さなハートを付ける。
-/// 味方の肖像は Discord のアイコン。読めないときや無いときは頭文字の丸。
+/// 味方の肖像は Discord のアイコン。プレイヤーは、無い・読めないときは決まった絵。それも読めなければ頭文字の丸。
 class _Portrait extends StatelessWidget {
   const _Portrait({
     required this.actor,
@@ -496,7 +512,29 @@ class _Portrait extends StatelessWidget {
         ),
       ),
     );
-    final iconUrl = enemy ? null : actor.iconUrl;
+    final iconUrls = enemy
+        ? enemyIconUrls(actor.name)
+        : [
+            if (actor.iconUrl?.trim() case final url? when url.isNotEmpty) url,
+            // プレイヤーのアイコンが決まっていない・読めないときは、決まった絵
+            if (!actor.isNpc) defaultCharacterIconUrl,
+          ];
+    // 後ろの候補から順に、読めなかったときの代わりにする（どれも読めなければ頭文字の丸）
+    Widget icon = initial;
+    for (final url in iconUrls.reversed) {
+      final otherwise = icon;
+      icon = Image.network(
+        url,
+        key: ValueKey(url),
+        fit: BoxFit.cover,
+        // Web 版：外部の画像が読み込みを許可していなくても、<img> で出す
+        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+        // 読み込むまでは頭文字の丸を出しておく
+        frameBuilder: (context, child, frame, synchronous) =>
+            frame == null && !synchronous ? initial : child,
+        errorBuilder: (context, error, stackTrace) => otherwise,
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -525,17 +563,7 @@ class _Portrait extends StatelessWidget {
               ),
             ],
           ),
-          child: iconUrl == null
-              ? initial
-              : ClipOval(
-                  child: Image.network(
-                    iconUrl,
-                    fit: BoxFit.cover,
-                    // Web 版：外部の画像が読み込みを許可していなくても、<img> で出す
-                    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-                    errorBuilder: (context, error, stackTrace) => initial,
-                  ),
-                ),
+          child: iconUrls.isEmpty ? initial : ClipOval(child: icon),
         ),
         if (actor.mine)
           Positioned(

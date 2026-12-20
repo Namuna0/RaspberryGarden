@@ -6,8 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
+import 'package:raspberry_garden/pages/battle_page.dart';
+import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
+import 'package:raspberry_garden/widgets/data/data_card.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
@@ -105,6 +108,10 @@ const Map<String, Object?> _shell = {
   'lists': ['装備', '貴重品', 'レシピ', '道具', '素材', '農業', 'ハウジング'],
 };
 
+/// 宣言の確認の窓で、スキルの詳細と同じ囲みに出した文章。
+Finder _card(String text) =>
+    find.byWidgetPredicate((w) => w is DataCard && w.text == text);
+
 Map<String, Object?> _oneShot(
   String label, {
   bool area = true,
@@ -128,7 +135,14 @@ Map<String, Object?> _oneShot(
 class _Server {
   Map<String, Object?> adventure = _adventure();
   List<Map<String, Object?>> choices = _choices();
+
+  /// 今日の採取の残り回数（null なら数えていない）。
+  int? gatherLeft;
+  Map<String, String> unavailable = {};
   String choicesMessage = '';
+
+  /// 戦況（/api/battle/status）。冒険の画面の中で出す戦闘が読む。
+  Map<String, Object?> battle = {'inCombat': false, 'actors': <Object>[]};
 
   /// 宣言できることを読んだ回数。
   int choiceReads = 0;
@@ -168,7 +182,16 @@ class _Server {
                   }, status: adventureStatus);
           case '/api/adventure/choices':
             choiceReads++;
-            return _json({'choices': choices, 'message': choicesMessage});
+            return _json({
+              'choices': choices,
+              'message': choicesMessage,
+              'gatherLeft': gatherLeft,
+              'gatherLimit': 5,
+              'unavailable': [
+                for (final e in unavailable.entries)
+                  {'label': e.key, 'reason': e.value},
+              ],
+            });
           case '/api/adventure/command':
             final command =
                 (jsonDecode(req.body) as Map<String, dynamic>)['message']
@@ -224,6 +247,8 @@ class _Server {
             return _json({'ok': true});
           case '/api/adventure/log':
             return _json({'channel': 'アルゼーペン', 'messages': messages});
+          case '/api/battle/status':
+            return _json(battle);
           default:
             return _json(null, status: 404);
         }
@@ -304,7 +329,7 @@ void main() {
     expect(server.sent, ['?dec 《ヒール》']);
     // 宣言の確認は窓で開く
     expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('《ヒール》を宣言します。'), findsOneWidget);
+    expect(_card('《ヒール》を宣言します。'), findsOneWidget);
 
     await tester.tap(find.text('宣言'));
     await _settle(tester);
@@ -336,7 +361,7 @@ void main() {
     await tester.tap(find.text('《ヒール》'));
     // 以前は送ってから 0.25 秒待って読み直していた。今は返事のすぐ後に読み直す
     await _settle(tester, 4);
-    expect(find.text('《ヒール》を宣言します。'), findsOneWidget);
+    expect(_card('《ヒール》を宣言します。'), findsOneWidget);
 
     await tester.tap(find.text('宣言'));
     await _settle(tester, 4);
@@ -408,7 +433,7 @@ void main() {
     await tester.tap(gather);
     await _settle(tester);
     // 1回目は、いつもどおり宣言の確認の窓で宣言する
-    expect(find.text('採取・浜辺の貝殻を宣言します。'), findsOneWidget);
+    expect(_card('採取・浜辺の貝殻を宣言します。'), findsOneWidget);
     await tester.tap(find.text('宣言'));
     await _settle(tester);
     expect(server.sent, ['?dec 採取・浜辺の貝殻', '?y']);
@@ -451,7 +476,7 @@ void main() {
     await _settle(tester, 10);
     // 宣言の確認は手元で、Bot の案内と同じ窓（宣言・取消）。処理予定（Bot が一覧と一緒に送ったもの）を出す
     expect(find.byType(BattlePromptSheet), findsOneWidget);
-    expect(find.text('ゾルファ：宿泊・酒場宿\n対象：ゾルファ'), findsOneWidget);
+    expect(_card('ゾルファ：宿泊・酒場宿\n対象：ゾルファ'), findsOneWidget);
     // 取消はサーバーに何も送らない
     await tester.tap(find.text('取消'));
     await _settle(tester, 10);
@@ -670,6 +695,9 @@ void main() {
 
     await tester.tap(find.text('浜辺の貝殻'));
     await _settle(tester, 10);
+    // 採取は、まず続けて採取する回数を選ぶ
+    await tester.tap(find.text('1回'));
+    await _settle(tester, 10);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     expect(server.declares.length, 1);
@@ -711,6 +739,68 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('採取は回数を決めて続けて宣言し、結果はまとめて出す。回数を使い切ったら途中で止める', (tester) async {
+    final server = _Server()
+      ..choices = [
+        _oneShot(
+          '採取・浜辺の貝殻',
+          preview: 'ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉',
+        ),
+      ]
+      ..gatherLeft = 3;
+    server.onDeclare = (body) {
+      final n = server.declares.length;
+      server.gatherLeft = 3 - n;
+      // 2回目で回数を使い切る（3回目は宣言できない）
+      if (n == 2) {
+        server.choices = [];
+        server.unavailable = {'採取・浜辺の貝殻': '今日の採取は5回まで行いました。'};
+      }
+      return {
+        'status': 'done',
+        'log': ['ゾルファ：浜辺の貝殻 $n回目の判定'],
+        'records': ['ゾルファ：記録$n'],
+        'resultId': '$n',
+      };
+    };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('浜辺の貝殻'));
+    await _settle(tester, 10);
+    // 選べるのは今日の残り回数まで
+    expect(find.textContaining('今日の残り3/5回'), findsOneWidget);
+    expect(find.text('3回'), findsOneWidget);
+    expect(find.text('4回'), findsNothing);
+    await tester.tap(find.text('3回'));
+    await _settle(tester, 10);
+    // 宣言の確認は、スキルの詳細と同じ囲みで出し、選んだ回数も添える
+    expect(
+      _card('ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉\n採取する回数：3回'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 40);
+    // 確認は1回だけで続けて宣言し、使い切ったところで止める
+    expect(server.declares.length, 2);
+    expect(server.sent, isEmpty);
+    expect(find.text('処理結果'), findsOneWidget);
+    expect(find.textContaining('✥1回目'), findsOneWidget);
+    expect(find.textContaining('✥2回目'), findsOneWidget);
+    expect(find.textContaining('3回目：今日の採取は5回まで行いました。'), findsOneWidget);
+    expect(find.textContaining('ゾルファ：記録1\nゾルファ：記録2'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('記録先を「あとで記録する」にした入手は記録待ちに残り、「入手を記録する」から記録できる', (tester) async {
     final server = _Server()..choices = [_oneShot('採取・浜辺の小石')];
     server.onDeclare = (body) {
@@ -731,6 +821,9 @@ void main() {
     await _settle(tester, 10);
 
     await tester.tap(find.text('浜辺の小石'));
+    await _settle(tester, 10);
+    // 採取は、まず続けて採取する回数を選ぶ
+    await tester.tap(find.text('1回'));
     await _settle(tester, 10);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
@@ -892,7 +985,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》', '?s 12', '?s 古い祠']);
-    expect(find.text('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
+    expect(_card('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -928,43 +1021,57 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('戦闘中はバトルの画面へ案内する', (tester) async {
-    final server = _Server()..adventure = _adventure(battle: true);
-    var opened = 0;
+  /// 戦闘中の戦況（冒険の画面の中で出す戦場）。
+  Map<String, Object?> inCombat() => {
+    'inCombat': true,
+    'started': true,
+    'area': 'アルゼーペン近郊',
+    'turn': 1,
+    'activeTeam': '敵',
+    'actors': [
+      {'id': 'A', 'name': 'ゾルファ', 'team': '味方', 'mine': true, 'resources': []},
+      {'id': 'E', 'name': 'スライム', 'team': '敵', 'isNpc': true, 'resources': []},
+    ],
+    'events': <Object>[],
+    'lastEventSeq': 1,
+  };
+
+  testWidgets('戦闘中は、画面を移らずに、冒険の画面の中で戦場を出す', (tester) async {
+    final server = _Server()
+      ..adventure = _adventure(battle: true)
+      ..battle = inCombat();
     await tester.pumpWidget(
-      MaterialApp(
-        home: AdventurePage(
-          session: server.session(),
-          onOpenBattle: () => opened++,
-        ),
-      ),
+      MaterialApp(home: AdventurePage(session: server.session())),
     );
     await _settle(tester, 10);
 
-    expect(find.text('戦闘が始まっています'), findsOneWidget);
+    expect(find.byType(BattlePage), findsOneWidget);
+    expect(find.byType(BattleField), findsOneWidget);
+    expect(find.text('スライム'), findsOneWidget);
     expect(find.text('宣言できること'), findsNothing);
     expect(server.choiceReads, 0);
-    await tester.tap(find.text('バトルへ'));
-    expect(opened, 1);
+
+    // 戦闘が終わって閉じられたら、冒険の画面に戻って、宣言できることを読み直す
+    server
+      ..battle = {'inCombat': false, 'actors': <Object>[]}
+      ..adventure = _adventure();
+    await tester.pump(const Duration(seconds: 3));
+    await _settle(tester, 10);
+    expect(find.byType(BattlePage), findsNothing);
+    expect(server.choiceReads, greaterThan(0));
 
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('自分の操作で戦闘が始まったら、バトルの画面へ移る', (tester) async {
-    final server = _Server();
+  testWidgets('自分の操作で戦闘が始まったら、画面を移らずに戦場を出す', (tester) async {
+    final server = _Server()..battle = inCombat();
     server.onCommand = (command) {
       if (command == '?dec 《ヒール》') {
         server.adventure = _adventure(battle: true);
       }
     };
-    var opened = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: AdventurePage(
-          session: server.session(),
-          onOpenBattle: () => opened++,
-        ),
-      ),
+      MaterialApp(home: AdventurePage(session: server.session())),
     );
     await _settle(tester, 10);
 
@@ -973,7 +1080,8 @@ void main() {
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
-    expect(opened, 1);
+    expect(find.byType(BattlePage), findsOneWidget);
+    expect(find.text('スライム'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -995,7 +1103,7 @@ void main() {
     await tester.tap(find.text('宿泊'));
     await _settle(tester, 120);
     expect(server.sent, ['?dec 宿泊・酒場宿（50ジルダ）']);
-    expect(find.text('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
+    expect(_card('宿泊・酒場宿（50ジルダ）を宣言します。'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -1269,7 +1377,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('宣言の一覧に無い行き先は、確かめてから手動で ?set area を送る', (tester) async {
+  testWidgets('宣言の一覧に無い行き先（条件を満たしていない）へは移動せず、理由だけ出す', (tester) async {
     final server = _Server()..adventure = portTown();
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
@@ -1282,13 +1390,10 @@ void main() {
     await _settle(tester, 10);
     await tester.tap(find.text('ルケルケ島'));
     await _settle(tester, 60);
-    // 宣言できることに移動が無いので、手動の移動を確かめる
-    expect(server.sent, isEmpty);
-    expect(find.textContaining('料金（8ジルダ）'), findsOneWidget);
+    // 宣言できることに移動が無いので、移動しない（手動の ?set area も送らない）
+    expect(find.textContaining('「ルケルケ島」へは今は移動できません。'), findsOneWidget);
+    expect(find.text('移動する'), findsNothing);
     expect(server.posted, isEmpty);
-    await tester.tap(find.text('移動する'));
-    await _settle(tester, 60);
-    expect(server.posted, ['?set area ルケルケ島']);
     expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());

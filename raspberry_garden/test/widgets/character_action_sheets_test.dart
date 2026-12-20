@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/models/character.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
+import 'package:raspberry_garden/services/beta_test_switch.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/character/character_action_sheets.dart';
@@ -47,13 +48,14 @@ CharacterActions _actions(
   required Map<String, String> texts,
   bool onCurrentPage = true,
   bool busy = false,
+  int? skillLimit,
 }) => CharacterActions(
   busy: busy,
   page: 2,
   onCurrentPage: onCurrentPage,
   texts: {
     for (final e in texts.entries)
-      e.key: CharacterText(name: 'ゾルファ', text: e.value),
+      e.key: CharacterText(name: 'ゾルファ', text: e.value, skillLimit: skillLimit),
   },
   send: (command) async => sent.add(command),
 );
@@ -189,6 +191,43 @@ void main() {
     await tester.enterText(find.byType(TextField), '0');
     await tester.pump();
     await tester.tap(find.text('0 個にする'));
+    await tester.pumpAndSettle();
+    expect(sent.last, '?stgp 2 装備 鉄剣 -1');
+  });
+
+  testWidgets('βテストスイッチが OFF なら、所有品は足せず、減らす・削除だけできる', (tester) async {
+    BetaTestSwitch.enabled.value = false;
+    addTearDown(() => BetaTestSwitch.enabled.value = true);
+    final sent = <String>[];
+    await tester.pumpWidget(
+      _host(
+        _inventory,
+        const InventoryEditor(),
+        _actions(sent, texts: {inventoryPath: _inventory}),
+      ),
+    );
+    // 一覧の見出し（新しく入れる）は押せない
+    await tester.tap(find.text('道具'));
+    await tester.pumpAndSettle();
+    expect(find.text('道具に入れる（ページ 2）'), findsNothing);
+
+    await tester.tap(find.text('薬草×3'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('増やすことはできません'), findsOneWidget);
+    // 今の個数より多くはできない
+    expect(tester.widget<BattlePillButton>(find.widgetWithText(BattlePillButton, '＋')).onTap, isNull);
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.pump();
+    expect(find.text('5 個にする'), findsNothing);
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    await tester.tap(find.text('1 個にする'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?stgp 2 素材 薬草 -2']);
+
+    await tester.tap(find.text('鉄剣×1 10/10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('削除する'));
     await tester.pumpAndSettle();
     expect(sent.last, '?stgp 2 装備 鉄剣 -1');
   });
@@ -379,6 +418,31 @@ void main() {
     await tester.tap(find.widgetWithText(BattlePillButton, '治癒'));
     await tester.pumpAndSettle();
     expect(sent, ['?add eqp 装備スキル 治癒']);
+  });
+
+  testWidgets('装備スキルが上限まで付いていれば、新しく付けずに知らせる（外すのはできる）', (tester) async {
+    final sent = <String>[];
+    await tester.pumpWidget(
+      _host(
+        _equipment,
+        EquipmentEditor(_session()),
+        _actions(sent, texts: {equipmentPath: _equipment}, skillLimit: 1),
+      ),
+    );
+
+    await tester.tap(find.text('装備スキル'));
+    await tester.pumpAndSettle();
+    expect(find.text('装備スキル 1/1（上限です）'), findsOneWidget);
+    await tester.tap(find.widgetWithText(BattlePillButton, '治癒'));
+    await tester.pumpAndSettle();
+    expect(find.text('装備スキルは1個までです'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    // 付いているものは外せる
+    await tester.tap(find.widgetWithText(BattlePillButton, '火球'));
+    await tester.pumpAndSettle();
+    expect(sent, ['?remove eqp 装備スキル 火球']);
   });
 
   testWidgets('所持品は、アイテムを押すとその数を変え、見出しで新しいアイテムを入れる（?inv）', (tester) async {

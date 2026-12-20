@@ -164,6 +164,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('戦闘の結果で閉じると、確かめずに閉じて、戻した記録を窓で見せる', (tester) async {
+    Map<String, Object?> status = {
+      ..._status(),
+      'resultPhase': true,
+      'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
+    };
+    final closes = <Map<String, dynamic>>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.url.path != '/api/battle/close') return _json(status);
+          closes.add(jsonDecode(req.body) as Map<String, dynamic>);
+          status = {'inCombat': false, 'actors': <Object>[]};
+          return _json({
+            'message': 'このチャンネルの戦闘管理を終了しました。\n'
+                '✥試しの戦闘のため、HP・SP・SAN・MP と状態を戦闘前の値に戻しました\n'
+                '?hp 18\n【キャラクター】ゾルファ',
+          });
+        }),
+      ),
+      userId: 'U1',
+    );
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    if (find.byType(BottomSheet).evaluate().isEmpty) {
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    }
+    expect(find.text('戦闘は終了しています。'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('閉じる')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('緊急停止しますか？'), findsNothing);
+    expect(closes.single, {'appUserId': 'U1'});
+    expect(find.textContaining('戦闘前の値に戻しました'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('敵が続けて行動したときは、行動ごとに順に演出を出す', (tester) async {
     var status = _status();
     final session = AppSession(
@@ -499,6 +543,189 @@ void main() {
       }
       return {'status': 'done', 'actor': 'ゾルファ', 'skill': '斬撃'};
     }
+
+    testWidgets('進行ロールの途中の戦闘の結果では、次へ進む（?y）で残りの進行に進む', (tester) async {
+      final commands = <String>[];
+      final session = sessionFor(
+        () => {
+          ..._status(),
+          'resultPhase': true,
+          'continues': true,
+          'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
+        },
+        [],
+        commands,
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(inSheet('探索を終了'), findsOneWidget);
+      expect(inSheet('閉じる'), findsNothing);
+      await tester.tap(inSheet('次へ進む'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?y']);
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('進行の途中の戦闘でドロップがあれば、次へ進むで記録先を選び、同じ流れで次の進行に進む', (tester) async {
+      final commands = <String>[];
+      final posts = <Map<String, dynamic>>[];
+      Map<String, Object?> status = {
+        ..._status(),
+        'resultPhase': true,
+        'continues': true,
+        'result': {
+          'headline': 'エネミーを全て撃破しました。',
+          'loot': [
+            {'name': '人肉', 'count': 2},
+          ],
+          'records': <String>[],
+        },
+        'gains': [
+          {
+            'item': '人肉',
+            'count': 2,
+            'lists': ['装備', '素材'],
+          },
+        ],
+      };
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            if (req.url.path == '/api/battle/command') {
+              commands.add((jsonDecode(req.body) as Map<String, dynamic>)['message'] as String);
+              return _json({'ok': true});
+            }
+            if (req.url.path == '/api/character/gain') {
+              posts.add(jsonDecode(req.body) as Map<String, dynamic>);
+              status = {...status, 'gains': <Map<String, Object?>>[]};
+              return _json({
+                'ok': true,
+                'message': '',
+                'record': '?stg 素材 人肉 2\n人肉×0 → 2',
+                'gains': <Map<String, Object?>>[],
+              });
+            }
+            return _json(status);
+          }),
+        ),
+        userId: 'U1',
+      );
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      await tester.tap(inSheet('次へ進む'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      // まだ進まずに、記録先を選ぶ窓を出す
+      expect(commands, isEmpty);
+      expect(find.textContaining('入手：人肉×2'), findsOneWidget);
+      await tester.tap(inSheet('素材'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(posts.single['list'], '素材');
+      // 記録した内容と「次へ進む」を同じ窓で見せ、押したら進む
+      expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
+      expect(commands, isEmpty);
+      await tester.tap(inSheet('次へ進む'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?y']);
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('参加済みなら、始まる前の操作に参加のボタンを出さない', (tester) async {
+      final commands = <String>[];
+      final session = sessionFor(
+        () => {..._status(), 'started': false, 'isHost': true, 'phase': ''},
+        [],
+        commands,
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(inSheet('参加'), findsNothing);
+      expect(inSheet('戦闘開始'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('エンカウントフェーズで案内が無くても、効果の選択・辞退・再開ができる', (tester) async {
+      final declares = <Map<String, dynamic>>[];
+      final commands = <String>[];
+      // 辞退を送ったら、Bot の状態が進む（次の人の番になる）
+      Map<String, Object?> encounter() => {
+        ..._status(),
+        'activeTeam': '味方',
+        'phase': 'Encounter',
+        'phaseName': commands.isEmpty ? 'エンカウントフェーズ' : 'エンカウントフェーズ（次の人）',
+      };
+      final session = sessionFor(
+        encounter,
+        declares,
+        commands,
+        onDeclare: (_) => {
+          'status': 'need',
+          'actor': 'ゾルファ',
+          'need': {
+            'kind': 'skill',
+            'title': '使用するスキルを選択してください。',
+            'choices': <Object>[],
+            'decline': '辞退',
+          },
+        },
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(inSheet('効果を選択'), findsOneWidget);
+      expect(inSheet('辞退'), findsOneWidget);
+      expect(inSheet('処理を再開'), findsOneWidget);
+
+      // 効果の一覧で辞退すると、案内が届いていなくても Bot に辞退（?n）を送る
+      await tester.tap(inSheet('効果を選択'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(declares, hasLength(1));
+      await tester.tap(inSheet('辞退'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?n']);
+      // 読み直して状態が進んだら、処理中が終わる
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // 処理を再開は ?battle status を送る
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      await tester.tap(inSheet('処理を再開'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(commands, ['?n', '?battle status']);
+      // 返事待ちの時間を過ぎるまで進めて、残りのタイマーを終わらせる
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('スキルと対象を手元で選び、取消は送らず、宣言は1回で送る', (tester) async {
       final declares = <Map<String, dynamic>>[];

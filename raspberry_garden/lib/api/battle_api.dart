@@ -26,6 +26,12 @@ class BattleApi {
     return WipeRollOutcome.fromJson(data);
   }
 
+  /// 戦闘を閉じる（?battle close）。閉じた結果の表示を返す（試しの戦闘では、HP などと状態を戦闘前に戻した記録も入る）。
+  Future<String> close({required String appUserId}) async {
+    final data = await _api.post('/api/battle/close', {'appUserId': appUserId}) as Map<String, dynamic>;
+    return data['message']?.toString() ?? '';
+  }
+
   /// バトルの宣言。足りない入力・処理予定を聞くだけなら、サーバーの状態は変わらない（confirm のときだけ宣言する）。
   Future<BattleDeclareOutcome> declare(BattleDeclareRequest request, {required String appUserId}) async {
     final data = await _api.post('/api/battle/declare', {'appUserId': appUserId, ...request.toJson()}) as Map<String, dynamic>;

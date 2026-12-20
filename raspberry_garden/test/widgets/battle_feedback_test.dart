@@ -156,13 +156,13 @@ void main() {
     Future<void> show(List<BattleCallout> callouts) =>
         tester.pumpWidget(_host(BattleUnit(actor: withIcon, callouts: callouts)));
     await show(const []);
-    final image = tester.state(find.byType(Image));
+    final image = tester.state(find.byType(Image).first);
     // 攻撃を受けて揺れる
     await show(const [
       BattleCallout(id: 1, text: '', tone: BattleTone.neutral, actorId: 'p1', impact: BattleImpact.physical, amount: 5),
     ]);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.state(find.byType(Image)), same(image));
+    expect(tester.state(find.byType(Image).first), same(image));
     // 揺れが終わり、演出の動きに変わる
     await show(const [
       BattleCallout(
@@ -174,11 +174,11 @@ void main() {
       ),
     ]);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.state(find.byType(Image)), same(image));
+    expect(tester.state(find.byType(Image).first), same(image));
     // 演出が終わって元に戻る
     await show(const []);
     await tester.pumpAndSettle();
-    expect(tester.state(find.byType(Image)), same(image));
+    expect(tester.state(find.byType(Image).first), same(image));
   });
 
   testWidgets('資源の並びは HP・SAN ／ SP・MP（Bot の返す順が違っても）', (tester) async {

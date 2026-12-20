@@ -390,4 +390,18 @@ void main() {
     expect(isPurchaseQuantity('a'), isFalse);
     expect(purchaseItemName('ポーション×3'), 'ポーション');
   });
+
+  test('移動できない理由：Bot の理由を先に、無ければ移動条件（進行ロール・ボス）から作る', () {
+    expect(
+      travelBlockedReason('移動条件：進行ロール達成後\nルケルケ島'),
+      contains('進行ロールをすべて終えると移動できます'),
+    );
+    expect(travelBlockedReason('移動条件：ボス討伐後'), contains('ボスを討伐すると'));
+    expect(travelBlockedReason('移動条件：ボスエンカウント後'), contains('ボスと遭遇すると'));
+    expect(
+      travelBlockedReason('移動条件：進行ロール達成後', unavailable: 'ジルダが足りません。'),
+      'ジルダが足りません。',
+    );
+    expect(travelBlockedReason(''), contains('移動の条件を満たしていない'));
+  });
 }
