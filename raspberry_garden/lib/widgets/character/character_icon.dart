@@ -25,11 +25,7 @@ Widget characterIconImage(String? url, Widget fallback) {
         frame == null && !synchronous ? fallback : child,
     errorBuilder: (_, _, _) => fallback,
   );
-  if (image.isEmpty ||
-      !isCharacterIconUrl(image) ||
-      isDiscordDefaultAvatarUrl(image)) {
-    return defaultIcon;
-  }
+  if (image.isEmpty || !isCharacterIconUrl(image)) return defaultIcon;
   return Image.network(
     image,
     key: ValueKey(image),
@@ -40,10 +36,6 @@ Widget characterIconImage(String? url, Widget fallback) {
 }
 
 /// 顔アイコンに使える URL か（https で始まり、空白が無く、長すぎない）。空はアイコン無しとして使える。
-/// Discord の既定のアイコン（アイコンを設定していないメンバーの絵）の URL か。そのときは [defaultCharacterIconUrl] を出す。
-bool isDiscordDefaultAvatarUrl(String url) =>
-    url.contains('/embed/avatars/');
-
 bool isCharacterIconUrl(String text) {
   final url = text.trim();
   if (url.isEmpty) return true;
