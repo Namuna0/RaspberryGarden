@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
+import '../character/character_icon.dart';
 import 'battle_cue.dart';
 import 'battle_events.dart';
 import 'battle_dice.dart';
@@ -484,7 +485,7 @@ class _ImpactPainter extends CustomPainter {
 }
 
 /// 丸い肖像。行動できる人は金色に光り、味方には小さなハートを付ける。
-/// 味方の肖像は Discord のアイコン。読めないときや無いときは頭文字の丸。
+/// 味方の肖像は Discord のアイコン。プレイヤーは、無い・読めないときは決まった絵。それも読めなければ頭文字の丸。
 class _Portrait extends StatelessWidget {
   const _Portrait({
     required this.actor,
@@ -513,7 +514,11 @@ class _Portrait extends StatelessWidget {
     );
     final iconUrls = enemy
         ? enemyIconUrls(actor.name)
-        : [if (actor.iconUrl != null) actor.iconUrl!];
+        : [
+            if (actor.iconUrl?.trim() case final url? when url.isNotEmpty) url,
+            // プレイヤーのアイコンが決まっていない・読めないときは、決まった絵
+            if (!actor.isNpc) defaultCharacterIconUrl,
+          ];
     // 後ろの候補から順に、読めなかったときの代わりにする（どれも読めなければ頭文字の丸）
     Widget icon = initial;
     for (final url in iconUrls.reversed) {
