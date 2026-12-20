@@ -449,6 +449,7 @@ class _AdventurePageState extends State<AdventurePage>
       'option' => '使用方法',
       'rollMode' => '判定方法',
       'quantity' => '購入する数',
+      'gatherCount' => '採取する回数',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -514,6 +515,8 @@ class _AdventurePageState extends State<AdventurePage>
   /// 1回で宣言できないもの（レシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
   /// 宣言を終えたら、結果（判定の成否・入手と、データベースに記録した内容）を窓で見せる。
   /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
+  /// 採取は、先に続けて宣言する回数（今日の残り回数まで）を選んでもらい、確認のあと、その回数だけ続けて宣言する。
+  /// 途中で宣言できなくなったら（回数を使い切った・ジルダが足りないなど）そこで止め、結果はまとめて窓で見せる。
   Future<void> _declare(String label, {bool quick = false}) async {
     if (isGatheringLabel(label)) _repeatGather = label;
     _lastDeclared = label;
@@ -529,6 +532,8 @@ class _AdventurePageState extends State<AdventurePage>
     final request = AdventureDeclareRequest(label);
     final picks = <String>[];
     AdventureDeclareOutcome? done;
+    final results = <AdventureResult>[];
+    var stopped = '';
     Future<bool> ask(AdventureNeed need) async {
       final answer = await _askNeed(need);
       if (answer == null || !mounted) return false;
@@ -538,6 +543,29 @@ class _AdventurePageState extends State<AdventurePage>
     }
 
     try {
+      // 採取は、続けて宣言する回数を先に聞く（残りが1回なら聞かない）
+      var times = 1;
+      if (!quick && isGatheringLabel(label)) {
+        final limit = _choices?.gatherLimit ?? defaultGatherLimit;
+        final left = _choices?.gatherLeft;
+        final counts = gatherCounts(left, limit);
+        if (counts.length > 1) {
+          final need = AdventureNeed(
+            kind: 'gatherCount',
+            title: left == null
+                ? '続けて採取する回数を選択してください。'
+                : '続けて採取する回数を選択してください（今日の残り$left/$limit回）。',
+            choices: [
+              for (final c in counts)
+                AdventureNeedChoice(value: '$c', label: '$c回'),
+            ],
+          );
+          final answer = await _askNeed(need);
+          if (answer == null || !mounted) return;
+          times = int.tryParse(answer.values.firstOrNull ?? '') ?? 1;
+          picks.add(_pickText(need, answer));
+        }
+      }
       // 購入は、買う数を先に聞く（料金と入手する数を掛けて、1回で買う）
       if (isPurchaseLabel(label) &&
           !await ask(
@@ -603,10 +631,34 @@ class _AdventurePageState extends State<AdventurePage>
         if (await askLocal(local) != '?y' || !mounted) return;
       }
       done = await _submitDeclaration(request);
+      if (done != null) results.add(done.result);
+      // 2回目からは確認を出さずに、同じ入力で続けて宣言する
+      for (var i = 2; done != null && i <= times && mounted; i++) {
+        if (_status?.battle ?? false) break;
+        if (_declarationOf(label) == null) {
+          stopped =
+              '$i回目：${_choices?.unavailable[label] ?? 'もう宣言できません。'}';
+          break;
+        }
+        // 「N回振って選ぶ」の選んだ判定は、その回だけのもの
+        request.rollPick = null;
+        done = await _submitDeclaration(request);
+        if (done == null) {
+          stopped = '$i回目：宣言できませんでした。';
+          break;
+        }
+        results.add(done.result);
+      }
     } finally {
       _endLocal();
     }
-    if (done != null && mounted) await _showResult(done.result, reuse: quick);
+    if (results.isEmpty || !mounted) return;
+    await _showResult(
+      results.length == 1 && stopped.isEmpty
+          ? results.single
+          : AdventureResult.combine(results, stopped: stopped),
+      reuse: quick,
+    );
   }
 
   @override

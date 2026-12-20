@@ -23,6 +23,8 @@ class AdventureApi {
             as Map<String, dynamic>;
     return AdventureChoices(
       message: data['message']?.toString() ?? '',
+      gatherLeft: (data['gatherLeft'] as num?)?.toInt(),
+      gatherLimit: (data['gatherLimit'] as num?)?.toInt() ?? defaultGatherLimit,
       unavailable: {
         for (final u in data['unavailable'] as List<dynamic>? ?? [])
           if (u is Map<String, dynamic> && u['label'] != null)
@@ -97,17 +99,25 @@ class AdventureLog {
 
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
 /// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
+/// gatherLeft は今日の採取の残り回数（サーバーが数えていなければ null）。gatherLimit は1日の採取回数の上限。
 class AdventureChoices {
   const AdventureChoices({
     required this.choices,
     this.message = '',
     this.unavailable = const {},
+    this.gatherLeft,
+    this.gatherLimit = defaultGatherLimit,
   });
 
   final List<AdventureDeclaration> choices;
   final String message;
   final Map<String, String> unavailable;
+  final int? gatherLeft;
+  final int gatherLimit;
 }
+
+/// 1日の採取回数の上限（通常5回）。サーバーが上限を返さないときに使う。
+const defaultGatherLimit = 5;
 
 /// 宣言できること1つ。label は一覧の名前、area はエリア・施設の行動か。
 /// ほかは宣言に要る入力（アプリが手元で集めてから、1回で宣言する）。

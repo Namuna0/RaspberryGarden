@@ -127,6 +127,24 @@ class AdventureResult {
 
   /// 結果の窓に出す文章（入手の記録が無いとき）。
   String get text => describe();
+
+  /// 続けて宣言した結果（回数を決めた採取）を1つにまとめる。処理結果は「✥N回目」ごとに、記録した内容は順に並べる。
+  /// [stopped] は、決めた回数の途中で止めたときの理由（最後に出す）。
+  static AdventureResult combine(
+    List<AdventureResult> results, {
+    String stopped = '',
+  }) => AdventureResult(
+    id: results.isEmpty ? '' : results.last.id,
+    log: [
+      for (final (i, r) in results.indexed) ...[
+        if (i > 0) '',
+        '✥${i + 1}回目',
+        if (r.log.isEmpty) '処理しました。' else ...r.log,
+      ],
+      if (stopped.isNotEmpty) ...['', '✥途中で止めました', stopped],
+    ],
+    records: [for (final r in results) ...r.records],
+  );
 }
 
 /// エリアの情報（ルールブックの記載）。
@@ -691,6 +709,12 @@ String purchaseItemName(String title) =>
 
 /// 宣言の一覧の名前が採取か（「採取・浜辺の貝殻」「採取（…）」など）。
 bool isGatheringLabel(String label) => label.trim().startsWith('採取');
+
+/// 続けて採取する回数として選べる数（1〜今日の残り回数）。サーバーが数えていなければ、1日の上限まで。
+List<int> gatherCounts(int? left, int limit) {
+  final n = (left ?? limit).clamp(0, limit);
+  return [for (var i = 1; i <= n; i++) i];
+}
 
 /// 採取の名前の、見出しを外した部分（「採取・浜辺の貝殻（…）」→「浜辺の貝殻」）。
 String gatheringTitle(String label) {
