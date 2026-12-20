@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/chat_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 日本語を含む JSON を、UTF-8 の本文として返す（実際の Bot と同じ形）。
@@ -194,6 +195,60 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(posts.last.url.path, '/api/discord/send');
     expect(find.text('ホール'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('今いるエリアで、ログインしていなければログインの欄を出し、ログインしたらエリアの発言を読む', (tester) async {
+    SharedPreferences.setMockInitialValues({'chat_target': 'area'});
+    var loggedIn = false;
+    final logins = <Map<String, dynamic>>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          switch (req.url.path) {
+            case '/api/character/login':
+              logins.add(jsonDecode(req.body) as Map<String, dynamic>);
+              loggedIn = true;
+              return _json({'name': 'ゾルファ'});
+            case '/api/adventure/log':
+              return loggedIn
+                  ? _json({
+                      'channel': 'アルゼーペン',
+                      'messages': [
+                        {'user': 'リアラ', 'content': 'いらっしゃい', 'time': '2026-12-12T00:00:00Z'},
+                      ],
+                    })
+                  : _json({'message': 'ログインしてください。'}, 409);
+            case '/api/discord/channel':
+              return _json({'name': 'ホール'});
+          }
+          return _json([]);
+        }),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: ChatPage(session: session)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.textContaining('キャラクターにログインしてください'), findsOneWidget);
+    expect(find.text('接続できません'), findsNothing);
+
+    await tester.enterText(
+      find.descendant(of: find.byType(CharacterLoginForm), matching: find.byType(TextField)),
+      'ゾルファ',
+    );
+    await tester.tap(find.text('ログイン'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(logins.single, {'appUserId': 'U1', 'name': 'ゾルファ'});
+    expect(find.byType(CharacterLoginForm), findsNothing);
+    expect(find.text('いらっしゃい'), findsOneWidget);
+    expect(find.text('アルゼーペン'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
