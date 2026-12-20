@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
+import 'package:raspberry_garden/pages/battle_page.dart';
+import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/session/app_session.dart';
@@ -130,6 +132,9 @@ class _Server {
   List<Map<String, Object?>> choices = _choices();
   String choicesMessage = '';
 
+  /// 戦況（/api/battle/status）。冒険の画面の中で出す戦闘が読む。
+  Map<String, Object?> battle = {'inCombat': false, 'actors': <Object>[]};
+
   /// 宣言できることを読んだ回数。
   int choiceReads = 0;
   int adventureStatus = 200;
@@ -224,6 +229,8 @@ class _Server {
             return _json({'ok': true});
           case '/api/adventure/log':
             return _json({'channel': 'アルゼーペン', 'messages': messages});
+          case '/api/battle/status':
+            return _json(battle);
           default:
             return _json(null, status: 404);
         }
@@ -928,43 +935,57 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('戦闘中はバトルの画面へ案内する', (tester) async {
-    final server = _Server()..adventure = _adventure(battle: true);
-    var opened = 0;
+  /// 戦闘中の戦況（冒険の画面の中で出す戦場）。
+  Map<String, Object?> inCombat() => {
+    'inCombat': true,
+    'started': true,
+    'area': 'アルゼーペン近郊',
+    'turn': 1,
+    'activeTeam': '敵',
+    'actors': [
+      {'id': 'A', 'name': 'ゾルファ', 'team': '味方', 'mine': true, 'resources': []},
+      {'id': 'E', 'name': 'スライム', 'team': '敵', 'isNpc': true, 'resources': []},
+    ],
+    'events': <Object>[],
+    'lastEventSeq': 1,
+  };
+
+  testWidgets('戦闘中は、画面を移らずに、冒険の画面の中で戦場を出す', (tester) async {
+    final server = _Server()
+      ..adventure = _adventure(battle: true)
+      ..battle = inCombat();
     await tester.pumpWidget(
-      MaterialApp(
-        home: AdventurePage(
-          session: server.session(),
-          onOpenBattle: () => opened++,
-        ),
-      ),
+      MaterialApp(home: AdventurePage(session: server.session())),
     );
     await _settle(tester, 10);
 
-    expect(find.text('戦闘が始まっています'), findsOneWidget);
+    expect(find.byType(BattlePage), findsOneWidget);
+    expect(find.byType(BattleField), findsOneWidget);
+    expect(find.text('スライム'), findsOneWidget);
     expect(find.text('宣言できること'), findsNothing);
     expect(server.choiceReads, 0);
-    await tester.tap(find.text('バトルへ'));
-    expect(opened, 1);
+
+    // 戦闘が終わって閉じられたら、冒険の画面に戻って、宣言できることを読み直す
+    server
+      ..battle = {'inCombat': false, 'actors': <Object>[]}
+      ..adventure = _adventure();
+    await tester.pump(const Duration(seconds: 3));
+    await _settle(tester, 10);
+    expect(find.byType(BattlePage), findsNothing);
+    expect(server.choiceReads, greaterThan(0));
 
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('自分の操作で戦闘が始まったら、バトルの画面へ移る', (tester) async {
-    final server = _Server();
+  testWidgets('自分の操作で戦闘が始まったら、画面を移らずに戦場を出す', (tester) async {
+    final server = _Server()..battle = inCombat();
     server.onCommand = (command) {
       if (command == '?dec 《ヒール》') {
         server.adventure = _adventure(battle: true);
       }
     };
-    var opened = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: AdventurePage(
-          session: server.session(),
-          onOpenBattle: () => opened++,
-        ),
-      ),
+      MaterialApp(home: AdventurePage(session: server.session())),
     );
     await _settle(tester, 10);
 
@@ -973,7 +994,8 @@ void main() {
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
-    expect(opened, 1);
+    expect(find.byType(BattlePage), findsOneWidget);
+    expect(find.text('スライム'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });

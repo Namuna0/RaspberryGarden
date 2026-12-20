@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/battle/battle_controls.dart';
+import 'battle_page.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/gain_filing.dart';
@@ -34,7 +35,6 @@ class AdventurePage extends StatefulWidget {
     required this.session,
     this.active = true,
     this.onOpenMenu,
-    this.onOpenBattle,
   });
 
   final AppSession session;
@@ -44,9 +44,6 @@ class AdventurePage extends StatefulWidget {
 
   /// 見出しのメニューボタンで、横のメニューを開く。
   final VoidCallback? onOpenMenu;
-
-  /// バトルの画面へ移る（進行で遭遇したときなど）。
-  final VoidCallback? onOpenBattle;
 
   @override
   State<AdventurePage> createState() => _AdventurePageState();
@@ -70,9 +67,6 @@ class _AdventurePageState extends State<AdventurePage>
 
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。
   static const _answerWait = Duration(seconds: 8);
-
-  /// 操作を送ったあと、戦闘が始まったらバトルの画面へ移るあいだ。
-  static const _watchFor = Duration(seconds: 20);
 
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -107,9 +101,6 @@ class _AdventurePageState extends State<AdventurePage>
   String? _answeredKey;
   DateTime _answeredAt = _epoch;
 
-  /// この時刻までは、戦闘が始まったらバトルの画面へ移る。
-  DateTime _watchUntil = _epoch;
-
   /// 施設のボタンからの宣言を進めているあいだ。
   bool _declaring = false;
 
@@ -142,14 +133,34 @@ class _AdventurePageState extends State<AdventurePage>
   String _askedGains = '';
 
   String? _shownKey;
+
+  /// この画面の中で戦闘を出しているか（冒険の宣言から始まった戦闘。バトルの画面には移らない）。
+  bool _inBattle = false;
+
+  /// この画面の中で戦闘を出す。
+  void _openBattle() {
+    if (_inBattle) return;
+    closePromptSheet();
+    setState(() => _inBattle = true);
+  }
+
+  /// 戦闘が終わったら（結果を見せ終えたら）、冒険の画面に戻して読み直す。
+  void _leaveBattle() {
+    if (!_inBattle || !mounted) return;
+    setState(() => _inBattle = false);
+    _shownKey = null;
+    _refresh(fresh: true).then((_) => _loadChoices());
+  }
+
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
 
   @override
   void initState() {
     super.initState();
     if (widget.active) _refresh();
+    // 戦闘を出しているあいだは、戦闘の画面が読み直す（冒険の画面は読まない）
     _timer = Timer.periodic(_interval, (_) {
-      if (widget.active) _refresh();
+      if (widget.active && !_inBattle) _refresh();
     });
   }
 
@@ -206,12 +217,10 @@ class _AdventurePageState extends State<AdventurePage>
       if (_answeredKey != null && status.prompt?.key != _answeredKey) {
         _answeredKey = null;
       }
-      final watching = DateTime.now().isBefore(_watchUntil);
-      // 自分の操作（進行など）で戦闘が始まったら、バトルの画面へ移る
-      if (status.battle && !wasBattle && watching && widget.active) {
-        _watchUntil = _epoch;
-        closePromptSheet();
-        widget.onOpenBattle?.call();
+      // 戦闘が始まったら（進行で遭遇したときなど）、画面を移らずに、この画面の中で戦闘を出す
+      if (status.battle && !wasBattle && widget.active) {
+        _openBattle();
+        return;
       }
       _syncPrompt();
       // 案内に答えながら宣言したとき（レシピなど）の結果は、ここで届く
@@ -483,7 +492,6 @@ class _AdventurePageState extends State<AdventurePage>
       ).showSnackBar(SnackBar(content: Text(failureText('送信に失敗しました', e))));
       return false;
     }
-    _watchUntil = DateTime.now().add(_watchFor);
     // Bot は処理し終えてから返事をするので、すぐに読み直せば結果（次の案内）が見える。
     // 案内が変わっていなければ（Bot が混んでいて待たずに返した、または古い Bot）、少し待ってからもう一度読む。
     await _refresh(fresh: true);
@@ -771,7 +779,6 @@ class _AdventurePageState extends State<AdventurePage>
           case 'done':
             // この結果は、宣言を終えたところで窓に出す（読み直しで届いても、もう一度は出さない）
             if (outcome.resultId.isNotEmpty) _seenResultId = outcome.resultId;
-            _watchUntil = DateTime.now().add(_watchFor);
             _sending = true;
             try {
               await _refresh(fresh: true);
@@ -1228,6 +1235,16 @@ class _AdventurePageState extends State<AdventurePage>
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    // 戦闘は、この画面の中で再生する（バトルの画面には移らない）
+    if (_inBattle) {
+      return BattlePage(
+        session: widget.session,
+        active: widget.active,
+        onOpenMenu: widget.onOpenMenu,
+        embedded: true,
+        onFinished: _leaveBattle,
+      );
+    }
     final logMode = _logMode && _canShowLog;
     return Stack(
       children: [
@@ -1458,7 +1475,7 @@ class _AdventurePageState extends State<AdventurePage>
           // 戦闘・宣言の途中など、今の状態の知らせ
           if (status.battle) ...[
             const SizedBox(height: 14),
-            _BattleBanner(onOpen: widget.onOpenBattle),
+            _BattleBanner(onOpen: _openBattle),
           ] else if (status.hasMenu && prompt!.forMe) ...[
             // Discord で ?dec を使ったときの一覧
             const SizedBox(height: 14),
@@ -2493,12 +2510,12 @@ class _BattleBanner extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '遭遇・探索・戦闘のあいだは、バトルの画面で操作します。',
+          '遭遇・探索・戦闘のあいだは、戦場の画面で操作します。',
           style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
         ),
         const SizedBox(height: 12),
         _GradientButton(
-          label: 'バトルへ',
+          label: '戦場を開く',
           icon: Icons.shield_rounded,
           onPressed: onOpen,
         ),

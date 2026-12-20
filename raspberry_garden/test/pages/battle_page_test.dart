@@ -164,6 +164,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('戦闘の結果で閉じると、確かめずに閉じて、戻した記録を窓で見せる', (tester) async {
+    Map<String, Object?> status = {
+      ..._status(),
+      'resultPhase': true,
+      'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
+    };
+    final closes = <Map<String, dynamic>>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.url.path != '/api/battle/close') return _json(status);
+          closes.add(jsonDecode(req.body) as Map<String, dynamic>);
+          status = {'inCombat': false, 'actors': <Object>[]};
+          return _json({
+            'message': 'このチャンネルの戦闘管理を終了しました。\n'
+                '✥試しの戦闘のため、HP・SP・SAN・MP と状態を戦闘前の値に戻しました\n'
+                '?hp 18\n【キャラクター】ゾルファ',
+          });
+        }),
+      ),
+      userId: 'U1',
+    );
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    if (find.byType(BottomSheet).evaluate().isEmpty) {
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    }
+    expect(find.text('戦闘は終了しています。'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('閉じる')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('緊急停止しますか？'), findsNothing);
+    expect(closes.single, {'appUserId': 'U1'});
+    expect(find.textContaining('戦闘前の値に戻しました'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('敵が続けて行動したときは、行動ごとに順に演出を出す', (tester) async {
     var status = _status();
     final session = AppSession(

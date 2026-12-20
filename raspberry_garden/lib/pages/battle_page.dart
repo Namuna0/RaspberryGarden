@@ -35,9 +35,18 @@ class BattlePage extends StatefulWidget {
     this.active = true,
     this.onOpenMenu,
     this.onOpenAdventure,
+    this.embedded = false,
+    this.onFinished,
   });
 
   final AppSession session;
+
+  /// 冒険の画面の中で出しているか（冒険の宣言から始まった戦闘）。
+  /// そのときは見出しを「冒険」にし、戦闘が終わって閉じたら [onFinished] で冒険の画面に戻す（探索を始める欄は出さない）。
+  final bool embedded;
+
+  /// 冒険の画面の中で出しているとき、戦闘が終わって冒険の画面に戻すとき。
+  final VoidCallback? onFinished;
 
   /// 冒険の画面を開く（戦闘が終わって、探索の続きを進めるとき）。
   final VoidCallback? onOpenAdventure;
@@ -109,6 +118,23 @@ class _BattlePageState extends State<BattlePage>
   }
   bool _refreshing = false;
   BattleStatus _status = BattleStatus.none;
+
+  /// 戦況を一度でも読めたか（読む前の空の戦況で、戦闘が終わったと思わないため）。
+  bool _loaded = false;
+
+  /// 冒険の画面に戻すことを決めた（何度も戻さない）。
+  bool _finishing = false;
+
+  /// 冒険の画面の中で出しているとき、戦闘が終わって、結果の窓などを見せ終えたら冒険の画面に戻す。
+  void _finishIfDone() {
+    if (!widget.embedded || _finishing || !_loaded) return;
+    if (_status.inCombat || _status.finished) return;
+    if (_processing || localPrompt != null || filingGains) return;
+    _finishing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFinished?.call();
+    });
+  }
   String? _error;
   final List<BattleFloat> _floats = [];
   final List<BattleCallout> _callouts = [];
@@ -289,6 +315,7 @@ class _BattlePageState extends State<BattlePage>
       setState(() {
         _serverBusy = false;
         _status = status;
+        _loaded = true;
         _error = null;
         // 戦闘が終わったら、残しておいた達成値も消す
         if (!status.inCombat || !status.started) _lastRolls.clear();
@@ -607,8 +634,13 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// ボタンや選択肢から操作を送る。緊急停止（?battle close）のときは、押し間違いを防ぐために確かめる。
+  /// 戦闘を閉じたら、その結果（試しの戦闘で HP などを戦闘前に戻した記録など）を窓で見せる。
   Future<void> _run(String command) async {
-    if (command == '?battle close' && !await _confirmClose()) return;
+    if (command == '?battle close') {
+      if (!_status.resultPhase && !await _confirmClose()) return;
+      await _close();
+      return;
+    }
     if (command == '?dec') {
       await _declare();
       return;
@@ -677,6 +709,51 @@ class _BattlePageState extends State<BattlePage>
       await askLocal(
         LocalPrompt(
           text: outcome.text,
+          kind: 'result',
+          buttons: const [
+            BattlePromptButton(
+              label: '閉じる',
+              command: '?n',
+              style: 'secondary',
+            ),
+          ],
+        ),
+      );
+    } finally {
+      endLocalPrompt();
+      if (mounted) {
+        setState(() {});
+        _syncPrompt();
+      }
+    }
+  }
+
+  /// 戦闘を閉じて、閉じた結果を窓で見せる。
+  Future<void> _close() async {
+    _sending = true;
+    setState(() {});
+    _syncPrompt();
+    String message;
+    try {
+      message = await widget.session.battle.close(
+        appUserId: widget.session.userId,
+      );
+    } catch (e) {
+      debugPrint('battle close error: $e');
+      _sending = false;
+      if (!mounted) return;
+      setState(() {});
+      _syncPrompt();
+      _notice(failureText('戦闘を閉じられませんでした', e));
+      return;
+    }
+    _sending = false;
+    await _refresh(fresh: true);
+    if (!mounted || message.trim().isEmpty) return;
+    try {
+      await askLocal(
+        LocalPrompt(
+          text: message,
           kind: 'result',
           buttons: const [
             BattlePromptButton(
@@ -981,6 +1058,15 @@ class _BattlePageState extends State<BattlePage>
       body = Center(
         child: Text(_error!, style: TextStyle(color: AppColors.ink)),
       );
+    } else if (!inCombat && widget.embedded) {
+      // 冒険の画面の中：戦闘が終わったら冒険の画面に戻す。探索が終わった結果だけが残っていれば、閉じるボタンを出す
+      body = _status.finished
+          ? _FinishedRunCard(
+              lastRun: _status.lastRun,
+              onClose: _processing ? null : () => _send('?battle close'),
+            )
+          : const Center(child: CircularProgressIndicator());
+      _finishIfDone();
     } else if (!inCombat) {
       body = BattleStartCard(
         onStart: _startArea,
@@ -992,7 +1078,9 @@ class _BattlePageState extends State<BattlePage>
     } else if (!_status.started) {
       body = BattleWaitingCard(
         status: _status,
-        onOpenAdventure: widget.onOpenAdventure,
+        onOpenAdventure: widget.embedded
+            ? widget.onFinished
+            : widget.onOpenAdventure,
       );
     } else if (_status.resultPhase && _settled) {
       // 戦闘が終わったら、戦場の代わりに結果を出す（閉じるなどの操作は窓で出す）。
@@ -1036,8 +1124,8 @@ class _BattlePageState extends State<BattlePage>
 
     return GardenPage(
       header: PageHeader(
-        title: 'バトル',
-        icon: Icons.shield_rounded,
+        title: widget.embedded ? '冒険' : 'バトル',
+        icon: widget.embedded ? Icons.explore_rounded : Icons.shield_rounded,
         onMenu: widget.onOpenMenu,
       ),
       headerGap: 8,
@@ -1045,6 +1133,40 @@ class _BattlePageState extends State<BattlePage>
       footer: [_BattleFooter(children: _footerChildren())],
     );
   }
+}
+
+/// 冒険の画面の中で、探索が終わった結果だけが残っているとき（閉じると冒険の画面に戻る）。
+class _FinishedRunCard extends StatelessWidget {
+  const _FinishedRunCard({required this.lastRun, required this.onClose});
+
+  final String lastRun;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      constraints: const BoxConstraints(maxWidth: 420),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: descriptionCard(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            lastRun.isEmpty ? '探索は終わりました。' : '探索は終わりました。\n$lastRun',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          BattlePillButton(
+            label: '探索の結果を閉じる',
+            style: 'secondary',
+            onTap: onClose,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// 下の欄。高さを変えないように、中身は「操作」と「ログ」の行だけにする。
