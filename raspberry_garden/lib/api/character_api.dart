@@ -10,27 +10,69 @@ class CharacterApi {
   final ApiClient _api;
 
   Future<CurrentCharacter> current({required String me}) async {
-    final data = await _api.get('/api/character/current', query: {'me': me}) as Map<String, dynamic>;
+    final data =
+        await _api.get('/api/character/current', query: {'me': me})
+            as Map<String, dynamic>;
     return CurrentCharacter.fromJson(data);
   }
 
   /// 精霊石の数（所有品の全ページの合計）。
   Future<int> spiritStones({required String me}) async {
-    final data = await _api.get('/api/character/spiritstones', query: {'me': me}) as Map<String, dynamic>;
+    final data =
+        await _api.get('/api/character/spiritstones', query: {'me': me})
+            as Map<String, dynamic>;
     return (data['count'] as num?)?.toInt() ?? 0;
   }
 
   /// キャラクター名でログインし、ログインしたキャラクターの名前を返す。
-  Future<String> login({required String appUserId, required String name}) async {
-    final data = await _api.post('/api/character/login', {'appUserId': appUserId, 'name': name})
-        as Map<String, dynamic>;
+  /// パスワードのあるキャラクターは [password] が要る（無ければ ApiException の data に passwordRequired: true）。
+  Future<String> login({
+    required String appUserId,
+    required String name,
+    String password = '',
+  }) async {
+    final data =
+        await _api.post('/api/character/login', {
+              'appUserId': appUserId,
+              'name': name,
+              if (password.isNotEmpty) 'password': password,
+            })
+            as Map<String, dynamic>;
     return data['name']?.toString() ?? name;
   }
 
+  /// ログイン中のキャラクターに、もうパスワードがあるか。
+  Future<bool> hasPassword({required String me}) async {
+    final data =
+        await _api.get('/api/character/password', query: {'me': me})
+            as Map<String, dynamic>;
+    return data['hasPassword'] == true;
+  }
+
+  /// ログイン中のキャラクターのパスワードを決める・変える。[current] は、もうパスワードがあるときだけ要る。
+  Future<void> setPassword({
+    required String appUserId,
+    required String next,
+    String current = '',
+  }) async {
+    await _api.post('/api/character/password', {
+      'appUserId': appUserId,
+      'new': next,
+      if (current.isNotEmpty) 'current': current,
+    });
+  }
+
   /// 顔アイコンを保存する（url が空なら消す）。保存した URL（消したら null）を返す。チャットには何も出ない。
-  Future<String?> setIcon({required String appUserId, required String url}) async {
-    final data = await _api.post('/api/character/icon', {'appUserId': appUserId, 'url': url})
-        as Map<String, dynamic>;
+  Future<String?> setIcon({
+    required String appUserId,
+    required String url,
+  }) async {
+    final data =
+        await _api.post('/api/character/icon', {
+              'appUserId': appUserId,
+              'url': url,
+            })
+            as Map<String, dynamic>;
     final saved = data['iconUrl'];
     return saved is String && saved.isNotEmpty ? saved : null;
   }
@@ -42,8 +84,13 @@ class CharacterApi {
     required String item,
     required String list,
   }) async {
-    final data = await _api.post('/api/character/gain', {'appUserId': appUserId, 'item': item, 'list': list})
-        as Map<String, dynamic>;
+    final data =
+        await _api.post('/api/character/gain', {
+              'appUserId': appUserId,
+              'item': item,
+              'list': list,
+            })
+            as Map<String, dynamic>;
     return GainRecordOutcome.fromJson(data);
   }
 
@@ -52,14 +99,20 @@ class CharacterApi {
     required String appUserId,
     required String item,
   }) async {
-    final data = await _api.post('/api/character/gain/dismiss', {'appUserId': appUserId, 'item': item})
-        as Map<String, dynamic>;
+    final data =
+        await _api.post('/api/character/gain/dismiss', {
+              'appUserId': appUserId,
+              'item': item,
+            })
+            as Map<String, dynamic>;
     return GainRecordOutcome.fromJson(data);
   }
 
   /// 成長点（獲得・割り振り・残り）と、能力値ごとの成長。
   Future<CharacterGrowth> growth({required String me}) async {
-    final data = await _api.get('/api/character/growth', query: {'me': me}) as Map<String, dynamic>;
+    final data =
+        await _api.get('/api/character/growth', query: {'me': me})
+            as Map<String, dynamic>;
     return CharacterGrowth.fromJson(data);
   }
 
@@ -68,8 +121,12 @@ class CharacterApi {
     required String appUserId,
     required Map<String, int> points,
   }) async {
-    final data = await _api.post('/api/character/growth', {'appUserId': appUserId, 'points': points})
-        as Map<String, dynamic>;
+    final data =
+        await _api.post('/api/character/growth', {
+              'appUserId': appUserId,
+              'points': points,
+            })
+            as Map<String, dynamic>;
     return CharacterRunResult.fromJson(data);
   }
 
@@ -79,8 +136,13 @@ class CharacterApi {
     required String slot,
     required String item,
   }) async {
-    final data = await _api.post('/api/character/equip', {'appUserId': appUserId, 'slot': slot, 'item': item})
-        as Map<String, dynamic>;
+    final data =
+        await _api.post('/api/character/equip', {
+              'appUserId': appUserId,
+              'slot': slot,
+              'item': item,
+            })
+            as Map<String, dynamic>;
     return CharacterRunResult.fromJson(data);
   }
 
@@ -91,22 +153,39 @@ class CharacterApi {
     required String name,
     required bool add,
   }) async {
-    final data = await _api.post('/api/character/applied-class', {'appUserId': appUserId, 'name': name, 'add': add})
-        as Map<String, dynamic>;
+    final data =
+        await _api.post('/api/character/applied-class', {
+              'appUserId': appUserId,
+              'name': name,
+              'add': add,
+            })
+            as Map<String, dynamic>;
     return CharacterRunResult.fromJson(data);
   }
 
   /// 装備の設定（?set eqppage など）を送る。結果の案内はいつものチャットに出る。
-  Future<void> command({required String message, required String appUserId}) async {
-    await _api.post('/api/character/command', {'message': message, 'appUserId': appUserId});
+  Future<void> command({
+    required String message,
+    required String appUserId,
+  }) async {
+    await _api.post('/api/character/command', {
+      'message': message,
+      'appUserId': appUserId,
+    });
   }
 
   /// path（/api/character/status など）の文章。page は所有品のページ（省略時は今のページ）。
-  Future<CharacterText> text({required String path, required String me, int? page}) async {
-    final data = await _api.get(path, query: {
-      'me': me,
-      if (page != null) 'page': '$page',
-    }) as Map<String, dynamic>;
+  Future<CharacterText> text({
+    required String path,
+    required String me,
+    int? page,
+  }) async {
+    final data =
+        await _api.get(
+              path,
+              query: {'me': me, if (page != null) 'page': '$page'},
+            )
+            as Map<String, dynamic>;
     return CharacterText.fromJson(data);
   }
 }

@@ -36,10 +36,7 @@ void main() {
       [for (final c in group.choices) c.title],
       ['エンカウント', 'ボスと戦う（コリンダンジョン-第2層-）'],
     );
-    expect(
-      BattlePrompt.declarationHeading('ミナ：ボス戦・コリンダンジョン-第2層-'),
-      '行動を宣言します',
-    );
+    expect(BattlePrompt.declarationHeading('ミナ：ボス戦・コリンダンジョン-第2層-'), '行動を宣言します');
   });
 
   test('治療は施設のまとまりに出し、施設のボタンから選べる', () {
@@ -130,10 +127,10 @@ void main() {
       area: 'サウスオーバス',
       known: ['セーム平原'],
     );
-    expect([for (final d in port) (d.name, d.fare)], [
-      ('ルケルケ島', '8ジルダ'),
-      ('セーム平原', ''),
-    ]);
+    expect(
+      [for (final d in port) (d.name, d.fare)],
+      [('ルケルケ島', '8ジルダ'), ('セーム平原', '')],
+    );
     final whole = travelDestinationsFor(
       choices,
       facility: 'サウスオーバス',
@@ -403,5 +400,23 @@ void main() {
       'ジルダが足りません。',
     );
     expect(travelBlockedReason(''), contains('移動の条件を満たしていない'));
+  });
+
+  test('同じ返事から作った状態は同じと見分け、内容が変われば違うと見分ける', () {
+    Map<String, dynamic> json(String area) => {
+      'name': 'トニー',
+      'area': {'name': area},
+      'battle': false,
+    };
+    final a = AdventureStatus.fromJson(json('ラズベリア'));
+    expect(AdventureStatus.fromJson(json('ラズベリア')).sameAs(a), isTrue);
+    expect(AdventureStatus.fromJson(json('ザクロの森')).sameAs(a), isFalse);
+    expect(a.sameAs(null), isFalse);
+    // 返事から作っていないもの（署名が空）は、いつも違う扱いにして描き直す
+    const plain = AdventureStatus(
+      name: 'トニー',
+      area: AdventureArea(name: 'ラズベリア'),
+    );
+    expect(plain.sameAs(plain), isFalse);
   });
 }

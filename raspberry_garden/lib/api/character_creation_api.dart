@@ -13,7 +13,7 @@ class CharacterCreationApi {
     return CreationData.fromJson(json);
   }
 
-  /// 登録する。Bot は、チャットで ?chain にまとめて入力するのと同じコマンド（?login・?set sta・?set vit…・
+  /// 登録する。Bot は、キャラクターとパスワードを作ってから、チャットと同じコマンド（?set sta・?set vit…・
   /// ?add sta・?set res・?coin・?stg など）を順に処理し、実行したコマンドと表示を records で返す。
   /// 同じ名前のキャラクターがもういるときは、Bot が断る（ApiException の statusCode が 409）。
   /// 途中のコマンドが断られたときは、そこで止めて ApiException（data に records）になる。

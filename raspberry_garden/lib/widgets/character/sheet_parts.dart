@@ -67,11 +67,8 @@ class SheetShell extends StatelessWidget {
   }
 }
 
-TextStyle get sheetHint => TextStyle(
-  color: AppColors.inkSoft,
-  fontSize: 12.5,
-  height: 1.5,
-);
+TextStyle get sheetHint =>
+    TextStyle(color: AppColors.inkSoft, fontSize: 12.5, height: 1.5);
 
 InputDecoration sheetField(String hint) => InputDecoration(
   hintText: hint,
@@ -114,10 +111,19 @@ Future<void> showRunResult(
                 fontWeight: FontWeight.bold,
               ),
             ),
-          if (message.isNotEmpty && record.isNotEmpty) const SizedBox(height: 10),
+          if (message.isNotEmpty && record.isNotEmpty)
+            const SizedBox(height: 10),
           if (record.isNotEmpty)
-            Text(record, style: TextStyle(color: AppColors.ink, fontSize: 12.5, height: 1.5)),
-          if (message.isEmpty && record.isEmpty) Text(ok ? '記録しました。' : '理由が分かりませんでした。'),
+            Text(
+              record,
+              style: TextStyle(
+                color: AppColors.ink,
+                fontSize: 12.5,
+                height: 1.5,
+              ),
+            ),
+          if (message.isEmpty && record.isEmpty)
+            Text(ok ? '記録しました。' : '理由が分かりませんでした。'),
         ],
       ),
     ),
@@ -136,6 +142,7 @@ Future<bool> confirmAction(
   required String title,
   required String body,
   required String action,
+  Color? color,
 }) async {
   final ok = await showDialog<bool>(
     context: context,
@@ -149,7 +156,9 @@ Future<bool> confirmAction(
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          style: TextButton.styleFrom(foregroundColor: AppColors.raspberry),
+          style: TextButton.styleFrom(
+            foregroundColor: color ?? AppColors.raspberry,
+          ),
           child: Text(action),
         ),
       ],

@@ -5,6 +5,7 @@ import '../api/api_client.dart';
 import '../models/admin_data.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/character/sheet_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
@@ -219,27 +220,13 @@ class _AdminPageState extends State<AdminPage> {
     required String title,
     required String body,
     required String action,
-  }) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(child: Text(body)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('やめる'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
+  }) => confirmAction(
+    context,
+    title: title,
+    body: body,
+    action: action,
+    color: AppColors.danger,
+  );
 
   /// 結果を窓で知らせる（データベースを変えた処理は、必ず結果を見せる）。
   Future<void> _showResult(String title, String body) => showDialog<void>(

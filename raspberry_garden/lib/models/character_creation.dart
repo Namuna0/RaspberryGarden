@@ -54,6 +54,22 @@ const creationFixedItemLists = {
   '冒険者ギルドの証明書-ブロンズ-': '貴重品',
 };
 const creationMaxRaceSkills = 3;
+
+/// パスワードの長さ（Bot と同じ）。
+const creationPasswordMin = 4;
+const creationPasswordMax = 64;
+
+/// パスワードとして使えない理由（使えるなら null）。
+String? creationPasswordProblem(String password) {
+  if (password.isEmpty) return 'パスワードを入力してください。';
+  if (password.length < creationPasswordMin ||
+      password.length > creationPasswordMax) {
+    return 'パスワードは$creationPasswordMin〜$creationPasswordMax文字にしてください。';
+  }
+  if (password.contains(RegExp(r'\s'))) return 'パスワードに空白は使えません。';
+  return null;
+}
+
 const creationMaxClassSkills = 7;
 const creationMaxExtraClasses = 2;
 const creationMaxAppliedClasses = 3;
@@ -831,6 +847,11 @@ class CreationSheet {
   List<String> get raceSkillChoices =>
       {...?race?.skills, for (final c in commons) ...c.skills}.toList();
 
+  /// 選ばなければならない種族スキルの数（上限まで。候補が少ない種族は候補の数）。
+  int get requiredRaceSkills => raceSkillChoices.length < creationMaxRaceSkills
+      ? raceSkillChoices.length
+      : creationMaxRaceSkills;
+
   /// 種族の特性（選ばずに習得するもの）。
   List<String> get fixedTraits => [
     ...?race?.traits.where((_) => (race?.traitChoices ?? 0) == 0),
@@ -953,9 +974,7 @@ class CreationSheet {
 
   /// ライフパスのスキルが使うクラススキルの枠（選んだ欄ごとに、その欄の消費する数）。
   int get lifePathSlotCount => lifePathSkillChoices
-      .where(
-        (c) => draft.lifePathSkills[c.key]?.any(c.skills.contains) == true,
-      )
+      .where((c) => draft.lifePathSkills[c.key]?.any(c.skills.contains) == true)
       .fold(0, (sum, c) => sum + c.choice.slots);
 
   /// 選んだクラスのスキル（いま選べるものだけ）。
@@ -1221,8 +1240,10 @@ class CreationSheet {
       ),
       CreationCheck(
         '種族スキル',
-        draft.raceSkills.length <= creationMaxRaceSkills,
-        detail: '$creationMaxRaceSkillsつまで選べます',
+        r == null || draft.raceSkills.length == requiredRaceSkills,
+        blocking: true,
+        detail:
+            '種族スキルを$requiredRaceSkillsつ選んでください（いま${draft.raceSkills.length}つ）',
       ),
       CreationCheck('種族特性', traitsOk, detail: '選ぶ特性の数を合わせてください'),
       CreationCheck(
@@ -1265,8 +1286,7 @@ class CreationSheet {
             ) &&
             lifePathSkillChoices.every(
               (c) =>
-                  (draft.lifePathSkills[c.key]?.length ?? 0) <=
-                  c.choice.choose,
+                  (draft.lifePathSkills[c.key]?.length ?? 0) <= c.choice.choose,
             ),
         detail: '習得したクラスから$creationMaxClassSkillsつまで',
       ),
@@ -1339,10 +1359,12 @@ class CreationSheet {
     return b.toString();
   }
 
-  /// 登録の要求（Bot の /api/character/create）。
-  Map<String, Object?> request(String appUserId) => {
+  /// 登録の要求（Bot の /api/character/create）。[password] は、このキャラクターのログインに使うパスワード
+  /// （作りかけには残さず、登録のときにだけ渡す）。
+  Map<String, Object?> request(String appUserId, {String password = ''}) => {
     'appUserId': appUserId,
     'name': draft.name.trim(),
+    'password': password,
     'race': draft.race ?? '',
     'gender': draft.gender.trim(),
     'lifePaths': draft.lifePaths,

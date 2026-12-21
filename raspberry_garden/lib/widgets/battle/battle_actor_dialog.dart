@@ -36,11 +36,13 @@ class BattleActorDialog extends StatelessWidget {
 
   List<BattleResource> get _resources {
     final seen = <String>{};
-    return BattleResource.ordered([
-      ...actor.resources,
-      // ACT は資源の一覧に無いことがあるので、別に足す。
-      BattleResource(name: 'ACT', value: actor.act, max: 0),
-    ].where((r) => seen.add(r.name)).toList());
+    return BattleResource.ordered(
+      [
+        ...actor.resources,
+        // ACT は資源の一覧に無いことがあるので、別に足す。
+        BattleResource(name: 'ACT', value: actor.act, max: 0),
+      ].where((r) => seen.add(r.name)).toList(),
+    );
   }
 
   /// 付与されている状態。《接近》は状態の一覧に無いので、先頭に足す。
@@ -111,16 +113,7 @@ class BattleActorDialog extends StatelessWidget {
                   children: [for (final s in states) _chip(context, s)],
                 ),
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.raspberry,
-                  ),
-                  child: const Text('閉じる'),
-                ),
-              ),
+              _closeButton(context),
             ],
           ),
         ),
@@ -189,7 +182,11 @@ class BattleActorDialog extends StatelessWidget {
 
 /// 状態の効果の窓。読み終わるまでは読み込み中を出す。
 class StateEffectDialog extends StatelessWidget {
-  const StateEffectDialog({super.key, required this.name, required this.effect});
+  const StateEffectDialog({
+    super.key,
+    required this.name,
+    required this.effect,
+  });
 
   final String name;
   final Future<String?> effect;
@@ -248,19 +245,20 @@ class StateEffectDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.raspberry,
-                ),
-                child: const Text('閉じる'),
-              ),
-            ),
+            _closeButton(context),
           ],
         ),
       ),
     );
   }
 }
+
+/// 窓の右下の「閉じる」。
+Widget _closeButton(BuildContext context) => Align(
+  alignment: Alignment.centerRight,
+  child: TextButton(
+    onPressed: () => Navigator.of(context).pop(),
+    style: TextButton.styleFrom(foregroundColor: AppColors.raspberry),
+    child: const Text('閉じる'),
+  ),
+);

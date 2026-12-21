@@ -275,7 +275,7 @@ CharacterDraft tonyDraft(CreationData data) => CharacterDraft()
   ..extraClasses = ['ナイト', 'ソルジャー']
   ..appliedClasses = ['ナイト', 'ソルジャー']
   ..classSkills = ['スラッシュ', 'ブロッキング']
-  ..raceSkills = ['ハイランダー']
+  ..raceSkills = ['ハイランダー', '不屈の胆力']
   ..itemLists = {'精霊石': '素材', '封じられた精霊石': '素材'};
 
 void main() {
@@ -565,6 +565,13 @@ void main() {
     // 設定クラスが習得クラスに無い（ソルジャー）ので、登録できない
     expect(sheet.canRegister, isFalse);
 
+    // 種族スキルは枠いっぱいまで選ぶ（足りないと登録できない）
+    final few = tonyDraft(data)..raceSkills = ['ハイランダー'];
+    sheet = CreationSheet(few, data);
+    expect(sheet.requiredRaceSkills, 2);
+    expect(sheet.checks.where((c) => !c.ok).map((c) => c.label), ['種族スキル']);
+    expect(sheet.canRegister, isFalse);
+
     // ライフパスは2つ（?set sta で登録するので、登録できない）。
     // 精霊石は記録先が決まっている（貴重品）ので、選ばなくてもよい
     final other = tonyDraft(data)
@@ -601,7 +608,7 @@ void main() {
     );
     expect(
       text,
-      contains('●習得特性\n●習得スキル\nスラッシュ, ブロッキング, ハイランダー\n●ディスティニースパイク'),
+      contains('●習得特性\n●習得スキル\nスラッシュ, ブロッキング, ハイランダー, 不屈の胆力\n●ディスティニースパイク'),
     );
 
     final req = sheet.request('app-user');

@@ -468,33 +468,9 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
 
   Widget _content() {
     if (_needsLogin) {
-      return Align(
-        alignment: Alignment.topCenter,
-        child: SingleChildScrollView(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-            decoration: descriptionCard(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'ログイン',
-                  style: TextStyle(
-                    color: AppColors.raspberry,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                CharacterLoginForm(
-                  session: widget.session,
-                  onLoggedIn: _onLoggedIn,
-                ),
-              ],
-            ),
-          ),
-        ),
+      return CharacterLoginCard(
+        session: widget.session,
+        onLoggedIn: _onLoggedIn,
       );
     }
     if (_error != null) {

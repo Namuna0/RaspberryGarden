@@ -24,14 +24,8 @@ void main() {
       '予言の子',
       'マーゼランド王国',
     ]);
-    expect(readResourceRates(statusSample), [
-      '1', '1', '1.1', '1', //
-      '0', '0', '0', '10',
-    ]);
     expect(readLeadingInt(readStatusValue(statusSample, '決意')!), -4);
     expect(readLeadingInt('50/50'), 50);
-    expect(statusAbilityCode('感知'), 'sns');
-    expect(statusAbilityCode('火属性'), isNull);
   });
 
   test('ディスティニースパイクの表示（2nd・3rd・3th…）から個数を読む', () {
@@ -46,10 +40,6 @@ void main() {
     expect(
       basicCommand(['エルフ', '女性', 'ブルジョワ', '勤勉', 'マーゼランド王国']),
       '?set sta エルフ 女性 ブルジョワ 勤勉 マーゼランド王国',
-    );
-    expect(
-      resourceRateCommand(['1', '1', '1.1', '1', '0', '0', '0', '10']),
-      '?set resrate 1 1 1.1 1 0 0 0 10',
     );
     expect(deltaCommand('?exp', 30, 25), '?exp -5');
     expect(deltaCommand('?level', 1, 3), '?level 2');

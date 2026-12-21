@@ -203,11 +203,14 @@ class _AdventurePageState extends State<AdventurePage>
         _repeatGather = null;
         _autoConfirm = false;
       }
-      setState(() {
-        _status = status;
-        _error = null;
-        _needsLogin = false;
-      });
+      // 前回と同じ返事なら、画面を描き直さない（数秒ごとに読み直すため）
+      if (!status.sameAs(_status) || _error != null || _needsLogin) {
+        setState(() {
+          _status = status;
+          _error = null;
+          _needsLogin = false;
+        });
+      }
       // 画面を開く前からあった結果は、見せない
       if (!_resultSeeded) {
         _resultSeeded = true;
