@@ -126,7 +126,8 @@ class _Panel extends StatelessWidget {
                 const GardenDivider(),
                 const SizedBox(height: 10),
                 for (final section in AppSection.values) ...[
-                  if (section == AppSection.status ||
+                  if (section == AppSection.chat ||
+                      section == AppSection.status ||
                       section == AppSection.adventure ||
                       section == AppSection.rules)
                     const Padding(

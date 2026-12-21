@@ -139,12 +139,15 @@ void main() {
       expect(find.text(section.label), findsOneWidget);
     }
     // キャラクター作成は装備のすぐ下。ログインの画面は無い。
-    const labels = ['チャット', 'データ検索', 'ステータス', '所有品', '装備', 'キャラクター作成', '冒険', 'バトル', 'エリア情報', 'ルール', '管理者'];
+    const labels = ['ホーム', 'チャット', 'データ検索', 'ステータス', '所有品', '装備', 'キャラクター作成', '冒険', 'バトル', 'エリア情報', 'ルール', '管理者'];
     expect([for (final section in AppSection.values) section.label], labels);
     final tops = [for (final label in labels) tester.getTopLeft(find.text(label)).dy];
     expect(tops, [...tops]..sort());
     expect(find.text('ログイン'), findsNothing);
 
+    // 項目が増えて画面の下に出ることがあるので、見える所まで動かしてから押す
+    await tester.ensureVisible(find.text('バトル'));
+    await tester.pump();
     await tester.tap(find.text('バトル'));
     await tester.pump();
 

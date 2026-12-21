@@ -9,6 +9,7 @@ import '../pages/character_creation_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
+import '../pages/home_page.dart';
 import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
@@ -18,9 +19,12 @@ import 'side_menu.dart';
 
 /// アプリの骨組み。画面は AppSection の順に IndexedStack で持ち、切り替えても状態を失わない。
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.session});
+  const AppShell({super.key, required this.session, this.initial = AppSection.home});
 
   final AppSession session;
+
+  /// 最初に出す画面。
+  final AppSection initial;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -35,10 +39,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     duration: const Duration(milliseconds: 250),
   );
 
-  AppSection _section = AppSection.chat;
+  late AppSection _section = widget.initial;
 
   /// 一度でも開いた画面。開くまでは作らない（起動時に全画面のデータや大きな地図を読まない）。
-  final _visited = <AppSection>{AppSection.chat};
+  late final _visited = <AppSection>{widget.initial};
 
   /// アプリが前に出ているか。裏に回ったら、どの画面も読み直しを止める（通信と電池を使わない）。
   bool _foreground = appInForeground(SchedulerBinding.instance.lifecycleState);
@@ -115,6 +119,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     final session = widget.session;
     final active = _foreground && _section == section;
     return switch (section) {
+      AppSection.home => HomePage(session: session, active: active, onOpenMenu: _open, onOpen: _show),
       AppSection.adventure => AdventurePage(
           session: session,
           active: active,

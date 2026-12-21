@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/navigation/app_shell.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,9 +33,9 @@ void main() {
     int chatReads() => paths.where((p) => p == '/api/discord/messages').length;
     int battleReads() => paths.where((p) => p.startsWith('/api/battle')).length;
 
-    await tester.pumpWidget(MaterialApp(home: AppShell(session: session)));
+    await tester.pumpWidget(MaterialApp(home: AppShell(session: session, initial: AppSection.chat)));
     await tester.pump(const Duration(seconds: 3));
-    // 最初はチャット。戦闘の画面は隠れているので読まない
+    // チャットを出している。戦闘の画面は隠れているので読まない
     final shown = chatReads();
     expect(shown, greaterThanOrEqualTo(2));
     expect(battleReads(), 0);
