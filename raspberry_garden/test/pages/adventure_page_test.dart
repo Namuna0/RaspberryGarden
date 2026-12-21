@@ -602,10 +602,18 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('製作は、レシピと素材を窓で選び、確認してから宣言する', (tester) async {
+  testWidgets('製作は、レシピ書を開いて内容と素材を選び、回数を決めて、確認してから宣言する', (tester) async {
+    const bread = '簡単手作りパンのレシピ書';
     final server = _Server()
       ..choices = [
-        {..._oneShot('《調理》', area: false), 'recipe': true},
+        {
+          ..._oneShot('《調理》', area: false),
+          'recipe': true,
+          'kind': 'recipe',
+          'books': [bread, '牧場生活のレシピ書'],
+        },
+        {..._oneShot('《ポーション》', area: false), 'kind': 'item'},
+        _oneShot('《ヒール》', area: false),
       ];
     Map<String, Object?> need(
       String kind,
@@ -623,9 +631,10 @@ void main() {
     };
     server.onDeclare = (body) {
       if (body['recipe'] == null) {
-        return need('recipe', 'レシピを選択してください。', [
-          ['《簡単手作りパンのレシピ書》丸パン', '《簡単手作りパンのレシピ書》丸パン'],
-          ['《簡単手作りパンのレシピ書》黒パン', '《簡単手作りパンのレシピ書》黒パン'],
+        expect(body['book'], bread);
+        return need('recipe', '《$bread》の内容を選択してください。', [
+          ['《$bread》丸パン', '丸パン'],
+          ['《$bread》黒パン', '黒パン'],
         ]);
       }
       if (body['materials'] == null) {
@@ -652,25 +661,43 @@ void main() {
     );
     await _settle(tester, 10);
 
-    await tester.tap(find.text('《調理》'));
+    // 持っているアイテムは「アイテム」、製作は「レシピ」にレシピ書ごとに並ぶ（もとの《調理》は並べない）
+    expect(find.text('アイテム'), findsOneWidget);
+    expect(find.text('レシピ'), findsOneWidget);
+    expect(find.text('《調理》'), findsNothing);
+    expect(find.text('《牧場生活のレシピ書》'), findsOneWidget);
+
+    await tester.tap(find.text('《$bread》'));
     await _settle(tester, 10);
-    expect(find.text('>> レシピを選択してください。'), findsOneWidget);
-    await tester.tap(find.text('《簡単手作りパンのレシピ書》丸パン'));
+    // レシピ書を開くと、その内容が並ぶ
+    expect(find.text('>> 《$bread》の内容を選択してください。'), findsOneWidget);
+    await tester.tap(find.text('丸パン'));
     await _settle(tester, 10);
     expect(find.text('>> 使用する素材を選択してください。'), findsOneWidget);
     await tester.tap(find.text('綺麗な水'));
     await _settle(tester, 10);
+    // 採取と同じく、続けて製作する回数を選ぶ
+    expect(find.textContaining('続けて製作する回数を選択してください'), findsOneWidget);
+    await tester.tap(find.text('2回'));
+    await _settle(tester, 10);
     // ここまでは確認の文章を聞いているだけで、まだ宣言していない
     expect(server.declares.every((d) => d['preview'] == true), isTrue);
     expect(find.textContaining('消費：小麦粉×1、綺麗な水×1'), findsOneWidget);
+    expect(find.textContaining('製作する回数：2回'), findsOneWidget);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
-    final last = server.declares.last;
-    expect(last['preview'], isNull);
-    expect(last['recipe'], '《簡単手作りパンのレシピ書》丸パン');
-    expect(last['materials'], ['小麦粉', '綺麗な水']);
-    // 結果は窓で見せる
-    expect(find.textContaining('ゾルファ：《丸パン》獲得3'), findsOneWidget);
+    final declared = [
+      for (final d in server.declares)
+        if (d['preview'] != true) d,
+    ];
+    expect(declared, hasLength(2));
+    for (final d in declared) {
+      expect(d['label'], '《調理》');
+      expect(d['recipe'], '《$bread》丸パン');
+      expect(d['materials'], ['小麦粉', '綺麗な水']);
+    }
+    // 結果はまとめて窓で見せる
+    expect(find.textContaining('ゾルファ：《丸パン》獲得3'), findsWidgets);
     expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());

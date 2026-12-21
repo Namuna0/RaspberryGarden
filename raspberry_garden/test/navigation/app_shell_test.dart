@@ -65,7 +65,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('ステータスの画面の中で、所有品・装備・記録の画面を選べる。見出しの木苺を押すとホームへ戻る', (tester) async {
+  testWidgets('キャラクター記録の画面の中で、ステータス・所有品・装備・記録の画面を選べる。見出しの木苺を押すとホームへ戻る', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final session = AppSession(
       api: ApiClient(
@@ -88,14 +90,14 @@ void main() {
     );
     await tester.pump();
 
-    // 記録の画面も、ステータスの見出しと切り替えの中にある
+    // 記録の画面も、キャラクター記録の見出しと切り替えの中にある
     expect(find.byType(StatusTabs), findsOneWidget);
     expect(find.text('アチーブメントの画面は、これから用意します。'), findsOneWidget);
     for (final section in AppSection.statusGroup) {
       expect(
         find.descendant(
           of: find.byType(StatusTabs),
-          matching: find.text(section.label),
+          matching: find.text(section.tabLabel),
         ),
         findsOneWidget,
       );

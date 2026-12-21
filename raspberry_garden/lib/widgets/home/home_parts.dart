@@ -130,7 +130,7 @@ class HomePlayerPlate extends StatelessWidget {
     final guest = !s.loggedIn;
     final name = !loaded ? 'ようこそ' : (guest ? 'ゲスト' : s.name);
     return HomePressable(
-      label: guest ? 'ログイン' : 'ステータス',
+      label: guest ? 'ログイン' : 'キャラクター記録',
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),

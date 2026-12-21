@@ -557,6 +557,12 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
               ],
             ),
           ),
+          // 所持品の枠（サイズごとに持てる数）もアプリにだけ出す
+          if (_results[s.path]?.carry case final carry?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: CarryUsageRow(carry: carry),
+            ),
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
@@ -709,6 +715,67 @@ class DefenseBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 装備の画面に出す、所持品の枠の使い方（サイズごとの「持っている数/持てる数」）。
+/// 持てる数を超えているサイズは、色を変えて知らせる。
+class CarryUsageRow extends StatelessWidget {
+  const CarryUsageRow({super.key, required this.carry});
+
+  final CarryUsage carry;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String text, {bool over = false}) {
+      final color = over ? Colors.red.shade700 : AppColors.raspberry;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.backpack_outlined, size: 14, color: AppColors.raspberry),
+            const SizedBox(width: 4),
+            Text(
+              '所持品の枠',
+              style: TextStyle(
+                color: AppColors.raspberry,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        for (final s in carry.slots)
+          Semantics(
+            label: 'サイズ${s.size} ${s.used}個 上限${s.limit}個',
+            excludeSemantics: true,
+            child: chip('${s.size} ${s.used}/${s.limit}', over: s.over),
+          ),
+        if (carry.unknown > 0) chip('サイズ不明 ${carry.unknown}'),
+      ],
     );
   }
 }

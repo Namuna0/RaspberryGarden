@@ -133,6 +133,8 @@ class AdventureDeclaration {
     this.rollChoices = 0,
     this.preview = '',
     this.recipe = false,
+    this.kind = 'skill',
+    this.books = const [],
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -155,6 +157,8 @@ class AdventureDeclaration {
         rollChoices: (json['rollChoices'] as num?)?.toInt() ?? 0,
         preview: json['preview']?.toString() ?? '',
         recipe: json['recipe'] == true,
+        kind: json['kind']?.toString() ?? 'skill',
+        books: [for (final b in json['books'] as List<dynamic>? ?? []) '$b'],
       );
 
   final String label;
@@ -184,9 +188,15 @@ class AdventureDeclaration {
   /// レシピと素材を選んでから宣言するもの（製作）。
   /// 入力はサーバーに聞きながら集め、確認の文章を受け取ってから宣言する。
   final bool recipe;
+
+  /// 種類：skill（スキルなど）・item（持っているアイテムの使用）・recipe（レシピを使う製作）。
+  final String kind;
+
+  /// 使えるレシピ書の名前（製作だけ）。
+  final List<String> books;
 }
 
-/// 宣言に要る入力。kind は number・targets・dish・option・rollMode・rollPick・recipe・material。
+/// 宣言に要る入力。kind は number・targets・dish・option・rollMode・rollPick・recipeBook・recipe・material。
 class AdventureNeed {
   const AdventureNeed({
     required this.kind,
@@ -252,6 +262,9 @@ class AdventureDeclareRequest {
   /// 購入する数（購入だけ。省略は1）。
   int? quantity;
 
+  /// 選んだレシピ書（製作だけ）。
+  String? book;
+
   /// 選んだレシピ（製作だけ）。
   String? recipe;
 
@@ -287,6 +300,10 @@ class AdventureDeclareRequest {
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
       case 'quantity':
         quantity = int.tryParse(answer.values.firstOrNull ?? '');
+      case 'recipeBook':
+        book = answer.values.firstOrNull;
+        recipe = null;
+        materials = null;
       case 'recipe':
         // レシピを選び直したら、素材も選び直す
         recipe = answer.values.firstOrNull;
@@ -307,6 +324,7 @@ class AdventureDeclareRequest {
     'chooseRoll': ?chooseRoll,
     'rollPick': ?rollPick,
     'quantity': ?quantity,
+    'book': ?book,
     'recipe': ?recipe,
     'materials': ?materials,
     'preview': ?preview,

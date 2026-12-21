@@ -208,7 +208,7 @@ class _AppShellState extends State<AppShell>
         active: active,
         sections: const [
           CharacterSection('ステータス', '/api/character/status'),
-          CharacterSection('リソース', '/api/character/resources'),
+          // リソース（HP・SP など）は装備のページごとの値なので、ここには出さない
           // 特殊ステート（宿・クエスト・採取の回数、行動不能）は活動の画面に出す
         ],
         editor: StatusEditor(session),

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'app_section.dart';
 
-/// ステータスの画面の中で選ぶ画面（ステータス・所有品・装備・農地記録・ハウジング記録・アチーブメント）の切り替え。
-/// 見出しのすぐ下に横に並べる（入りきらなければ横に動かせる）。
+/// キャラクター記録の画面の中で選ぶ画面（ステータス・所有品・装備・農地記録・ハウジング記録・アチーブメント）の切り替え。
+/// 見出しのすぐ下に、同じ幅で二段に並べる（横にはみ出さない）。
 class StatusTabs extends StatelessWidget {
   const StatusTabs({super.key, required this.selected, required this.onSelect});
 
@@ -12,21 +12,30 @@ class StatusTabs extends StatelessWidget {
   final ValueChanged<AppSection> onSelect;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
+  Widget build(BuildContext context) {
+    const sections = AppSection.statusGroup;
+    final perRow = (sections.length + 1) ~/ 2;
+    Widget row(int start) => Row(
       children: [
-        for (final (i, section) in AppSection.statusGroup.indexed) ...[
-          if (i > 0) const SizedBox(width: 6),
-          _Tab(
-            section: section,
-            selected: section == selected,
-            onTap: () => onSelect(section),
+        for (var i = start; i < start + perRow; i++) ...[
+          if (i > start) const SizedBox(width: 6),
+          Expanded(
+            child: i < sections.length
+                ? _Tab(
+                    section: sections[i],
+                    selected: sections[i] == selected,
+                    onTap: () => onSelect(sections[i]),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ],
-    ),
-  );
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [row(0), const SizedBox(height: 6), row(perRow)],
+    );
+  }
 }
 
 class _Tab extends StatelessWidget {
@@ -53,7 +62,7 @@ class _Tab extends StatelessWidget {
           onTap: selected ? null : onTap,
           child: Ink(
             height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: selected
                 ? BoxDecoration(
                     gradient: AppColors.gradient,
@@ -61,20 +70,26 @@ class _Tab extends StatelessWidget {
                     border: Border.all(color: Colors.white, width: 1.5),
                   )
                 : glassCard(radius: 17, opacity: .86),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(section.icon, size: 16, color: color),
-                const SizedBox(width: 5),
-                Text(
-                  section.label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? AppColors.onAccent : AppColors.ink,
-                  ),
+            // 狭い画面では、名前を縮めて一行に収める
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(section.icon, size: 16, color: color),
+                    const SizedBox(width: 5),
+                    Text(
+                      section.tabLabel,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? AppColors.onAccent : AppColors.ink,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
