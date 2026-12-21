@@ -41,6 +41,27 @@ class CharacterApi {
     return data['name']?.toString() ?? name;
   }
 
+  /// ログイン中のキャラクターに、もうパスワードがあるか。
+  Future<bool> hasPassword({required String me}) async {
+    final data =
+        await _api.get('/api/character/password', query: {'me': me})
+            as Map<String, dynamic>;
+    return data['hasPassword'] == true;
+  }
+
+  /// ログイン中のキャラクターのパスワードを決める・変える。[current] は、もうパスワードがあるときだけ要る。
+  Future<void> setPassword({
+    required String appUserId,
+    required String next,
+    String current = '',
+  }) async {
+    await _api.post('/api/character/password', {
+      'appUserId': appUserId,
+      'new': next,
+      if (current.isNotEmpty) 'current': current,
+    });
+  }
+
   /// 顔アイコンを保存する（url が空なら消す）。保存した URL（消したら null）を返す。チャットには何も出ない。
   Future<String?> setIcon({
     required String appUserId,

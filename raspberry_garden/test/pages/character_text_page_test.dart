@@ -9,6 +9,7 @@ import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/models/character_slots.dart';
 import 'package:raspberry_garden/pages/character_text_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 import 'package:raspberry_garden/widgets/character/character_text_view.dart';
 
 /// 日本語を含む JSON を、UTF-8 の本文として返す（実際の Bot と同じ形）。
@@ -354,6 +355,64 @@ void main() {
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('パスワードの設定：今のパスワードがあればそれも入れて、結果を窓に出す', (tester) async {
+    final posts = <Map<String, dynamic>>[];
+    final session = _session((req) async {
+      if (req.url.path == '/api/character/password') {
+        if (req.method == 'GET') {
+          return _json({'name': 'ゾルファ', 'hasPassword': true});
+        }
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        posts.add(body);
+        return body['current'] == 'himitsu1'
+            ? _json({'name': 'ゾルファ', 'hasPassword': true})
+            : _json({'message': '今のパスワードが違います。'}, 422);
+      }
+      return _json({'message': 'x'}, 404);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CharacterPasswordDialog(session: session, name: 'ゾルファ'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('password-current')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('password-current')),
+      'chigau',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('password-new')),
+      'atarashii',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('password-again')),
+      'atarashii',
+    );
+    await tester.tap(find.text('設定する'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('今のパスワードが違います。'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('password-current')),
+      'himitsu1',
+    );
+    await tester.tap(find.text('設定する'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('パスワードを設定しました'), findsOneWidget);
+    expect(posts.last, {
+      'appUserId': 'U1',
+      'new': 'atarashii',
+      'current': 'himitsu1',
+    });
   });
 
   testWidgets('名前を押すと、キャラクターを切り替える窓が開き、切り替えると今のページから読み直す', (tester) async {
