@@ -226,9 +226,7 @@ class _AdventurePageState extends State<AdventurePage>
       unawaited(_showNewResult().then((_) => _askNewGains()));
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
-          (_choices == null ||
-              _choicesArea != status.area.name ||
-              wasBattle)) {
+          (_choices == null || _choicesArea != status.area.name || wasBattle)) {
         unawaited(_loadChoices());
       }
     } on ApiException catch (e) {
@@ -281,7 +279,8 @@ class _AdventurePageState extends State<AdventurePage>
 
   /// 宣言できること（一覧の名前）を、施設の手段を探す形にする。value も名前（?dec に付けて送る）。
   static List<BattleChoice> _asChoices(AdventureChoices choices) => [
-    for (final c in choices.choices) BattleChoice(value: c.label, label: c.label),
+    for (final c in choices.choices)
+      BattleChoice(value: c.label, label: c.label),
   ];
 
   /// 操作を送って返事を待っているあいだ。
@@ -357,19 +356,19 @@ class _AdventurePageState extends State<AdventurePage>
     _sheet.value = _SheetShown(prompt, busy: _processing);
     showPromptSheet(
       (_) => ValueListenableBuilder<_SheetShown?>(
-          valueListenable: _sheet,
-          builder: (_, shown, _) {
-            if (shown == null) return const SizedBox.shrink();
-            return BattlePromptSheet(
-              key: ValueKey(shown.prompt.key),
-              prompt: shown.prompt,
-              title: shown.prompt.heading,
-              busy: shown.busy,
-              onAnswer: _answer,
-              onSendText: _answerText,
-            );
-          },
-        ),
+        valueListenable: _sheet,
+        builder: (_, shown, _) {
+          if (shown == null) return const SizedBox.shrink();
+          return BattlePromptSheet(
+            key: ValueKey(shown.prompt.key),
+            prompt: shown.prompt,
+            title: shown.prompt.heading,
+            busy: shown.busy,
+            onAnswer: _answer,
+            onSendText: _answerText,
+          );
+        },
+      ),
     );
   }
 
@@ -449,7 +448,11 @@ class _AdventurePageState extends State<AdventurePage>
       'option' => '使用方法',
       'rollMode' => '判定方法',
       'quantity' => '購入する数',
+      'recipe' => 'レシピ',
+      'material' => '素材',
       'gatherCount' => '採取する回数',
+      'craftCount' => '製作する回数',
+      'recipeBook' => 'レシピ書',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -512,12 +515,23 @@ class _AdventurePageState extends State<AdventurePage>
 
   /// 宣言できることの1つを宣言する。採取なら、続けて採取できるように覚える。
   /// 入力の情報が届いていれば（今の Bot）、入力と確認を Bot の案内と同じ窓で手元で済ませて、1回で宣言する。やめてもサーバーには何も送らない。
-  /// 1回で宣言できないもの（レシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
+  /// 製作（レシピ）は、レシピと素材を窓で選んでから、選んだ内容を確認して宣言する。
+  /// 1回で宣言できないもの（完成品に名前を付けるレシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
   /// 宣言を終えたら、結果（判定の成否・入手と、データベースに記録した内容）を窓で見せる。
   /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
   /// 採取は、先に続けて宣言する回数（今日の残り回数まで）を選んでもらい、確認のあと、その回数だけ続けて宣言する。
   /// 途中で宣言できなくなったら（回数を使い切った・ジルダが足りないなど）そこで止め、結果はまとめて窓で見せる。
-  Future<void> _declare(String label, {bool quick = false}) async {
+  /// 宣言の一覧で選んだものを宣言する。レシピ書の入口なら、そのレシピ書を開いたところから始める。
+  Future<void> _chooseDeclaration(String value) async {
+    final book = readRecipeBookValue(value);
+    return book == null ? _declare(value) : _declare(book.$1, book: book.$2);
+  }
+
+  Future<void> _declare(
+    String label, {
+    bool quick = false,
+    String? book,
+  }) async {
     if (isGatheringLabel(label)) _repeatGather = label;
     _lastDeclared = label;
     final info = _declarationOf(label);
@@ -529,7 +543,7 @@ class _AdventurePageState extends State<AdventurePage>
     }
     _autoConfirm = false;
     if (_sending || localPrompt != null) return;
-    final request = AdventureDeclareRequest(label);
+    final request = AdventureDeclareRequest(label)..book = book;
     final picks = <String>[];
     AdventureDeclareOutcome? done;
     final results = <AdventureResult>[];
@@ -615,13 +629,32 @@ class _AdventurePageState extends State<AdventurePage>
           )) {
         return;
       }
+      // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
+      var preview = info.preview;
+      if (info.recipe) {
+        final text = await _previewDeclaration(request);
+        if (text == null || !mounted) return;
+        preview = text;
+        // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
+        if (!quick) {
+          final need = AdventureNeed(
+            kind: 'craftCount',
+            title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
+            choices: [
+              for (var c = 1; c <= maxCraftCount; c++)
+                AdventureNeedChoice(value: '$c', label: '$c回'),
+            ],
+          );
+          final answer = await _askNeed(need);
+          if (answer == null || !mounted) return;
+          times = int.tryParse(answer.values.firstOrNull ?? '') ?? 1;
+          if (times > 1) picks.add(_pickText(need, answer));
+        }
+      }
       if (!quick) {
         // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
         final local = LocalPrompt(
-          text: [
-            info.preview.isEmpty ? label : info.preview,
-            ...picks,
-          ].join('\n'),
+          text: [preview.isEmpty ? label : preview, ...picks].join('\n'),
           kind: 'declaration',
           buttons: const [
             BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
@@ -636,8 +669,7 @@ class _AdventurePageState extends State<AdventurePage>
       for (var i = 2; done != null && i <= times && mounted; i++) {
         if (_status?.battle ?? false) break;
         if (_declarationOf(label) == null) {
-          stopped =
-              '$i回目：${_choices?.unavailable[label] ?? 'もう宣言できません。'}';
+          stopped = '$i回目：${_choices?.unavailable[label] ?? 'もう宣言できません。'}';
           break;
         }
         // 「N回振って選ぶ」の選んだ判定は、その回だけのもの
@@ -662,16 +694,13 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   @override
-  Future<GainRecordOutcome> recordGain(String item, String list) =>
-      widget.session.character.recordGain(
-        appUserId: widget.session.userId,
-        item: item,
-        list: list,
-      );
+  Future<GainRecordOutcome> recordGain(String item, String list) => widget
+      .session
+      .character
+      .recordGain(appUserId: widget.session.userId, item: item, list: list);
 
   @override
-  Future<GainRecordOutcome> dismissGain(String item) => widget.session
-      .character
+  Future<GainRecordOutcome> dismissGain(String item) => widget.session.character
       .dismissGain(appUserId: widget.session.userId, item: item);
 
   /// 記録待ちの入手の鍵（顔ぶれが変わったかを見分ける）。
@@ -759,11 +788,7 @@ class _AdventurePageState extends State<AdventurePage>
           text: filing.lines.join('\n'),
           kind: 'result',
           buttons: const [
-            BattlePromptButton(
-              label: '閉じる',
-              command: '?n',
-              style: 'secondary',
-            ),
+            BattlePromptButton(label: '閉じる', command: '?n', style: 'secondary'),
           ],
         ),
       );
@@ -812,6 +837,51 @@ class _AdventurePageState extends State<AdventurePage>
   AdventureDeclaration? _declarationOf(String label) {
     for (final c in _choices?.choices ?? const <AdventureDeclaration>[]) {
       if (c.label == label) return c;
+    }
+    return null;
+  }
+
+  /// 製作の入力（レシピ・素材・使用方法など）をサーバーに聞きながら集め、確認に出す文章を返す。
+  /// まだ何も振らず、何も記録しない。やめた・宣言できないときは null。
+  /// 完成品に名前を付けるものなど、手元で済ませられないものは、Bot の案内に答えながら宣言する。
+  Future<String?> _previewDeclaration(AdventureDeclareRequest request) async {
+    var fallback = false;
+    request.preview = true;
+    try {
+      for (var round = 0; round < 16; round++) {
+        final outcome = await _postDeclaration(request);
+        if (!mounted) return null;
+        switch (outcome.status) {
+          case 'confirm':
+            return outcome.message;
+          case 'need':
+            final need = outcome.need;
+            if (need == null) {
+              _notice('宣言できませんでした。');
+              return null;
+            }
+            final answer = await _askNeed(need);
+            if (answer == null || !mounted) return null;
+            request.answer(need, answer);
+          case 'stepwise':
+            fallback = true;
+            return null;
+          default:
+            _notice(outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message);
+            unawaited(_loadChoices());
+            return null;
+        }
+      }
+    } catch (e) {
+      debugPrint('adventure preview error: $e');
+      if (mounted) _notice(failureText('宣言できませんでした', e));
+    } finally {
+      request.preview = null;
+      if (fallback && mounted) {
+        _endLocal();
+        _shownKey = null;
+        await _send('?dec ${request.label}');
+      }
     }
     return null;
   }
@@ -889,11 +959,7 @@ class _AdventurePageState extends State<AdventurePage>
         text: ['✥宣言できませんでした', reason, ...records].join('\n\n'),
         kind: 'result',
         buttons: const [
-          BattlePromptButton(
-            label: '閉じる',
-            command: '?n',
-            style: 'secondary',
-          ),
+          BattlePromptButton(label: '閉じる', command: '?n', style: 'secondary'),
         ],
       ),
     );
@@ -933,7 +999,10 @@ class _AdventurePageState extends State<AdventurePage>
   String? get _gatherAgainLabel {
     final label = _repeatGather;
     final status = _status;
-    if (label == null || status == null || status.battle || status.prompt != null) {
+    if (label == null ||
+        status == null ||
+        status.battle ||
+        status.prompt != null) {
       return null;
     }
     final choices = _choices;
@@ -1109,7 +1178,6 @@ class _AdventurePageState extends State<AdventurePage>
     }
   }
 
-
   /// 施設のボタンで宣言する。宣言できることから、その施設の手段を選び、?dec 行動名 を送る。
   /// 手段が1つならそのまま選び、いくつもあれば窓で選んでもらう。宣言の確認は、いつもの窓で開く。
   Future<void> _declareFacility(String facility, String action) async {
@@ -1269,7 +1337,8 @@ class _AdventurePageState extends State<AdventurePage>
           // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
           body: LayoutBuilder(
             builder: (context, box) {
-              final typing = logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
+              final typing =
+                  logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
               final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
               return AnimatedBuilder(
                 animation: _logSlide,
@@ -1309,10 +1378,11 @@ class _AdventurePageState extends State<AdventurePage>
                                   load: () => widget.session.adventure.log(
                                     me: widget.session.userId,
                                   ),
-                                  send: (message) => widget.session.adventure.send(
-                                    message: message,
-                                    appUserId: widget.session.userId,
-                                  ),
+                                  send: (message) =>
+                                      widget.session.adventure.send(
+                                        message: message,
+                                        appUserId: widget.session.userId,
+                                      ),
                                 ),
                               ),
                             ),
@@ -1391,10 +1461,7 @@ class _AdventurePageState extends State<AdventurePage>
                       status.channel.isEmpty ? '' : '#${status.channel}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.inkSoft,
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
                     ),
                   ),
                 ],
@@ -1532,11 +1599,21 @@ class _AdventurePageState extends State<AdventurePage>
             _DeclarationCard(
               town: area.town,
               choices: _otherChoices(status),
+              items: {
+                for (final c
+                    in _choices?.choices ?? const <AdventureDeclaration>[])
+                  if (c.kind == 'item') c.label,
+              },
+              recipes: [
+                for (final c
+                    in _choices?.choices ?? const <AdventureDeclaration>[])
+                  if (c.kind == 'recipe') c,
+              ],
               message: _choices?.message ?? '',
               loaded: _choices != null,
               loading: _loadingChoices,
               busy: busy,
-              onChoose: locked ? null : _declare,
+              onChoose: locked ? null : _chooseDeclaration,
               onReload: _loadChoices,
             ),
           ],
@@ -1593,6 +1670,8 @@ class _DeclarationCard extends StatelessWidget {
   const _DeclarationCard({
     required this.town,
     required this.choices,
+    this.items = const {},
+    this.recipes = const [],
     required this.message,
     required this.loaded,
     required this.loading,
@@ -1603,6 +1682,12 @@ class _DeclarationCard extends StatelessWidget {
 
   final bool town;
   final List<BattleChoice> choices;
+
+  /// 持っているアイテムの使用に当たる名前。
+  final Set<String> items;
+
+  /// レシピを使う製作（レシピ書ごとに入口を出す）。
+  final List<AdventureDeclaration> recipes;
   final String message;
   final bool loaded;
   final bool loading;
@@ -1612,7 +1697,39 @@ class _DeclarationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groups = groupAdventureChoices(choices);
+    // 製作はレシピ書ごとの入口にまとめるので、もとの行動（《調理》など）は一覧から外す
+    final crafting = {
+      for (final r in recipes)
+        if (r.books.isNotEmpty) r.label,
+    };
+    final bookCount = <String, int>{};
+    for (final r in recipes) {
+      for (final b in r.books) {
+        bookCount[b] = (bookCount[b] ?? 0) + 1;
+      }
+    }
+    final groups = [
+      ...groupAdventureChoices([
+        for (final c in choices)
+          if (!crafting.contains(c.value)) c,
+      ], items: items),
+      if (crafting.isNotEmpty)
+        AdventureChoiceGroup(
+          kind: AdventureChoiceKind.recipe,
+          title: 'レシピ',
+          choices: [
+            for (final r in recipes)
+              for (final b in r.books)
+                AdventureChoice(
+                  value: recipeBookValue(r.label, b),
+                  // 同じレシピ書を別の行動でも使えるときは、行動の名前を添える
+                  title: bookCount[b]! > 1 && r.label != b
+                      ? '《$b》（${r.label}）'
+                      : '《$b》',
+                ),
+          ],
+        ),
+    ];
     final note = !loaded
         ? (loading ? '読み込んでいます…' : '読み込めませんでした。右上から読み直せます。')
         : message.isNotEmpty
@@ -1720,10 +1837,7 @@ class _CommonShopCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(
-          icon: Icons.storefront_rounded,
-          title: '共通商店',
-        ),
+        const _SectionTitle(icon: Icons.storefront_rounded, title: '共通商店'),
         const SizedBox(height: 4),
         Text(
           '町エリアなら何処でも利用できるお店です。',
@@ -1947,6 +2061,7 @@ class _SectionTitle extends StatelessWidget {
 
   final IconData icon;
   final String title;
+
   /// 印の色（無ければ、スキンのボタンの色）。
   final Color? color;
   Color get _color => color ?? AppColors.raspberry;
@@ -2195,6 +2310,16 @@ class _PartyCard extends StatelessWidget {
         AppColors.raspberry,
         Icons.auto_awesome_rounded,
         '戦闘の外で使えるスキル',
+      ),
+      AdventureChoiceKind.item => (
+        const Color(0xFFD08A3C),
+        Icons.backpack_rounded,
+        '持っているアイテムを使う',
+      ),
+      AdventureChoiceKind.recipe => (
+        const Color(0xFFB07A52),
+        Icons.menu_book_rounded,
+        'レシピ書を開いて、作るものを選ぶ',
       ),
     };
 
@@ -2549,11 +2674,7 @@ class _FlavorCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           text,
-          style: TextStyle(
-            fontSize: 13.5,
-            color: AppColors.ink,
-            height: 1.75,
-          ),
+          style: TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.75),
         ),
       ],
     ),
@@ -2784,7 +2905,9 @@ class _FacilityActionButton extends StatelessWidget {
           Flexible(child: label),
           const SizedBox(width: 2),
           Icon(
-            declarable ? Icons.chevron_right_rounded : Icons.info_outline_rounded,
+            declarable
+                ? Icons.chevron_right_rounded
+                : Icons.info_outline_rounded,
             size: declarable ? 15 : 13,
             color: fg,
           ),
@@ -2798,10 +2921,7 @@ class _FacilityActionButton extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: onTap,
-          child: Opacity(
-            opacity: enabled ? 1 : 0.6,
-            child: body,
-          ),
+          child: Opacity(opacity: enabled ? 1 : 0.6, child: body),
         ),
       ),
     );
@@ -2960,10 +3080,7 @@ class _ActionInfoSheet extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(
                       canTravel ? '行き先を選ぶと、移動を宣言します' : '今は移動できません',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkSoft,
-                      ),
+                      style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                     ),
                     for (final d in destinations)
                       Padding(
@@ -2996,6 +3113,7 @@ class _ActionInfoSheet extends StatelessWidget {
       ),
     );
   }
+
   /// 行き先の小さな地図（ピンの位置が決まっているものだけ）。地図の行き先のピンを押しても選べる。
   Widget _miniMap(Future<AreaMapStatus> map) => FutureBuilder<AreaMapStatus>(
     future: map,

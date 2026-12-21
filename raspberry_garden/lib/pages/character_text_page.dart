@@ -95,6 +95,7 @@ class CharacterTextPage extends StatefulWidget {
     this.editor,
     this.showIcon = false,
     this.showBetaSwitch = false,
+    this.subHeader,
   });
 
   final AppSession session;
@@ -117,6 +118,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// 上にβテストスイッチ（ステータス・所有品などを自由に編集できるか）を出すか（ステータスの画面）。
   final bool showBetaSwitch;
+
+  /// 見出しのすぐ下に置く部品（ステータスの仲間の画面の切り替えなど）。
+  final Widget? subHeader;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -545,11 +549,20 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                   skillLimit: final limit?,
                 )) ...[
                   const SizedBox(width: 6),
-                  SkillLimitBadge(count: equippedSkillCount(text), limit: limit),
+                  SkillLimitBadge(
+                    count: equippedSkillCount(text),
+                    limit: limit,
+                  ),
                 ],
               ],
             ),
           ),
+          // 所持品の枠（サイズごとに持てる数）もアプリにだけ出す
+          if (_results[s.path]?.carry case final carry?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: CarryUsageRow(carry: carry),
+            ),
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
@@ -574,10 +587,13 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
-      header: PageHeader(
-        title: widget.title,
-        icon: widget.icon,
-        onMenu: widget.onOpenMenu,
+      header: withSubHeader(
+        PageHeader(
+          title: widget.title,
+          icon: widget.icon,
+          onMenu: widget.onOpenMenu,
+        ),
+        widget.subHeader,
       ),
       body: Column(
         children: [
@@ -699,6 +715,67 @@ class DefenseBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 装備の画面に出す、所持品の枠の使い方（サイズごとの「持っている数/持てる数」）。
+/// 持てる数を超えているサイズは、色を変えて知らせる。
+class CarryUsageRow extends StatelessWidget {
+  const CarryUsageRow({super.key, required this.carry});
+
+  final CarryUsage carry;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String text, {bool over = false}) {
+      final color = over ? Colors.red.shade700 : AppColors.raspberry;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.backpack_outlined, size: 14, color: AppColors.raspberry),
+            const SizedBox(width: 4),
+            Text(
+              '所持品の枠',
+              style: TextStyle(
+                color: AppColors.raspberry,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        for (final s in carry.slots)
+          Semantics(
+            label: 'サイズ${s.size} ${s.used}個 上限${s.limit}個',
+            excludeSemantics: true,
+            child: chip('${s.size} ${s.used}/${s.limit}', over: s.over),
+          ),
+        if (carry.unknown > 0) chip('サイズ不明 ${carry.unknown}'),
+      ],
     );
   }
 }

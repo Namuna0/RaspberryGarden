@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import '../transitions/white_fade.dart';
 
 /// 画面の共通の枠。背景の絵・見出し・本文・下の入力欄を縦に並べる。
-/// 表示のときは白くフェードインし、キーボードが出ても背景は動かさず、この並びだけを持ち上げる。
+/// 切り替えても白く光らせない（まぶしいため）。キーボードが出ても背景は動かさず、この並びだけを持ち上げる。
 class GardenPage extends StatefulWidget {
   const GardenPage({
     super.key,
@@ -34,27 +33,7 @@ class GardenPage extends StatefulWidget {
   State<GardenPage> createState() => _GardenPageState();
 }
 
-class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateMixin {
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 200),
-    value: 1.0,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fade.reverse();
-    });
-  }
-
-  @override
-  void dispose() {
-    _fade.dispose();
-    super.dispose();
-  }
-
+class _GardenPageState extends State<GardenPage> {
   @override
   Widget build(BuildContext context) {
     final background = Image.asset(
@@ -73,7 +52,9 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
         children: [
           background,
           Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom,
+            ),
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -89,7 +70,6 @@ class _GardenPageState extends State<GardenPage> with SingleTickerProviderStateM
               ),
             ),
           ),
-          WhiteFadeOverlay(animation: _fade, curve: Curves.easeOut),
         ],
       ),
     );

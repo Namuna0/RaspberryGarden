@@ -5,7 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/navigation/app_shell.dart';
+import 'package:raspberry_garden/navigation/status_tabs.dart';
+import 'package:raspberry_garden/pages/home_page.dart';
+import 'package:raspberry_garden/pages/placeholder_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,9 +36,13 @@ void main() {
     int chatReads() => paths.where((p) => p == '/api/discord/messages').length;
     int battleReads() => paths.where((p) => p.startsWith('/api/battle')).length;
 
-    await tester.pumpWidget(MaterialApp(home: AppShell(session: session)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(session: session, initial: AppSection.chat),
+      ),
+    );
     await tester.pump(const Duration(seconds: 3));
-    // 最初はチャット。戦闘の画面は隠れているので読まない
+    // チャットを出している。戦闘の画面は隠れているので読まない
     final shown = chatReads();
     expect(shown, greaterThanOrEqualTo(2));
     expect(battleReads(), 0);
@@ -53,6 +61,62 @@ void main() {
     await tester.pump();
     expect(chatReads(), paused + 1);
     expect(battleReads(), 0);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('キャラクター記録の画面の中で、ステータス・所有品・装備・記録の画面を選べる。見出しの木苺を押すとホームへ戻る', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient(
+          (req) async => http.Response.bytes(
+            utf8.encode(jsonEncode({'loggedIn': false})),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ),
+        ),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(session: session, initial: AppSection.achievement),
+      ),
+    );
+    await tester.pump();
+
+    // 記録の画面も、キャラクター記録の見出しと切り替えの中にある
+    expect(find.byType(StatusTabs), findsOneWidget);
+    expect(find.text('アチーブメントの画面は、これから用意します。'), findsOneWidget);
+    for (final section in AppSection.statusGroup) {
+      expect(
+        find.descendant(
+          of: find.byType(StatusTabs),
+          matching: find.text(section.tabLabel),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(
+      find.descendant(
+        of: find.byType(StatusTabs),
+        matching: find.text('ハウジング記録'),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('ハウジング記録の画面は、これから用意します。'), findsOneWidget);
+    expect(find.byType(PlaceholderPage), findsWidgets);
+
+    await tester.tap(find.byTooltip('ホーム').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.text('ハウジング記録の画面は、これから用意します。'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

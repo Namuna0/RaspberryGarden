@@ -16,7 +16,8 @@ class SplashPage extends StatefulWidget {
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateMixin {
+class _SplashPageState extends State<SplashPage>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _fade = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 450),
@@ -40,7 +41,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
     await whiteFadeReplace(
       context: context,
       controller: _fade,
-      nextPage: AppShell(session: widget.session),
+      nextPage: AppShell(session: widget.session, intro: true),
     );
   }
 
@@ -59,7 +60,8 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
             fit: StackFit.expand,
             children: [
               const TitleScene(),
-              if (_touch case final point?) CustomPaint(painter: StartLight(_fade, point)),
+              if (_touch case final point?)
+                CustomPaint(painter: StartLight(_fade, point)),
               WhiteFadeOverlay(animation: _fade, curve: Curves.easeInCubic),
             ],
           ),

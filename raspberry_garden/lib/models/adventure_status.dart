@@ -87,7 +87,9 @@ class AdventureResult {
   factory AdventureResult.fromJson(Map<String, dynamic> json) =>
       AdventureResult(
         id: json['id']?.toString() ?? '',
-        log: [for (final l in json['log'] as List<dynamic>? ?? []) l.toString()],
+        log: [
+          for (final l in json['log'] as List<dynamic>? ?? []) l.toString(),
+        ],
         records: [
           for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
         ],
@@ -303,6 +305,8 @@ enum AdventureChoiceKind {
   gathering,
   capture,
   skill,
+  item,
+  recipe,
 }
 
 /// 宣言できる手段の1つ。value は ?s に渡す番号。
@@ -344,7 +348,11 @@ final _price = RegExp(r'（(\d+)(ジルダ|フィファナ|莱銭|穂銭)）$');
 /// 宣言の一覧を、種類（と施設）ごとにまとめる。並びは宿泊・お店・進行・採取・捕獲・スキルの順。
 /// 名前の頭（「宿泊・酒場宿」「購入・市場・ポーション×1」「進行・…」「採取…」「捕獲・…」）で見分け、
 /// それ以外はスキルとする。
-List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
+/// [items] は、持っているアイテムの使用に当たる名前（「アイテム」にまとめる）。
+List<AdventureChoiceGroup> groupAdventureChoices(
+  List<BattleChoice> choices, {
+  Set<String> items = const {},
+}) {
   final groups = <(AdventureChoiceKind, String), List<AdventureChoice>>{};
   for (final c in choices) {
     var label = c.label.trim();
@@ -422,6 +430,11 @@ List<AdventureChoiceGroup> groupAdventureChoices(List<BattleChoice> choices) {
         parts.length >= 2 && parts.first == '採取'
             ? parts.sublist(1).join('・')
             : label,
+      ),
+      _ when items.contains(c.value) => (
+        AdventureChoiceKind.item,
+        'アイテム',
+        label,
       ),
       _ => (AdventureChoiceKind.skill, 'スキル', label),
     };
@@ -701,6 +714,21 @@ bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
 bool isPurchaseQuantity(String text) {
   final n = int.tryParse(text.trim());
   return n != null && n >= 1 && n <= maxPurchaseQuantity;
+}
+
+/// 続けて製作できる回数の上限。
+const maxCraftCount = 10;
+
+/// レシピ書の入口の値（宣言の一覧で、レシピ書を選んだことを表す）。[parent] は製作の行動の名前。
+String recipeBookValue(String parent, String book) =>
+    'recipe\u0000$parent\u0000$book';
+
+/// [value] がレシピ書の入口なら、（製作の行動の名前, レシピ書の名前）。違えば null。
+(String, String)? readRecipeBookValue(String value) {
+  final parts = value.split('\u0000');
+  return parts.length == 3 && parts[0] == 'recipe'
+      ? (parts[1], parts[2])
+      : null;
 }
 
 /// 購入の品の名前（「ポーション×1」→「ポーション」）。

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../pages/activity_page.dart';
 import '../pages/admin_page.dart';
 import '../pages/adventure_page.dart';
 import '../pages/area_map_page.dart';
@@ -9,24 +10,40 @@ import '../pages/character_creation_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
+import '../pages/home_page.dart';
+import '../pages/placeholder_page.dart';
 import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
+import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'side_menu.dart';
+import 'status_tabs.dart';
 
 /// アプリの骨組み。画面は AppSection の順に IndexedStack で持ち、切り替えても状態を失わない。
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.session});
+  const AppShell({
+    super.key,
+    required this.session,
+    this.initial = AppSection.home,
+    this.intro = false,
+  });
 
   final AppSession session;
+
+  /// 最初に出す画面。
+  final AppSection initial;
+
+  /// タイトルの画面から来たか（ホームの登場の演出を一度だけ流す）。
+  final bool intro;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   /// 右端からこの幅の中で左へなぞると、メニューが開く。
   static const double _edgeWidth = 40;
 
@@ -35,10 +52,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     duration: const Duration(milliseconds: 250),
   );
 
-  AppSection _section = AppSection.chat;
+  late AppSection _section = widget.initial;
 
   /// 一度でも開いた画面。開くまでは作らない（起動時に全画面のデータや大きな地図を読まない）。
-  final _visited = <AppSection>{AppSection.chat};
+  late final _visited = <AppSection>{widget.initial};
 
   /// アプリが前に出ているか。裏に回ったら、どの画面も読み直しを止める（通信と電池を使わない）。
   bool _foreground = appInForeground(SchedulerBinding.instance.lifecycleState);
@@ -67,6 +84,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
   void _close() => _menu.reverse();
 
+  void _goHome() => _show(AppSection.home);
+
   void _show(AppSection section) {
     _close();
     setState(() {
@@ -81,12 +100,18 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
       body: Stack(
         fit: StackFit.expand,
         children: [
-          IndexedStack(
-            index: _section.index,
-            children: [
-              for (final section in AppSection.values)
-                _visited.contains(section) ? _page(section) : const SizedBox.shrink(),
-            ],
+          // 各ページの見出しの木苺を押すと、ホームへ戻る
+          HomeLink(
+            onHome: _goHome,
+            child: IndexedStack(
+              index: _section.index,
+              children: [
+                for (final section in AppSection.values)
+                  _visited.contains(section)
+                      ? _page(section)
+                      : const SizedBox.shrink(),
+              ],
+            ),
           ),
           Positioned(
             top: 0,
@@ -111,71 +136,108 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     );
   }
 
+  /// ステータスの仲間の画面の切り替え（ステータス・所有品・装備・農地記録・ハウジング記録・アチーブメント）。
+  Widget _statusTabs(AppSection section) =>
+      StatusTabs(selected: section, onSelect: _show);
+
   Widget _page(AppSection section) {
     final session = widget.session;
     final active = _foreground && _section == section;
     return switch (section) {
+      AppSection.home => HomePage(
+        session: session,
+        active: active,
+        intro: widget.intro,
+        onOpenMenu: _open,
+        onOpen: _show,
+      ),
       AppSection.adventure => AdventurePage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-        ),
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
       AppSection.areaMap => AreaMapPage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-        ),
-      AppSection.chat => ChatPage(session: session, active: active, onOpenMenu: _open),
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      AppSection.chat => ChatPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      AppSection.activity => ActivityPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      // 中身は今後決める（仮の画面）。記録の画面はステータスの仲間
+      AppSection.achievement ||
+      AppSection.farmRecord ||
+      AppSection.housingRecord => PlaceholderPage(
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        name: section.label,
+        onOpenMenu: _open,
+        subHeader: _statusTabs(section),
+      ),
+      AppSection.farm => PlaceholderPage(
+        title: section.label,
+        icon: section.icon,
+        onOpenMenu: _open,
+      ),
       AppSection.rules => RulesPage(onOpenMenu: _open),
       AppSection.admin => AdminPage(session: session, onOpenMenu: _open),
       AppSection.creation => CharacterCreationPage(
-          session: session,
-          onOpenMenu: _open,
-          onCreated: (_) => _show(AppSection.status),
-        ),
+        session: session,
+        onOpenMenu: _open,
+        onCreated: (_) => _show(AppSection.status),
+      ),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
       AppSection.battle => BattlePage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-          onOpenAdventure: () => _show(AppSection.adventure),
-        ),
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+        onOpenAdventure: () => _show(AppSection.adventure),
+      ),
       AppSection.status => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          sections: const [
-            CharacterSection('ステータス', '/api/character/status'),
-            CharacterSection('リソース', '/api/character/resources'),
-            // 特殊ステート（宿回数・クエスト回数・行動不能）は ?show apsta と同じ内容を別に読む
-            CharacterSection('特殊ステート', '/api/character/appstate'),
-          ],
-          editor: StatusEditor(session),
-          showIcon: true,
-          showBetaSwitch: true,
-          onOpenMenu: _open,
-        ),
+        session: session,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
+        active: active,
+        sections: const [
+          CharacterSection('ステータス', '/api/character/status'),
+          // リソース（HP・SP など）は装備のページごとの値なので、ここには出さない
+          // 特殊ステート（宿・クエスト・採取の回数、行動不能）は活動の画面に出す
+        ],
+        editor: StatusEditor(session),
+        showIcon: true,
+        showBetaSwitch: true,
+        onOpenMenu: _open,
+      ),
       AppSection.inventory => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          sections: const [CharacterSection('所有品', inventoryPath)],
-          pageCommand: '?set stgpage',
-          editor: const InventoryEditor(),
-          onOpenMenu: _open,
-        ),
+        session: session,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
+        active: active,
+        sections: const [CharacterSection('所有品', inventoryPath)],
+        pageCommand: '?set stgpage',
+        editor: const InventoryEditor(),
+        onOpenMenu: _open,
+      ),
       AppSection.equipment => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          sections: const [CharacterSection('装備', equipmentPath)],
-          pageCommand: '?set eqppage',
-          editor: EquipmentEditor(session),
-          onOpenMenu: _open,
-        ),
+        session: session,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
+        active: active,
+        sections: const [CharacterSection('装備', equipmentPath)],
+        pageCommand: '?set eqppage',
+        editor: EquipmentEditor(session),
+        onOpenMenu: _open,
+      ),
     };
   }
 }
