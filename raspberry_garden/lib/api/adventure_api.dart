@@ -132,6 +132,7 @@ class AdventureDeclaration {
     this.options = const [],
     this.rollChoices = 0,
     this.preview = '',
+    this.recipe = false,
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -153,6 +154,7 @@ class AdventureDeclaration {
         ],
         rollChoices: (json['rollChoices'] as num?)?.toInt() ?? 0,
         preview: json['preview']?.toString() ?? '',
+        recipe: json['recipe'] == true,
       );
 
   final String label;
@@ -178,9 +180,13 @@ class AdventureDeclaration {
 
   /// 宣言の窓に出す文章（スキルと処理予定）。
   final String preview;
+
+  /// レシピと素材を選んでから宣言するもの（製作）。
+  /// 入力はサーバーに聞きながら集め、確認の文章を受け取ってから宣言する。
+  final bool recipe;
 }
 
-/// 宣言に要る入力。kind は number・targets・dish・option・rollMode・rollPick。
+/// 宣言に要る入力。kind は number・targets・dish・option・rollMode・rollPick・recipe・material。
 class AdventureNeed {
   const AdventureNeed({
     required this.kind,
@@ -246,6 +252,15 @@ class AdventureDeclareRequest {
   /// 購入する数（購入だけ。省略は1）。
   int? quantity;
 
+  /// 選んだレシピ（製作だけ）。
+  String? recipe;
+
+  /// 選んだ素材（製作だけ。先頭から順）。
+  List<String>? materials;
+
+  /// true なら宣言せず、確認に出す文章だけを受け取る。
+  bool? preview;
+
   /// 窓で選んだ答えを入れる。
   void answer(AdventureNeed need, AdventureAnswer answer) {
     switch (need.kind) {
@@ -272,6 +287,13 @@ class AdventureDeclareRequest {
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
       case 'quantity':
         quantity = int.tryParse(answer.values.firstOrNull ?? '');
+      case 'recipe':
+        // レシピを選び直したら、素材も選び直す
+        recipe = answer.values.firstOrNull;
+        materials = null;
+      case 'material':
+        // 値は、ここまでに決まった素材と合わせた全部（改行で分けてある）
+        materials = (answer.values.firstOrNull ?? '').split('\n');
     }
   }
 
@@ -285,6 +307,9 @@ class AdventureDeclareRequest {
     'chooseRoll': ?chooseRoll,
     'rollPick': ?rollPick,
     'quantity': ?quantity,
+    'recipe': ?recipe,
+    'materials': ?materials,
+    'preview': ?preview,
   };
 }
 
@@ -296,7 +321,7 @@ class AdventureAnswer {
   final String? text;
 }
 
-/// 宣言の結果。status は done・need・stepwise・error。
+/// 宣言の結果。status は done・need・stepwise・confirm（確認に出す文章が message）・error。
 class AdventureDeclareOutcome {
   const AdventureDeclareOutcome({
     required this.status,
@@ -311,7 +336,9 @@ class AdventureDeclareOutcome {
       AdventureDeclareOutcome(
         status: json['status']?.toString() ?? 'error',
         message: json['message']?.toString() ?? '',
-        log: [for (final l in json['log'] as List<dynamic>? ?? []) l.toString()],
+        log: [
+          for (final l in json['log'] as List<dynamic>? ?? []) l.toString(),
+        ],
         records: [
           for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
         ],

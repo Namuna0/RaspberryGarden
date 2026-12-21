@@ -284,7 +284,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('宣言できることはチャンネルに出さずに読み、エリアの説明・施設・宣言できること・パーティーの順に並べる', (tester) async {
+  testWidgets('宣言できることはチャンネルに出さずに読み、エリアの説明・施設・宣言できること・パーティーの順に並べる', (
+    tester,
+  ) async {
     final server = _Server();
     server.onCommand = (command) {
       if (command == '?dec 《ヒール》') {
@@ -406,8 +408,7 @@ void main() {
   });
 
   testWidgets('採取は、終わったら「続けて採取する」で同じ採取を宣言の確認なしで続けられる', (tester) async {
-    final server = _Server()
-      ..choices = _choices(more: ['採取・浜辺の貝殻']);
+    final server = _Server()..choices = _choices(more: ['採取・浜辺の貝殻']);
     var gathered = 0;
     server.onCommand = (command) {
       if (command == '?dec 採取・浜辺の貝殻') {
@@ -453,9 +454,7 @@ void main() {
 
   testWidgets('今の Bot には、確認を手元の窓で済ませて1回で宣言し、取消は送らない', (tester) async {
     final server = _Server()
-      ..choices = [
-        _oneShot('宿泊・酒場宿（50ジルダ）', preview: 'ゾルファ：宿泊・酒場宿\n対象：ゾルファ'),
-      ];
+      ..choices = [_oneShot('宿泊・酒場宿（50ジルダ）', preview: 'ゾルファ：宿泊・酒場宿\n対象：ゾルファ')];
     server.onDeclare = (body) {
       server.choices = [_oneShot('宿泊・酒場宿（50ジルダ）')];
       return {
@@ -603,6 +602,80 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('製作は、レシピと素材を窓で選び、確認してから宣言する', (tester) async {
+    final server = _Server()
+      ..choices = [
+        {..._oneShot('《調理》', area: false), 'recipe': true},
+      ];
+    Map<String, Object?> need(
+      String kind,
+      String title,
+      List<List<String>> c,
+    ) => {
+      'status': 'need',
+      'need': {
+        'kind': kind,
+        'title': title,
+        'choices': [
+          for (final x in c) {'value': x[0], 'label': x[1]},
+        ],
+      },
+    };
+    server.onDeclare = (body) {
+      if (body['recipe'] == null) {
+        return need('recipe', 'レシピを選択してください。', [
+          ['《簡単手作りパンのレシピ書》丸パン', '《簡単手作りパンのレシピ書》丸パン'],
+          ['《簡単手作りパンのレシピ書》黒パン', '《簡単手作りパンのレシピ書》黒パン'],
+        ]);
+      }
+      if (body['materials'] == null) {
+        return need('material', '使用する素材を選択してください。', [
+          ['小麦粉\n飲み水', '飲み水'],
+          ['小麦粉\n綺麗な水', '綺麗な水'],
+        ]);
+      }
+      return body['preview'] == true
+          ? {
+              'status': 'confirm',
+              'message': 'ゾルファ：《調理》\nレシピ：丸パン\n消費：小麦粉×1、綺麗な水×1',
+            }
+          : {
+              'status': 'done',
+              'log': ['ゾルファ：《丸パン》獲得3'],
+            };
+    };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.tap(find.text('《調理》'));
+    await _settle(tester, 10);
+    expect(find.text('>> レシピを選択してください。'), findsOneWidget);
+    await tester.tap(find.text('《簡単手作りパンのレシピ書》丸パン'));
+    await _settle(tester, 10);
+    expect(find.text('>> 使用する素材を選択してください。'), findsOneWidget);
+    await tester.tap(find.text('綺麗な水'));
+    await _settle(tester, 10);
+    // ここまでは確認の文章を聞いているだけで、まだ宣言していない
+    expect(server.declares.every((d) => d['preview'] == true), isTrue);
+    expect(find.textContaining('消費：小麦粉×1、綺麗な水×1'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    final last = server.declares.last;
+    expect(last['preview'], isNull);
+    expect(last['recipe'], '《簡単手作りパンのレシピ書》丸パン');
+    expect(last['materials'], ['小麦粉', '綺麗な水']);
+    // 結果は窓で見せる
+    expect(find.textContaining('ゾルファ：《丸パン》獲得3'), findsOneWidget);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('1回で宣言できないもの（レシピなど）は、Bot の案内に答えながら宣言する', (tester) async {
     final server = _Server()
       ..choices = [_oneShot('《ポーション調合》', area: false, stepwise: true)];
@@ -626,13 +699,23 @@ void main() {
   testWidgets('案内に答えながら宣言したとき（レシピなど）も、終わったら結果の窓を出す', (tester) async {
     // 画面を開く前からあった結果（1）は見せない
     final server = _Server()
-      ..adventure = _adventure(result: {'id': '1', 'log': ['前の結果'], 'records': <String>[]})
+      ..adventure = _adventure(
+        result: {
+          'id': '1',
+          'log': ['前の結果'],
+          'records': <String>[],
+        },
+      )
       ..choices = [_oneShot('《ポーション調合》', area: false, stepwise: true)];
     server.onCommand = (command) {
       if (command == '?dec 《ポーション調合》') {
         server.adventure = _adventure(
           prompt: {..._declaration, 'text': '《ポーション調合》を宣言します。'},
-          result: {'id': '1', 'log': ['前の結果'], 'records': <String>[]},
+          result: {
+            'id': '1',
+            'log': ['前の結果'],
+            'records': <String>[],
+          },
         );
       }
       if (command == '?y') {
@@ -640,7 +723,10 @@ void main() {
           result: {
             'id': '2',
             'log': ['ゾルファ：《ポーション》×1獲得'],
-            'records': ['ゾルファ：薬草を2個消費', '?stg 道具 ポーション 1\n【キャラクター】ゾルファ\n✥ページ1\nポーション×0 → 1'],
+            'records': [
+              'ゾルファ：薬草を2個消費',
+              '?stg 道具 ポーション 1\n【キャラクター】ゾルファ\n✥ページ1\nポーション×0 → 1',
+            ],
           },
         );
       }
@@ -680,7 +766,10 @@ void main() {
       server.adventure = _adventure(gains: [_shell]);
       return {
         'status': 'done',
-        'log': ['ゾルファ：《採取・浜辺の貝殻》1d100(16)*5 => 80 目標60(Success)', 'ゾルファ：《貝殻》×1獲得'],
+        'log': [
+          'ゾルファ：《採取・浜辺の貝殻》1d100(16)*5 => 80 目標60(Success)',
+          'ゾルファ：《貝殻》×1獲得',
+        ],
         'records': <String>[],
         'resultId': '${server.declares.length}',
       };
@@ -708,7 +797,11 @@ void main() {
     expect(server.gainPosts, isEmpty);
     await tester.tap(find.text('素材'));
     await _settle(tester, 20);
-    expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '貝殻', 'list': '素材'});
+    expect(server.gainPosts.single, {
+      'appUserId': 'U1',
+      'item': '貝殻',
+      'list': '素材',
+    });
     // 結果の窓に、判定の成否・入手と、記録した ?stg の表示を出す
     expect(find.text('処理結果'), findsOneWidget);
     expect(find.textContaining('目標60(Success)'), findsOneWidget);
@@ -741,12 +834,7 @@ void main() {
 
   testWidgets('採取は回数を決めて続けて宣言し、結果はまとめて出す。回数を使い切ったら途中で止める', (tester) async {
     final server = _Server()
-      ..choices = [
-        _oneShot(
-          '採取・浜辺の貝殻',
-          preview: 'ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉',
-        ),
-      ]
+      ..choices = [_oneShot('採取・浜辺の貝殻', preview: 'ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉')]
       ..gatherLeft = 3;
     server.onDeclare = (body) {
       final n = server.declares.length;
@@ -780,10 +868,7 @@ void main() {
     await tester.tap(find.text('3回'));
     await _settle(tester, 10);
     // 宣言の確認は、スキルの詳細と同じ囲みで出し、選んだ回数も添える
-    expect(
-      _card('ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉\n採取する回数：3回'),
-      findsOneWidget,
-    );
+    expect(_card('ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉\n採取する回数：3回'), findsOneWidget);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 40);
     // 確認は1回だけで続けて宣言し、使い切ったところで止める
@@ -804,7 +889,11 @@ void main() {
   testWidgets('記録先を「あとで記録する」にした入手は記録待ちに残り、「入手を記録する」から記録できる', (tester) async {
     final server = _Server()..choices = [_oneShot('採取・浜辺の小石')];
     server.onDeclare = (body) {
-      server.adventure = _adventure(gains: [{..._shell, 'item': '小石'}]);
+      server.adventure = _adventure(
+        gains: [
+          {..._shell, 'item': '小石'},
+        ],
+      );
       return {
         'status': 'done',
         'log': ['ゾルファ：《小石》×1獲得'],
@@ -844,7 +933,11 @@ void main() {
     await _settle(tester, 10);
     await tester.tap(find.text('道具'));
     await _settle(tester, 20);
-    expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '小石', 'list': '道具'});
+    expect(server.gainPosts.single, {
+      'appUserId': 'U1',
+      'item': '小石',
+      'list': '道具',
+    });
     expect(find.textContaining('?stg 道具 小石 1'), findsOneWidget);
     await tester.tap(find.text('閉じる'));
     await _settle(tester, 10);
@@ -856,7 +949,11 @@ void main() {
 
   testWidgets('戦闘のドロップなど、記録待ちの入手があれば、冒険の画面で記録先を選ぶ窓を出す', (tester) async {
     final server = _Server()
-      ..adventure = _adventure(gains: [{..._shell, 'item': '人肉', 'count': 2}]);
+      ..adventure = _adventure(
+        gains: [
+          {..._shell, 'item': '人肉', 'count': 2},
+        ],
+      );
     tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -869,7 +966,11 @@ void main() {
     expect(find.textContaining('入手：人肉×2'), findsOneWidget);
     await tester.tap(find.text('素材'));
     await _settle(tester, 20);
-    expect(server.gainPosts.single, {'appUserId': 'U1', 'item': '人肉', 'list': '素材'});
+    expect(server.gainPosts.single, {
+      'appUserId': 'U1',
+      'item': '人肉',
+      'list': '素材',
+    });
     expect(find.textContaining('✥記録した内容'), findsOneWidget);
     expect(find.textContaining('?stg 素材 人肉 1'), findsOneWidget);
     await tester.tap(find.text('閉じる'));
@@ -881,7 +982,11 @@ void main() {
 
   testWidgets('手動で記録済みの入手は、確かめてから記録待ちから外し、データベースを変えていないことを伝える', (tester) async {
     final server = _Server()
-      ..adventure = _adventure(gains: [{..._shell, 'item': '人肉', 'count': 2}]);
+      ..adventure = _adventure(
+        gains: [
+          {..._shell, 'item': '人肉', 'count': 2},
+        ],
+      );
     tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -1137,7 +1242,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('進行ロールの前に市場の「購入」を押すと、理由と「進行ロールを宣言する」を出し、手動の入力は勧めない', (tester) async {
+  testWidgets('進行ロールの前に市場の「購入」を押すと、理由と「進行ロールを宣言する」を出し、手動の入力は勧めない', (
+    tester,
+  ) async {
     final server = _Server()..choices = [_oneShot('進行・エンカウント')];
     final area = server.adventure['area'] as Map<String, dynamic>;
     area['facilities'] = [
@@ -1178,10 +1285,7 @@ void main() {
     final server = _Server()
       ..adventure = _adventure(commonShop: true)
       ..choices = _choices(
-        more: [
-          '購入・共通商店：武器屋・ダガー×1（54ジルダ）',
-          '購入・共通商店：武器屋・木刀×1（54ジルダ）',
-        ],
+        more: ['購入・共通商店：武器屋・ダガー×1（54ジルダ）', '購入・共通商店：武器屋・木刀×1（54ジルダ）'],
       );
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
