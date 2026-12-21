@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import '../../models/home_summary.dart';
 import '../../navigation/app_section.dart';
 import '../../theme/app_theme.dart';
+import '../../session/app_session.dart';
 import '../character/character_icon.dart';
+import '../character/character_login_form.dart';
+import 'home_effects.dart';
 
 /// 押すと少し縮む、ホームの入口。読み上げには [label] を出す。
 class HomePressable extends StatefulWidget {
@@ -166,7 +169,7 @@ class HomePlayerPlate extends StatelessWidget {
                   const SizedBox(height: 4),
                   if (guest)
                     Text(
-                      loaded ? 'タップしてログイン' : '読み込み中…',
+                      loaded ? 'ログインしていません' : '読み込み中…',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: AppColors.inkSoft,
@@ -337,7 +340,7 @@ class HomeRoundButton extends StatelessWidget {
   );
 }
 
-/// 細長い札（現在地・所持金・キャラクター作成）。[strong] は苺色に塗る。
+/// 細長い札（現在地・精霊石・所持金・キャラクター作成）。[strong] は苺色に塗る。
 class HomeChip extends StatelessWidget {
   const HomeChip({
     super.key,
@@ -347,6 +350,7 @@ class HomeChip extends StatelessWidget {
     this.iconColor,
     this.chevron = false,
     this.strong = false,
+    this.semanticLabel,
   });
 
   final IconData icon;
@@ -358,11 +362,14 @@ class HomeChip extends StatelessWidget {
   final bool chevron;
   final bool strong;
 
+  /// 読み上げの名前（数だけの札に、何の数かを足す）。無ければ [label]。
+  final String? semanticLabel;
+
   @override
   Widget build(BuildContext context) {
     final ink = strong ? AppColors.onAccent : AppColors.ink;
     return HomePressable(
-      label: label,
+      label: semanticLabel ?? label,
       onTap: onTap,
       child: Container(
         height: 34,
@@ -417,9 +424,9 @@ class HomeChip extends StatelessWidget {
   }
 }
 
-/// 今日の残り回数（宿・クエスト・採取）と、行動不能の札を縦に並べる。
-class HomeDailyColumn extends StatelessWidget {
-  const HomeDailyColumn({super.key, required this.summary});
+/// 今日の残り回数（宿・クエスト・採取）と、行動不能の札を横に並べる（入りきらなければ折り返す）。
+class HomeDailyRow extends StatelessWidget {
+  const HomeDailyRow({super.key, required this.summary});
 
   final HomeSummary summary;
 
@@ -434,17 +441,7 @@ class HomeDailyColumn extends StatelessWidget {
     final s = summary;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (s.down.isNotEmpty) ...[
-          _DailyChip(
-            icon: Icons.bedtime_rounded,
-            label: '行動不能',
-            value: s.down,
-            color: AppColors.danger,
-          ),
-          const SizedBox(height: 6),
-        ],
         if (s.daily.isNotEmpty) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -464,16 +461,28 @@ class HomeDailyColumn extends StatelessWidget {
           ),
           const SizedBox(height: 6),
         ],
-        for (final d in s.daily) ...[
-          _DailyChip(
-            icon: _icon(d.label),
-            label: d.label,
-            value: '${d.left}/${d.limit}',
-            color: d.left > 0 ? AppColors.raspberry : AppColors.inkSoft,
-            done: d.left <= 0,
-          ),
-          const SizedBox(height: 6),
-        ],
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final d in s.daily)
+              _DailyChip(
+                icon: _icon(d.label),
+                label: d.label,
+                value: '${d.left}/${d.limit}',
+                color: d.left > 0 ? AppColors.raspberry : AppColors.inkSoft,
+                done: d.left <= 0,
+              ),
+            if (s.down.isNotEmpty)
+              _DailyChip(
+                icon: Icons.bedtime_rounded,
+                label: '行動不能',
+                value: s.down,
+                color: AppColors.danger,
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -535,300 +544,106 @@ class _DailyChip extends StatelessWidget {
   );
 }
 
-/// 右に並ぶ丸い近道（アイコンの下に小さな名前）。
-class HomeShortcut extends StatelessWidget {
-  const HomeShortcut({super.key, required this.section, required this.onTap});
-
-  final AppSection section;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => HomePressable(
-    label: section.label,
-    onTap: onTap,
-    child: SizedBox(
-      width: 60,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: glassButton(radius: 23),
-            child: Icon(section.icon, size: 22, color: AppColors.raspberry),
-          ),
-          const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-            decoration: BoxDecoration(
-              color: AppColors.cream.withValues(alpha: .78),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                section.label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+/// 入口の宝石の色（明るい側・濃い側）。黒のスキンでは、どれもスキンのボタンの色にする。
+(Color, Color) _medalColors(AppSection section) {
+  if (AppSkins.palette.monochrome) {
+    return (AppColors.raspberryLight, AppColors.raspberry);
+  }
+  return switch (section) {
+    AppSection.adventure => (const Color(0xFFFF9DBB), const Color(0xFFDC3F76)),
+    AppSection.battle => (const Color(0xFFF7A0A6), const Color(0xFFC0475E)),
+    AppSection.areaMap => (const Color(0xFF9FE3E0), const Color(0xFF3FADB3)),
+    AppSection.rules => (const Color(0xFFEBD3A2), const Color(0xFFBF8E4C)),
+    AppSection.chat => (const Color(0xFFFFB8D2), const Color(0xFFE86A9C)),
+    AppSection.search => (const Color(0xFFCDB8F8), const Color(0xFF977AE0)),
+    AppSection.creation => (const Color(0xFFFFC2AB), const Color(0xFFEF7C62)),
+    AppSection.equipment => (const Color(0xFFA6E8C8), const Color(0xFF4CBB8A)),
+    AppSection.inventory => (const Color(0xFFFFDB94), const Color(0xFFEFA43A)),
+    _ => (const Color(0xFFABD7FB), const Color(0xFF5CA3EA)),
+  };
 }
 
-/// ウタレアのひとことの吹き出し。押すと次のひとこと。
-class HomeSpeechBubble extends StatelessWidget {
-  const HomeSpeechBubble({
+/// 飾りつきの入口（レースの縁の宝石にアイコン、下に名前の札）。
+class HomeMedal extends StatelessWidget {
+  const HomeMedal({
     super.key,
-    required this.speaker,
-    required this.line,
+    required this.section,
+    required this.size,
     required this.onTap,
+    this.badge = false,
   });
-
-  final String speaker;
-  final String line;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: '$speaker：$line',
-    excludeSemantics: true,
-    onTap: onTap,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            margin: const EdgeInsets.only(top: 11),
-            padding: const EdgeInsets.fromLTRB(16, 19, 26, 12),
-            decoration: glassCard(radius: 22, opacity: .9),
-            constraints: const BoxConstraints(minHeight: 66),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 240),
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.centerLeft,
-                children: [...previous, ?current],
-              ),
-              child: SizedBox(
-                key: ValueKey(line),
-                width: double.infinity,
-                child: Text(
-                  line,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.5,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 14,
-            top: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 2.5,
-              ),
-              decoration: BoxDecoration(
-                gradient: AppColors.gradient,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white, width: 1.5),
-              ),
-              child: Text(
-                speaker,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.onAccent,
-                  letterSpacing: 1,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 8,
-            bottom: 4,
-            child: Icon(
-              Icons.arrow_drop_down_rounded,
-              size: 22,
-              color: AppColors.raspberryLight,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// 画面の下の入口。左右に2つずつ、まん中に大きな「冒険」。
-class HomeDock extends StatelessWidget {
-  const HomeDock({
-    super.key,
-    required this.clock,
-    required this.onOpen,
-    this.adventureBadge = false,
-    this.battleBadge = false,
-  });
-
-  /// 演出の時計（秒）。「冒険」の光の輪を回す。
-  final ValueListenable<double> clock;
-  final ValueChanged<AppSection> onOpen;
-
-  /// 記録待ちの入手があるとき、「冒険」に印を出す。
-  final bool adventureBadge;
-
-  /// 戦闘の途中のとき、「バトル」に印を出す。
-  final bool battleBadge;
-
-  static const double _center = 84;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 90,
-    child: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 64,
-          child: DecoratedBox(
-            decoration: glassCard(radius: 26, opacity: .88),
-            child: Row(
-              children: [
-                _DockItem(AppSection.status, onOpen),
-                _DockItem(AppSection.equipment, onOpen),
-                const SizedBox(width: _center + 4),
-                _DockItem(AppSection.inventory, onOpen),
-                _DockItem(AppSection.battle, onOpen, badge: battleBadge),
-              ],
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.topCenter,
-          child: HomePressable(
-            label: AppSection.adventure.label,
-            onTap: () => onOpen(AppSection.adventure),
-            child: SizedBox(
-              width: _center,
-              height: _center,
-              child: Stack(
-                clipBehavior: Clip.none,
-                fit: StackFit.expand,
-                children: [
-                  ValueListenableBuilder<double>(
-                    valueListenable: clock,
-                    child: Container(
-                      margin: const EdgeInsets.all(3.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: AppColors.gradient,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            AppSection.adventure.icon,
-                            size: 32,
-                            color: AppColors.onAccent,
-                          ),
-                          Text(
-                            AppSection.adventure.label,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.onAccent,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    builder: (_, t, face) => DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: SweepGradient(
-                          transform: GradientRotation(t * .9),
-                          colors: [
-                            Colors.white,
-                            AppColors.gilt,
-                            Colors.white,
-                            AppColors.raspberryLight,
-                            Colors.white,
-                          ],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.raspberry.withValues(
-                              alpha: .3 + .12 * math.sin(t * 2.1),
-                            ),
-                            blurRadius: 16 + 5 * math.sin(t * 2.1),
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: face,
-                    ),
-                  ),
-                  if (adventureBadge)
-                    const Positioned(right: 8, top: 6, child: _Badge()),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _DockItem extends StatelessWidget {
-  const _DockItem(this.section, this.onOpen, {this.badge = false});
 
   final AppSection section;
-  final ValueChanged<AppSection> onOpen;
+
+  /// 宝石の台座の直径。
+  final double size;
+  final VoidCallback onTap;
+
+  /// 「見てほしいものがある」印を出すか。
   final bool badge;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: HomePressable(
+  Widget build(BuildContext context) {
+    final (light, deep) = _medalColors(section);
+    return HomePressable(
       label: section.label,
-      onTap: () => onOpen(section),
+      onTap: onTap,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Icon(section.icon, size: 25, color: AppColors.raspberry),
-              if (badge) const Positioned(right: -5, top: -3, child: _Badge()),
-            ],
+          SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: HomeMedalFace(
+                      light: light,
+                      deep: deep,
+                      rim: AppColors.gilt,
+                      paper: AppColors.cream,
+                    ),
+                  ),
+                ),
+                Icon(
+                  section.icon,
+                  size: size * .4,
+                  color: AppColors.onAccent,
+                  shadows: [
+                    Shadow(
+                      color: deep,
+                      blurRadius: size * .08,
+                      offset: Offset(0, size * .02),
+                    ),
+                  ],
+                ),
+                if (badge)
+                  Positioned(
+                    right: size * .06,
+                    top: size * .06,
+                    child: const _Badge(),
+                  ),
+              ],
+            ),
           ),
-          const SizedBox(height: 2),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: AppColors.cream.withValues(alpha: .86),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: Colors.white),
+            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 section.label,
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 10,
+                  height: 1.3,
                   fontWeight: FontWeight.w700,
                   color: AppColors.ink,
                 ),
@@ -837,6 +652,209 @@ class _DockItem extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 画面のまん中の、薄い魔法陣と、輪に並べた各画面の入口。
+class HomeIconRing extends StatelessWidget {
+  const HomeIconRing({
+    super.key,
+    required this.clock,
+    required this.onOpen,
+    this.badges = const {},
+    this.reduceMotion = false,
+  });
+
+  /// 輪に並べる画面。上から時計回り。
+  static const sections = [
+    AppSection.adventure,
+    AppSection.battle,
+    AppSection.areaMap,
+    AppSection.rules,
+    AppSection.chat,
+    AppSection.search,
+    AppSection.creation,
+    AppSection.equipment,
+    AppSection.inventory,
+    AppSection.status,
+  ];
+
+  static const emblem = 'assets/images/title_emblem.webp';
+
+  /// 魔法陣の濃さ。タイトルの画面（0.42）より薄くする。
+  static const double emblemOpacity = .24;
+
+  /// セピア色（黒のスキンで、魔法陣の色を抜く）。透明なところはそのまま。
+  static const _sepia = ColorFilter.matrix(<double>[
+    .393, .769, .189, 0, 0, //
+    .349, .686, .168, 0, 0, //
+    .272, .534, .131, 0, 0, //
+    0, 0, 0, 1, 0, //
+  ]);
+
+  /// 演出の時計（秒）。魔法陣と目盛りを回し、入口を小さく浮き沈みさせる。
+  final ValueListenable<double> clock;
+  final ValueChanged<AppSection> onOpen;
+
+  /// 印を出す画面。
+  final Set<AppSection> badges;
+
+  /// 動きを減らす設定か（入口の現れる動きを省く）。
+  final bool reduceMotion;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final side = math.min(math.min(box.maxWidth, box.maxHeight), 520.0);
+      if (side <= 0) return const SizedBox.shrink();
+      final medal = (side * .18).clamp(42.0, 76.0);
+      // 入口1つの大きさ（宝石と、その下の名前の札）
+      final itemW = medal + 18, itemH = medal + 18;
+      final radius = (side - itemW) / 2;
+      // 輪の中心。宝石の中心が円に並ぶようにし、名前の札は下にはみ出す分だけ、中心を上へ寄せる
+      final cx = side / 2, cy = radius + medal / 2;
+      final art = Image.asset(
+        emblem,
+        fit: BoxFit.fill,
+        excludeFromSemantics: true,
+      );
+      final emblemSide = radius * 2 + medal * .5;
+      return Center(
+        child: SizedBox(
+          width: side,
+          height: side,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // 魔法陣：ごくゆっくり回る
+              Positioned(
+                left: cx - emblemSide / 2,
+                top: cy - emblemSide / 2,
+                width: emblemSide,
+                height: emblemSide,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: emblemOpacity,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: clock,
+                      child: RepaintBoundary(
+                        child: AppSkins.palette.monochrome
+                            ? ColorFiltered(colorFilter: _sepia, child: art)
+                            : art,
+                      ),
+                      builder: (_, t, art) =>
+                          Transform.rotate(angle: t * .02, child: art),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: cx - radius,
+                top: cy - radius,
+                width: radius * 2,
+                height: radius * 2,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: HomeRingLines(
+                      clock,
+                      radius: radius,
+                      gap: medal * .74,
+                      count: sections.length,
+                      color: AppColors.gilt,
+                    ),
+                  ),
+                ),
+              ),
+              for (final (i, section) in sections.indexed)
+                Positioned(
+                  left: cx + radius * math.cos(_angle(i)) - itemW / 2,
+                  top: cy + radius * math.sin(_angle(i)) - medal / 2,
+                  width: itemW,
+                  height: itemH,
+                  child: _entrance(
+                    i,
+                    ValueListenableBuilder<double>(
+                      valueListenable: clock,
+                      child: HomeMedal(
+                        section: section,
+                        size: medal,
+                        badge: badges.contains(section),
+                        onTap: () => onOpen(section),
+                      ),
+                      builder: (_, t, child) => Transform.translate(
+                        offset: Offset(0, 2.2 * math.sin(t * 1.15 + i * .9)),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  /// i 番目の入口の向き（上から時計回り）。
+  static double _angle(int i) =>
+      -math.pi / 2 + i * 2 * math.pi / sections.length;
+
+  /// 入口は、上から順に、小さく弾みながら現れる。
+  Widget _entrance(int i, Widget child) => reduceMotion
+      ? child
+      : TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: Duration(milliseconds: 420 + 45 * i),
+          curve: Interval(
+            i * 45 / (420 + 45 * i),
+            1,
+            curve: Curves.easeOutBack,
+          ),
+          child: child,
+          builder: (_, v, child) => Opacity(
+            opacity: v.clamp(0.0, 1.0),
+            child: Transform.scale(scale: .6 + .4 * v, child: child),
+          ),
+        );
+}
+
+/// ログインしていないときの、ログインの欄。
+class HomeLoginCard extends StatelessWidget {
+  const HomeLoginCard({
+    super.key,
+    required this.session,
+    required this.onLoggedIn,
+  });
+
+  final AppSession session;
+  final ValueChanged<String> onLoggedIn;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+    decoration: glassCard(radius: 22, opacity: .9),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.login_rounded, size: 18, color: AppColors.raspberry),
+            const SizedBox(width: 6),
+            Text(
+              'ログイン',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.raspberry,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        CharacterLoginForm(session: session, onLoggedIn: onLoggedIn),
+      ],
     ),
   );
 }

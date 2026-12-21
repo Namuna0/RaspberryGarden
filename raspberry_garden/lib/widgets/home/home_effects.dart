@@ -107,107 +107,194 @@ class HomeSparkles extends _HomePainting {
       clock != old.clock || color != old.color;
 }
 
-/// 絵の四方の縁を透明になじませて出す。なじませた絵は一度だけ作る（毎フレームの合成をしない）。
-/// 絵を読めるまで・作れないときは、縁をなじませずにそのまま出す。
-class FeatheredArt extends StatefulWidget {
-  const FeatheredArt({super.key, required this.asset, this.opacity = 1});
-
-  final String asset;
-  final double opacity;
-
-  @override
-  State<FeatheredArt> createState() => _FeatheredArtState();
-}
-
-class _FeatheredArtState extends State<FeatheredArt> {
-  ui.Image? _baked;
-  ImageStream? _stream;
-  late final _listener = ImageStreamListener((info, _) {
-    final source = info.image;
-    ui.Image? baked;
-    try {
-      baked = _bake(source);
-    } catch (e) {
-      debugPrint('home art bake error: $e');
-    }
-    info.dispose();
-    if (!mounted) {
-      baked?.dispose();
-      return;
-    }
-    setState(() {
-      _baked?.dispose();
-      _baked = baked;
-    });
+/// アイコンの輪の飾り。アイコンの中心を通る細い線と、ゆっくり回る目盛り、アイコンのあいだでまたたく星。
+class HomeRingLines extends _HomePainting {
+  HomeRingLines(
+    super.clock, {
+    required this.radius,
+    required this.gap,
+    required this.count,
+    required this.color,
   });
 
-  static ui.Image _bake(ui.Image source) {
-    final bounds = Rect.fromLTWH(
-      0,
-      0,
-      source.width.toDouble(),
-      source.height.toDouble(),
+  /// 輪の半径（アイコンの中心まで）。
+  final double radius;
+
+  /// 輪の線から、内と外の目盛りまでの距離。
+  final double gap;
+
+  /// アイコンの数（星はそのあいだに置く）。
+  final int count;
+  final Color color;
+
+  static final _star = Path()
+    ..moveTo(0, -1)
+    ..quadraticBezierTo(.12, -.12, 1, 0)
+    ..quadraticBezierTo(.12, .12, 0, 1)
+    ..quadraticBezierTo(-.12, .12, -1, 0)
+    ..quadraticBezierTo(-.12, -.12, 0, -1);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), t = time;
+    final line = Paint()..style = PaintingStyle.stroke;
+    canvas.drawCircle(
+      c,
+      radius,
+      line
+        ..strokeWidth = 5
+        ..color = color.withValues(alpha: .22),
     );
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, bounds);
-    canvas.saveLayer(bounds, Paint());
-    canvas.drawImage(
-      source,
-      Offset.zero,
-      Paint()..filterQuality = FilterQuality.medium,
+    canvas.drawCircle(
+      c,
+      radius,
+      line
+        ..strokeWidth = 1.3
+        ..color = Colors.white.withValues(alpha: .9),
     );
-    final mask = Paint()..blendMode = BlendMode.dstIn;
-    void fade(Alignment begin, Alignment end, List<double> stops) =>
-        canvas.drawRect(
-          bounds,
-          mask
-            ..shader = LinearGradient(
-              begin: begin,
-              end: end,
-              colors: const [Colors.transparent, Colors.white],
-              stops: stops,
-            ).createShader(bounds),
+    // 内と外の目盛りは、逆向きにゆっくり回る
+    for (final (r, turn, ticks) in [
+      (radius - gap, t * .05, 72),
+      (radius + gap, -t * .035, 96),
+    ]) {
+      line
+        ..strokeWidth = 1.1
+        ..color = Colors.white.withValues(alpha: .7);
+      for (var i = 0; i < ticks; i++) {
+        final a = turn + i * 2 * math.pi / ticks;
+        final long = i % 6 == 0;
+        final dir = Offset(math.cos(a), math.sin(a));
+        if (long) line.color = color.withValues(alpha: .75);
+        canvas.drawLine(
+          c + dir * (r - (long ? 4 : 1.5)),
+          c + dir * (r + (long ? 4 : 1.5)),
+          line,
         );
-    fade(Alignment.topCenter, Alignment.bottomCenter, const [.058, .13]);
-    fade(Alignment.centerLeft, Alignment.centerRight, const [0, .2]);
-    fade(Alignment.bottomCenter, Alignment.topCenter, const [0, .22]);
-    fade(Alignment.centerRight, Alignment.centerLeft, const [0, .1]);
+        if (long) line.color = Colors.white.withValues(alpha: .7);
+      }
+    }
+    final fill = Paint();
+    for (var i = 0; i < count; i++) {
+      final a = -math.pi / 2 + (i + .5) * 2 * math.pi / count;
+      final twinkle = .55 + .45 * math.sin(t * 1.7 + i * 1.9);
+      fill.color = (i.isEven ? Colors.white : color).withValues(
+        alpha: .95 * twinkle,
+      );
+      canvas.save();
+      canvas.translate(
+        c.dx + radius * math.cos(a),
+        c.dy + radius * math.sin(a),
+      );
+      canvas.scale(3 + 3.2 * twinkle);
+      canvas.drawPath(_star, fill);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant HomeRingLines old) =>
+      clock != old.clock ||
+      radius != old.radius ||
+      gap != old.gap ||
+      count != old.count ||
+      color != old.color;
+}
+
+/// 入口のアイコンの台座。レースのような波形の縁と金の輪の中に、つやのある宝石の丸を描く。
+class HomeMedalFace extends CustomPainter {
+  const HomeMedalFace({
+    required this.light,
+    required this.deep,
+    required this.rim,
+    required this.paper,
+  });
+
+  /// 宝石の明るい側と濃い側の色。
+  final Color light;
+  final Color deep;
+
+  /// 縁の飾りの色と、縁の地の色。
+  final Color rim;
+  final Color paper;
+
+  static const _lobes = 12;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.shortestSide / 2;
+    // 影
+    canvas.drawCircle(
+      c + Offset(0, r * .1),
+      r * .86,
+      Paint()
+        ..color = deep.withValues(alpha: .38)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .16),
+    );
+    // 波形の縁（丸を12個並べる）と、その上の小さな白い粒
+    final lace = Paint()..color = rim;
+    for (var i = 0; i < _lobes; i++) {
+      final a = i * 2 * math.pi / _lobes;
+      canvas.drawCircle(
+        c + Offset(math.cos(a), math.sin(a)) * (r * .8),
+        r * .2,
+        lace,
+      );
+    }
+    canvas.drawCircle(c, r * .86, Paint()..color = paper);
+    final dot = Paint()..color = paper;
+    for (var i = 0; i < _lobes; i++) {
+      final a = i * 2 * math.pi / _lobes;
+      canvas.drawCircle(
+        c + Offset(math.cos(a), math.sin(a)) * (r * .92),
+        r * .035,
+        dot,
+      );
+    }
+    canvas.drawCircle(
+      c,
+      r * .79,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * .035
+        ..color = rim,
+    );
+    // 宝石
+    final jewel = Rect.fromCircle(center: c, radius: r * .7);
+    canvas.drawCircle(
+      c,
+      r * .7,
+      Paint()
+        ..shader = ui.Gradient.linear(jewel.topLeft, jewel.bottomRight, [
+          light,
+          deep,
+        ]),
+    );
+    // つや（上半分の白い光）と、内側の細い輪
+    canvas.save();
+    canvas.clipPath(Path()..addOval(jewel));
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c - Offset(0, r * .62),
+        width: r * 1.5,
+        height: r * 1.05,
+      ),
+      Paint()..color = Colors.white.withValues(alpha: .3),
+    );
     canvas.restore();
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(source.width, source.height);
-    picture.dispose();
-    return image;
+    canvas.drawCircle(
+      c,
+      r * .63,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * .02
+        ..color = Colors.white.withValues(alpha: .65),
+    );
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final stream = AssetImage(
-      widget.asset,
-    ).resolve(createLocalImageConfiguration(context));
-    if (stream.key == _stream?.key) return;
-    _stream?.removeListener(_listener);
-    _stream = stream..addListener(_listener);
-  }
-
-  @override
-  void dispose() {
-    _stream?.removeListener(_listener);
-    _baked?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final opacity = AlwaysStoppedAnimation(widget.opacity);
-    final baked = _baked;
-    return baked != null
-        ? RawImage(image: baked, fit: BoxFit.fill, opacity: opacity)
-        : Image.asset(
-            widget.asset,
-            fit: BoxFit.fill,
-            opacity: opacity,
-            excludeFromSemantics: true,
-          );
-  }
+  bool shouldRepaint(covariant HomeMedalFace old) =>
+      light != old.light ||
+      deep != old.deep ||
+      rim != old.rim ||
+      paper != old.paper;
 }

@@ -11,6 +11,7 @@ import 'package:raspberry_garden/pages/chat_page.dart';
 import 'package:raspberry_garden/pages/home_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/home/home_parts.dart';
+import 'package:raspberry_garden/widgets/title/title_scene.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _json(Object data, [int status = 200]) => http.Response.bytes(
@@ -31,15 +32,15 @@ AppSession _session(Future<http.Response> Function(http.Request) handler) =>
 
 http.Response _text(String text) => _json({'name': 'ゾルファ', 'text': text});
 
-/// ログインしているキャラクターの返事。[battle]・[gains]・[failing]（読めない文章の道）を変えられる。
+/// ログインしているキャラクターの返事。[battle]・[gains]・[failing]（読めない道）を変えられる。
 Future<http.Response> Function(http.Request) _loggedIn({
   bool battle = false,
   List<Object> gains = const [],
   String? failing,
-  List<String>? paths,
+  List<String>? requests,
 }) => (req) async {
   final path = req.url.path;
-  paths?.add(path);
+  requests?.add('${req.method} $path');
   if (path == failing) return _json({'error': 'だめ'}, 500);
   return switch (path) {
     '/api/character/current' => _json({'loggedIn': true, 'name': 'ゾルファ'}),
@@ -48,6 +49,7 @@ Future<http.Response> Function(http.Request) _loggedIn({
       '●リソース\n【HP】50/660【SP】40/66\n【SAN】700/726【MP】43/43\n',
     ),
     '/api/character/inventory' => _text('【所持金】12ジルダ\n《ジルダ銅貨》×12\n'),
+    '/api/character/spiritstones' => _json({'name': 'ゾルファ', 'count': 20}),
     '/api/character/appstate' => _text(
       '●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【採取回数】残り4/5\n【行動不能】なし\n',
     ),
@@ -72,19 +74,21 @@ Widget _page(
     active: active,
     onOpen: (s) => opened?.add(s),
     onOpenMenu: onOpenMenu,
-    clock: () => DateTime(2026, 12, 21, 12),
   ),
 );
 
+/// 読み終わりと、入口の現れる動きを待つ。
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 1000));
 }
 
 void main() {
-  testWidgets('ログイン中：名前・レベル・リソース・所持金・現在地・今日の残りを出す。書き換えは送らない', (tester) async {
-    final paths = <String>[];
-    await tester.pumpWidget(_page(_session(_loggedIn(paths: paths))));
+  testWidgets('ログイン中：名前・レベル・リソース・現在地・精霊石・所持金・今日の残りを出す。書き換えは送らない', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    await tester.pumpWidget(_page(_session(_loggedIn(requests: requests))));
     await _settle(tester);
 
     expect(find.text('ゾルファ'), findsOneWidget);
@@ -92,29 +96,90 @@ void main() {
     for (final gauge in ['50/660', '40/66', '700/726', '43/43']) {
       expect(find.text(gauge), findsOneWidget);
     }
-    expect(find.text('12ジルダ'), findsOneWidget);
     expect(find.text('ハーセルドル'), findsOneWidget);
+    expect(find.byTooltip('精霊石'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byTooltip('精霊石'), matching: find.text('20')),
+      findsOneWidget,
+    );
+    expect(find.text('12ジルダ'), findsOneWidget);
     expect(find.text('きょうの残り'), findsOneWidget);
     for (final left in ['2/3', '3/3', '4/5']) {
       expect(find.text(left), findsOneWidget);
     }
     expect(find.text('行動不能'), findsNothing);
-    expect(find.text('ウタレア'), findsOneWidget);
-    expect(find.text('こんにちは、ゾルファ。庭の木苺が色づいてきましたよ。'), findsOneWidget);
+    // ウタレアとひとことは出さない。ログインの欄も出さない
+    expect(find.text('ウタレア'), findsNothing);
+    expect(find.byType(HomeLoginCard), findsNothing);
     // 読むだけ（GET だけ）
-    expect(paths.toSet(), {
-      '/api/character/current',
-      '/api/character/status',
-      '/api/character/resources',
-      '/api/character/inventory',
-      '/api/character/appstate',
-      '/api/adventure',
+    expect(requests.toSet(), {
+      'GET /api/character/current',
+      'GET /api/character/status',
+      'GET /api/character/resources',
+      'GET /api/character/inventory',
+      'GET /api/character/spiritstones',
+      'GET /api/character/appstate',
+      'GET /api/adventure',
     });
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('入口を押すと、その画面を開く。吹き出しを押すと次のひとこと', (tester) async {
+  testWidgets('まん中に、タイトルより薄い魔法陣と、輪に並べた各画面の入口を出す', (tester) async {
+    await tester.pumpWidget(_page(_session(_loggedIn())));
+    await _settle(tester);
+
+    // 魔法陣はタイトルと同じ絵で、タイトル（0.42）より薄い
+    final emblem = find.byWidgetPredicate(
+      (w) =>
+          w is Image &&
+          w.image is AssetImage &&
+          (w.image as AssetImage).assetName == TitleScene.emblem,
+    );
+    expect(emblem, findsOneWidget);
+    final opacity = tester.widget<Opacity>(
+      find.ancestor(of: emblem, matching: find.byType(Opacity)).first,
+    );
+    expect(opacity.opacity, HomeIconRing.emblemOpacity);
+    expect(HomeIconRing.emblemOpacity, lessThan(.42));
+
+    // ホームと管理者のほかの全部の画面が、輪に並ぶ
+    expect(HomeIconRing.sections.toSet(), {
+      for (final s in AppSection.values)
+        if (s != AppSection.home && s != AppSection.admin) s,
+    });
+    final ring = tester.getRect(find.byType(HomeIconRing));
+    final centers = [
+      for (final s in HomeIconRing.sections)
+        tester.getCenter(
+          find
+              .descendant(
+                of: find.widgetWithText(HomeMedal, s.label),
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+        ),
+    ];
+    expect(centers, hasLength(10));
+    // 入口は、魔法陣の中心から同じ距離（円）に並ぶ（浮き沈みの分だけ、わずかにずれる）
+    final middle = tester.getCenter(emblem);
+    final distances = [for (final c in centers) (c - middle).distance];
+    for (final d in distances) {
+      expect(d, closeTo(distances.first, 12));
+      expect(d, greaterThan(ring.shortestSide * .25));
+    }
+    // 重ならない（となりの入口と、宝石1つ分より離れている）
+    final medal = tester.getSize(find.byType(HomeMedal).first).width - 18;
+    for (var i = 0; i < centers.length; i++) {
+      expect(
+        (centers[i] - centers[(i + 1) % centers.length]).distance,
+        greaterThan(medal),
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('入口を押すと、その画面を開く', (tester) async {
     final opened = <AppSection>[];
     var menu = 0;
     await tester.pumpWidget(
@@ -122,58 +187,47 @@ void main() {
     );
     await _settle(tester);
 
-    for (final section in [
-      AppSection.adventure,
-      AppSection.equipment,
-      AppSection.inventory,
-      AppSection.battle,
-      AppSection.chat,
-      AppSection.search,
-      AppSection.rules,
-    ]) {
-      await tester.tap(find.text(section.label));
+    for (final section in HomeIconRing.sections) {
+      await tester.tap(find.widgetWithText(HomeMedal, section.label));
     }
-    // 下の「ステータス」と、上のプレイヤーの札
-    await tester.tap(find.text('ステータス'));
+    // 上のプレイヤーの札・現在地・精霊石・所持金
     await tester.tap(find.text('ゾルファ'));
-    // 現在地の札と、右の「エリア情報」
     await tester.tap(find.text('ハーセルドル'));
-    await tester.tap(find.text('エリア情報'));
+    await tester.tap(find.byTooltip('精霊石'));
     await tester.tap(find.text('12ジルダ'));
     await tester.tap(find.byTooltip('メニュー'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(opened, [
-      AppSection.adventure,
-      AppSection.equipment,
+      ...HomeIconRing.sections,
+      AppSection.status,
+      AppSection.areaMap,
       AppSection.inventory,
-      AppSection.battle,
-      AppSection.chat,
-      AppSection.search,
-      AppSection.rules,
-      AppSection.status,
-      AppSection.status,
-      AppSection.areaMap,
-      AppSection.areaMap,
       AppSection.inventory,
     ]);
     expect(menu, 1);
-
-    await tester.tap(find.text('こんにちは、ゾルファ。庭の木苺が色づいてきましたよ。'));
-    await _settle(tester);
-    // HP が3割以下なので、あいさつの次は傷のひとこと
-    expect(find.text('傷が深いようです。宿でゆっくり休みましょう。'), findsOneWidget);
-    expect(find.text('こんにちは、ゾルファ。庭の木苺が色づいてきましたよ。'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('ログインしていない：ゲストの札とキャラクター作成を出し、文章は読まない', (tester) async {
-    final paths = <String>[];
+  testWidgets('ログインしていない：ログインの欄を出す。ログインすると、キャラクターの様子に変わる', (tester) async {
+    final requests = <String>[];
     final opened = <AppSection>[];
+    var loggedIn = false;
+    final handler = _loggedIn(requests: requests);
     await tester.pumpWidget(
       _page(
         _session((req) async {
-          paths.add(req.url.path);
-          return _json({'loggedIn': false});
+          if (req.url.path == '/api/character/login') {
+            requests.add('${req.method} ${req.url.path}');
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            expect(body, {'appUserId': 'U1', 'name': 'ゾルファ'});
+            loggedIn = true;
+            return _json({'loggedIn': true, 'name': 'ゾルファ'});
+          }
+          if (!loggedIn) {
+            requests.add('${req.method} ${req.url.path}');
+            return _json({'loggedIn': false});
+          }
+          return handler(req);
         }),
         opened: opened,
       ),
@@ -181,16 +235,44 @@ void main() {
     await _settle(tester);
 
     expect(find.text('ゲスト'), findsOneWidget);
-    expect(find.text('タップしてログイン'), findsOneWidget);
+    expect(find.byType(HomeLoginCard), findsOneWidget);
+    expect(find.byTooltip('精霊石'), findsNothing);
     expect(find.text('きょうの残り'), findsNothing);
-    expect(paths, ['/api/character/current']);
-    await tester.tap(find.text('タップしてログイン'));
-    await tester.tap(find.text('キャラクター作成'));
-    expect(opened, [AppSection.status, AppSection.creation]);
+    // ログインしていないあいだは、キャラクターの文章を読まない
+    expect(requests, ['GET /api/character/current']);
+    // 入口の輪は、ログインしていなくても出す
+    expect(find.byType(HomeMedal), findsNWidgets(10));
+    await tester.tap(find.text('キャラクター作成').first);
+    expect(opened, [AppSection.creation]);
+
+    await tester.enterText(find.byType(TextField), 'ゾルファ');
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(HomeLoginCard),
+            matching: find.text('ログイン'),
+          )
+          .last,
+    );
+    await _settle(tester);
+
+    expect(
+      requests.where((r) => r == 'POST /api/character/login'),
+      hasLength(1),
+    );
+    expect(find.byType(HomeLoginCard), findsNothing);
+    expect(find.text('ゾルファ'), findsOneWidget);
+    expect(find.text('Lv 12'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byTooltip('精霊石'), matching: find.text('20')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('文章の1つが読めなくても、ほかは出す。戦闘の途中・記録待ちは印とひとことで知らせる', (tester) async {
+  testWidgets('1つが読めなくても、ほかは出す。精霊石が読めなければ「-」。戦闘の途中・記録待ちは印で知らせる', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _page(
         _session(
@@ -199,7 +281,7 @@ void main() {
             gains: [
               {'item': '薬草', 'count': 2},
             ],
-            failing: '/api/character/inventory',
+            failing: '/api/character/spiritstones',
           ),
         ),
       ),
@@ -208,13 +290,27 @@ void main() {
 
     expect(find.text('ゾルファ'), findsOneWidget);
     expect(find.text('50/660'), findsOneWidget);
-    expect(find.textContaining('ジルダ'), findsNothing);
-    final dock = tester.widget<HomeDock>(find.byType(HomeDock));
-    expect(dock.battleBadge, isTrue);
-    expect(dock.adventureBadge, isTrue);
-    await tester.tap(find.text('ウタレア'));
-    await _settle(tester);
-    expect(find.text('戦いの途中のようです。バトルから続きをどうぞ。'), findsOneWidget);
+    expect(find.text('12ジルダ'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byTooltip('精霊石'), matching: find.text('-')),
+      findsOneWidget,
+    );
+    expect(tester.widget<HomeIconRing>(find.byType(HomeIconRing)).badges, {
+      AppSection.adventure,
+      AppSection.battle,
+    });
+    expect(
+      tester.widget<HomeMedal>(find.widgetWithText(HomeMedal, '冒険')).badge,
+      isTrue,
+    );
+    expect(
+      tester.widget<HomeMedal>(find.widgetWithText(HomeMedal, 'バトル')).badge,
+      isTrue,
+    );
+    expect(
+      tester.widget<HomeMedal>(find.widgetWithText(HomeMedal, 'チャット')).badge,
+      isFalse,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -239,43 +335,62 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('小さい画面・横長の画面・動きを減らす設定でも、はみ出さない', (tester) async {
+  testWidgets('小さい画面・横長の画面・動きを減らす設定でも、はみ出さない（ログイン中も、ログインの欄を出しているときも）', (
+    tester,
+  ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (final size in [
-      const Size(320, 480),
-      const Size(844, 390),
-      const Size(768, 1024),
-    ]) {
-      await tester.binding.setSurfaceSize(size);
-      await tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData(size: size, disableAnimations: size.width > 800),
-          child: _page(_session(_loggedIn())),
-        ),
-      );
-      await _settle(tester);
-      expect(tester.takeException(), isNull, reason: '$size');
-      expect(find.text('ゾルファ'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
+    for (final guest in [false, true]) {
+      for (final size in [
+        const Size(320, 480),
+        const Size(844, 390),
+        const Size(768, 1024),
+        const Size(390, 844),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              disableAnimations: size.width > 800,
+            ),
+            child: _page(
+              _session(
+                guest ? (req) async => _json({'loggedIn': false}) : _loggedIn(),
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+        expect(tester.takeException(), isNull, reason: '$size guest=$guest');
+        expect(find.text(guest ? 'ゲスト' : 'ゾルファ'), findsOneWidget);
+        expect(find.byType(HomeMedal), findsNWidgets(10));
+        await tester.pumpWidget(const SizedBox());
+      }
     }
   });
 
   testWidgets('隠れているあいだは読まず、表示になったら読み直す', (tester) async {
-    final paths = <String>[];
-    final session = _session(_loggedIn(paths: paths));
+    final requests = <String>[];
+    final session = _session(_loggedIn(requests: requests));
     await tester.pumpWidget(_page(session, active: false));
     await _settle(tester);
-    expect(paths, isEmpty);
+    expect(requests, isEmpty);
     // 隠れているあいだは描き直しを続けない
     expect(tester.binding.hasScheduledFrame, isFalse);
 
     await tester.pumpWidget(_page(session));
     await _settle(tester);
-    expect(paths.where((p) => p == '/api/character/current'), hasLength(1));
+    expect(
+      requests.where((p) => p == 'GET /api/character/current'),
+      hasLength(1),
+    );
     await tester.pumpWidget(_page(session, active: false));
     await tester.pumpWidget(_page(session));
     await _settle(tester);
-    expect(paths.where((p) => p == '/api/character/current'), hasLength(2));
+    expect(
+      requests.where((p) => p == 'GET /api/character/current'),
+      hasLength(2),
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -289,7 +404,7 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byType(ChatPage), findsNothing);
 
-    await tester.tap(find.text('チャット'));
+    await tester.tap(find.widgetWithText(HomeMedal, 'チャット'));
     await _settle(tester);
     expect(find.byType(ChatPage), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

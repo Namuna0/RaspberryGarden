@@ -12,8 +12,9 @@ import '../theme/app_theme.dart';
 import '../widgets/home/home_effects.dart';
 import '../widgets/home/home_parts.dart';
 
-/// ホームの画面。庭の絵とウタレアを背に、キャラクターの今の様子（名前・レベル・リソース・所持金・現在地・今日の残り回数）と、
-/// 各画面への入口を並べる。ここからは何も書き換えない（読むだけ）。
+/// ホームの画面。庭の絵に薄い魔法陣を重ね、まん中に各画面の入口を輪に並べる。
+/// 上にはキャラクターの今の様子（名前・レベル・リソース・現在地・精霊石・所持金）、下には今日の残り回数を出す。
+/// ログインしていなければ、ログインの欄を出す。ログインのほかは何も書き換えない（読むだけ）。
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -21,7 +22,6 @@ class HomePage extends StatefulWidget {
     required this.onOpen,
     this.active = false,
     this.onOpenMenu,
-    this.clock = DateTime.now,
   });
 
   final AppSession session;
@@ -33,11 +33,7 @@ class HomePage extends StatefulWidget {
   final bool active;
   final VoidCallback? onOpenMenu;
 
-  /// 今の時刻（あいさつを決める）。
-  final DateTime Function() clock;
-
   static const garden = 'assets/images/title_garden.webp';
-  static const figure = 'assets/images/title_utarea.webp';
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -45,7 +41,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
-  /// セピア色（黒のスキンで、庭とウタレアの色を抜く）。透明なところはそのまま。
+  /// セピア色（黒のスキンで、庭の色を抜く）。
   static const _sepia = ColorFilter.matrix(<double>[
     .393, .769, .189, 0, 0, //
     .349, .686, .168, 0, 0, //
@@ -53,9 +49,14 @@ class _HomePageState extends State<HomePage>
     0, 0, 0, 1, 0, //
   ]);
 
-  /// 使える高さがこれより低いときは、まん中の段を [_shortMiddle] の高さにして、全体を縦に動かせるようにする。
-  static const double _shortHeight = 470;
-  static const double _shortMiddle = 150;
+  /// 入口の輪に要る高さ。使える高さから上下の札を引いた残りがこれより低いときは、
+  /// 輪を [_shortRing] の高さにして、全体を縦に動かせるようにする。
+  static const double _minRing = 270;
+  static const double _shortRing = 320;
+
+  /// 輪のほかの札の高さの目安（ログイン中／ログインの欄を出しているとき）。
+  static const double _fixedHeight = 200;
+  static const double _guestFixedHeight = 350;
 
   final _time = ValueNotifier<double>(0);
   late final Ticker _ticker;
@@ -66,9 +67,6 @@ class _HomePageState extends State<HomePage>
   bool _loaded = false;
   bool _loading = false;
   bool _failed = false;
-
-  /// 今出しているひとことの番号（押すたびに次へ）。
-  int _line = 0;
 
   @override
   void initState() {
@@ -113,8 +111,8 @@ class _HomePageState extends State<HomePage>
     super.dispose();
   }
 
-  /// キャラクターの今の様子を読む。ログインしていなければ、ゲストの表示にする。
-  /// 文章の1つが読めなくても、ほかは出す（読めなかった欄は出さない）。
+  /// キャラクターの今の様子を読む。ログインしていなければ、ログインの欄を出す。
+  /// 1つが読めなくても、ほかは出す（読めなかった欄は出さない）。
   Future<void> _load() async {
     if (_loading) return;
     _loading = true;
@@ -126,25 +124,30 @@ class _HomePageState extends State<HomePage>
         if (mounted) setState(() => _apply(const HomeSummary()));
         return;
       }
-      Future<String> text(String path) async {
+      Future<T?> read<T>(String what, Future<T> Function() load) async {
         try {
-          return (await session.character.text(path: path, me: me)).text;
+          return await load();
         } catch (e) {
-          debugPrint('home read error ($path): $e');
-          return '';
-        }
-      }
-
-      Future<AdventureStatus?> adventure() async {
-        try {
-          return await session.adventure.status(me: me);
-        } catch (e) {
-          debugPrint('home adventure error: $e');
+          debugPrint('home read error ($what): $e');
           return null;
         }
       }
 
-      final placeLoad = adventure();
+      Future<String> text(String path) async =>
+          (await read(
+            path,
+            () => session.character.text(path: path, me: me),
+          ))?.text ??
+          '';
+
+      final placeLoad = read<AdventureStatus>(
+        'adventure',
+        () => session.adventure.status(me: me),
+      );
+      final stonesLoad = read<int>(
+        'spirit stones',
+        () => session.character.spiritStones(me: me),
+      );
       final texts = await Future.wait([
         text('/api/character/status'),
         text('/api/character/resources'),
@@ -152,6 +155,7 @@ class _HomePageState extends State<HomePage>
         text('/api/character/appstate'),
       ]);
       final place = await placeLoad;
+      final stones = await stonesLoad;
       if (!mounted) return;
       setState(
         () => _apply(
@@ -162,6 +166,7 @@ class _HomePageState extends State<HomePage>
             level: readHomeLevel(texts[0]),
             gauges: readHomeGauges(texts[1]),
             coins: readHomeCoins(texts[2]),
+            spiritStones: stones,
             daily: readHomeDaily(texts[3]),
             down: readHomeDown(texts[3]),
             area: place?.area.name ?? '',
@@ -185,51 +190,81 @@ class _HomePageState extends State<HomePage>
     _summary = summary;
     _loaded = true;
     _failed = false;
-    _line = 0;
   }
-
-  List<String> get _lines => _loaded
-      ? homeLines(_summary, widget.clock())
-      : [homeGreeting('', widget.clock())];
-
-  void _nextLine() => setState(() => _line++);
 
   void _open(AppSection section) => widget.onOpen(section);
 
-  Widget _skinArt(Widget child) => AppSkins.palette.monochrome
-      ? ColorFiltered(colorFilter: _sepia, child: child)
-      : child;
-
-  /// 入口と札の層。[height] は使える高さ。足りない（横向きの電話など）ときは、まん中を決まった高さにして縦に動かせるようにする。
-  Widget _front(HomeSummary s, List<String> lines, double height) {
-    final short = height < _shortHeight;
-    final middle = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SingleChildScrollView(child: HomeDailyColumn(summary: s)),
-        const SizedBox(width: 8),
-        // 右の近道：高さが足りない画面では、左へ2列目を作る
-        Expanded(
-          child: Align(
-            alignment: Alignment.topRight,
-            child: Wrap(
-              direction: Axis.vertical,
-              textDirection: TextDirection.rtl,
-              spacing: 8,
-              runSpacing: 2,
-              children: [
-                for (final section in const [
-                  AppSection.chat,
-                  AppSection.search,
-                  AppSection.areaMap,
-                  AppSection.rules,
-                ])
-                  HomeShortcut(section: section, onTap: () => _open(section)),
-              ],
-            ),
+  /// 上の札の2段目：現在地（または読み直し・キャラクター作成）と、精霊石・所持金。
+  Widget _chips(HomeSummary s, bool guest) => Row(
+    children: [
+      // 左の札は、右の札を除いた幅いっぱいまで使う（長いエリア名をなるべく切らない）
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: _failed
+              ? HomeChip(
+                  icon: Icons.refresh_rounded,
+                  label: '読み込めませんでした（押して読み直す）',
+                  onTap: _load,
+                )
+              : guest
+              ? HomeChip(
+                  icon: Icons.person_add_alt_1_rounded,
+                  label: 'キャラクター作成',
+                  onTap: () => _open(AppSection.creation),
+                  strong: true,
+                )
+              : s.area.isNotEmpty
+              ? HomeChip(
+                  icon: Icons.place_rounded,
+                  label: s.area,
+                  onTap: () => _open(AppSection.areaMap),
+                  chevron: true,
+                )
+              : const SizedBox(height: 34),
+        ),
+      ),
+      if (s.loggedIn) ...[
+        const SizedBox(width: 6),
+        Tooltip(
+          message: '精霊石',
+          child: HomeChip(
+            icon: Icons.diamond_rounded,
+            iconColor: const Color(0xFF58B7EE),
+            label: s.spiritStones?.toString() ?? '-',
+            semanticLabel: '精霊石 ${s.spiritStones ?? '-'}',
+            onTap: () => _open(AppSection.inventory),
           ),
         ),
       ],
+      if (s.coins.isNotEmpty) ...[
+        const SizedBox(width: 6),
+        HomeChip(
+          icon: Icons.paid_rounded,
+          iconColor: const Color(0xFFE9A93C),
+          label: s.coins,
+          onTap: () => _open(AppSection.inventory),
+        ),
+      ],
+    ],
+  );
+
+  /// 札と入口の層。[height] は使える高さ。足りない（横向きの電話など）ときは、輪を決まった高さにして縦に動かせるようにする。
+  Widget _front(HomeSummary s, double height) {
+    final guest = _loaded && !s.loggedIn;
+    final short =
+        height < (guest ? _guestFixedHeight : _fixedHeight) + _minRing;
+    final ring = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: HomeIconRing(
+        clock: _time,
+        onOpen: _open,
+        reduceMotion: _reduceMotion,
+        badges: {
+          if (s.pendingGains > 0) AppSection.adventure,
+          if (s.battle) AppSection.battle,
+        },
+      ),
     );
     final column = Column(
       mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
@@ -255,62 +290,15 @@ class _HomePageState extends State<HomePage>
           ],
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            // 左の札は、所持金の札を除いた幅いっぱいまで使う（長いエリア名を途中で切らない）
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _failed
-                    ? HomeChip(
-                        icon: Icons.refresh_rounded,
-                        label: '読み込めませんでした（押して読み直す）',
-                        onTap: _load,
-                      )
-                    : _loaded && !s.loggedIn
-                    ? HomeChip(
-                        icon: Icons.person_add_alt_1_rounded,
-                        label: 'キャラクター作成',
-                        onTap: () => _open(AppSection.creation),
-                        strong: true,
-                      )
-                    : s.area.isNotEmpty
-                    ? HomeChip(
-                        icon: Icons.place_rounded,
-                        label: s.area,
-                        onTap: () => _open(AppSection.areaMap),
-                        chevron: true,
-                      )
-                    : const SizedBox(height: 34),
-              ),
-            ),
-            if (s.coins.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              HomeChip(
-                icon: Icons.paid_rounded,
-                iconColor: const Color(0xFFE9A93C),
-                label: s.coins,
-                onTap: () => _open(AppSection.inventory),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 10),
+        if (guest) ...[
+          HomeLoginCard(session: widget.session, onLoggedIn: (_) => _load()),
+          const SizedBox(height: 8),
+        ],
+        _chips(s, guest),
         short
-            ? SizedBox(height: _shortMiddle, child: middle)
-            : Expanded(child: middle),
-        HomeSpeechBubble(
-          speaker: 'ウタレア',
-          line: lines[_line % lines.length],
-          onTap: _nextLine,
-        ),
-        const SizedBox(height: 12),
-        HomeDock(
-          clock: _time,
-          adventureBadge: s.pendingGains > 0,
-          battleBadge: s.battle,
-          onOpen: _open,
-        ),
+            ? SizedBox(height: _shortRing, child: ring)
+            : Expanded(child: ring),
+        if (s.daily.isNotEmpty || s.down.isNotEmpty) HomeDailyRow(summary: s),
       ],
     );
     return short ? SingleChildScrollView(child: column) : column;
@@ -319,7 +307,12 @@ class _HomePageState extends State<HomePage>
   @override
   Widget build(BuildContext context) {
     final s = _summary;
-    final lines = _lines;
+    final garden = Image.asset(
+      HomePage.garden,
+      fit: BoxFit.cover,
+      alignment: const Alignment(.54, -.06),
+      excludeFromSemantics: true,
+    );
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.cream,
@@ -327,17 +320,6 @@ class _HomePageState extends State<HomePage>
         builder: (context, constraints) {
           final w = constraints.maxWidth, h = constraints.maxHeight;
           if (w <= 0 || h <= 0) return const SizedBox.shrink();
-          final wide = w / h >= .87;
-          // 横の画面では頭が切れないよう高さに合わせ、縦の画面では幅いっぱいに大きく立たせる
-          final figureW = wide
-              ? math.min(h * .94 * 1179 / 1400, w * .62)
-              : math.min(math.max(w * 1.08, h * .56), h * .72);
-          final figureH = figureW * 1400 / 1179;
-          // 縦の画面では右に少しはみ出させ、横の画面では中央より少し右に立たせる
-          final figureLeft = wide
-              // 顔（絵の左から7割ほど）が、まん中の入口の列（幅560）の右に出るように立たせる。入りきらなければ右端に寄せる
-              ? math.min(w / 2 + 280 - figureW * .62, w - figureW * .96)
-              : w - figureW * 1.01;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -345,14 +327,9 @@ class _HomePageState extends State<HomePage>
               ValueListenableBuilder<double>(
                 valueListenable: _time,
                 child: RepaintBoundary(
-                  child: _skinArt(
-                    Image.asset(
-                      HomePage.garden,
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(.54, -.06),
-                      excludeFromSemantics: true,
-                    ),
-                  ),
+                  child: AppSkins.palette.monochrome
+                      ? ColorFiltered(colorFilter: _sepia, child: garden)
+                      : garden,
                 ),
                 builder: (_, t, art) => Transform.translate(
                   offset: Offset(
@@ -365,44 +342,33 @@ class _HomePageState extends State<HomePage>
                   ),
                 ),
               ),
-              // 朝の光：ウタレアの後ろをやわらかく明るくする
+              // 紙の色の幕：庭を淡くして、魔法陣と入口を引き立てる（まん中は明るく、上下は濃く）
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: Alignment(wide ? .25 : .3, -.1),
-                      radius: wide ? .7 : .95,
+                      radius: .85,
                       colors: [
-                        AppColors.cream.withValues(alpha: .78),
-                        AppColors.cream.withValues(alpha: 0),
+                        AppColors.cream.withValues(alpha: .8),
+                        AppColors.cream.withValues(alpha: .28),
                       ],
                     ),
                   ),
                 ),
               ),
-              // ウタレア：小さく浮き沈みする
-              Positioned(
-                left: figureLeft,
-                bottom: h * (wide ? .0 : .075),
-                width: figureW,
-                height: figureH,
-                child: IgnorePointer(
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _time,
-                    child: RepaintBoundary(
-                      child: _skinArt(
-                        const FeatheredArt(
-                          asset: HomePage.figure,
-                          opacity: .93,
-                        ),
-                      ),
-                    ),
-                    builder: (_, t, art) => Transform.translate(
-                      offset: Offset(
-                        figureW * .006 * math.sin(t * .62),
-                        figureW * .011 * math.cos(t * .8),
-                      ),
-                      child: art,
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColors.petal.withValues(alpha: .82),
+                        AppColors.petal.withValues(alpha: 0),
+                        AppColors.petal.withValues(alpha: 0),
+                        AppColors.petal.withValues(alpha: .78),
+                      ],
+                      stops: const [0, .26, .74, 1],
                     ),
                   ),
                 ),
@@ -421,32 +387,6 @@ class _HomePageState extends State<HomePage>
                   ),
                 ),
               ),
-              // 上と下を紙の色でなじませて、文字と入口を読みやすくする
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        AppColors.petal.withValues(alpha: .82),
-                        AppColors.petal.withValues(alpha: 0),
-                        AppColors.petal.withValues(alpha: 0),
-                        AppColors.petal.withValues(alpha: .9),
-                      ],
-                      stops: const [0, .24, .6, 1],
-                    ),
-                  ),
-                ),
-              ),
-              // 入口の無いところ（ウタレア・庭）を押すと、次のひとこと
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _nextLine,
-                  excludeFromSemantics: true,
-                ),
-              ),
               SafeArea(
                 child: Center(
                   child: ConstrainedBox(
@@ -454,8 +394,7 @@ class _HomePageState extends State<HomePage>
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
                       child: LayoutBuilder(
-                        builder: (context, box) =>
-                            _front(s, lines, box.maxHeight),
+                        builder: (context, box) => _front(s, box.maxHeight),
                       ),
                     ),
                   ),

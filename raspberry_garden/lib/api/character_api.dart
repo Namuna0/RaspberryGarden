@@ -14,6 +14,12 @@ class CharacterApi {
     return CurrentCharacter.fromJson(data);
   }
 
+  /// 精霊石の数（所有品の全ページの合計）。
+  Future<int> spiritStones({required String me}) async {
+    final data = await _api.get('/api/character/spiritstones', query: {'me': me}) as Map<String, dynamic>;
+    return (data['count'] as num?)?.toInt() ?? 0;
+  }
+
   /// キャラクター名でログインし、ログインしたキャラクターの名前を返す。
   Future<String> login({required String appUserId, required String name}) async {
     final data = await _api.post('/api/character/login', {'appUserId': appUserId, 'name': name})
