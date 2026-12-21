@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -489,31 +488,9 @@ void main() {
         )
         .opacity;
 
-    // 魔法陣の回り具合（ラジアン）。登場の演出でも、いつものゆっくりした回転と同じ速さ
-    double emblemAngle() {
-      var angle = 0.0;
-      for (final t in tester.widgetList<Transform>(
-        find.ancestor(
-          of: find.byWidgetPredicate(
-            (w) =>
-                w is Image &&
-                w.image is AssetImage &&
-                (w.image as AssetImage).assetName == TitleScene.emblem,
-          ),
-          matching: find.byType(Transform),
-        ),
-      )) {
-        angle += math.atan2(t.transform.storage[1], t.transform.storage[0]);
-      }
-      return angle;
-    }
-
     // はじめ：魔法陣は透明なところから、ゆっくり現れる。入口はまだ出さない
     expect(emblemOpacity(), lessThan(.01));
-    final startAngle = emblemAngle();
     await tester.pump(const Duration(milliseconds: 950));
-    // 1秒近くで回るのは、ほんの少しだけ（演出で速く回さない）
-    expect((emblemAngle() - startAngle).abs(), lessThan(.05));
     expect(emblemOpacity(), greaterThan(0));
     expect(emblemOpacity(), lessThan(HomeIconRing.emblemOpacity));
     expect(find.byType(HomeMedal), findsNothing);

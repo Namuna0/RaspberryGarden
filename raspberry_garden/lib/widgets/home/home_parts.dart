@@ -653,6 +653,9 @@ class HomeIconRing extends StatelessWidget {
 
   /// 使える幅に対する、輪の大きさと魔法陣の大きさ。
   static const double ringScale = .9;
+
+  /// 登場の演出で、魔法陣が回る角度（ラジアン）。演出の時間いっぱいを使って、だんだんゆっくりになって止まる。
+  static const double introTurn = 2.0;
   static const double emblemScale = 1.5;
 
   /// 魔法陣の濃さ。タイトルの画面（0.42）より薄くする。
@@ -728,11 +731,14 @@ class HomeIconRing extends StatelessWidget {
                       builder: (_, t, art) =>
                           Transform.rotate(angle: t * .02, child: art),
                     ),
-                    // 登場の演出：透明なところから現れる（大きさも回る速さも変えない。いつもの、ゆっくりした回転のまま）
+                    // 登場の演出：透明なところから、ゆっくり回りながら現れる（大きさは変えない）
                     builder: (_, art) => Opacity(
                       opacity:
                           emblemOpacity * _part(.04, .8, Curves.easeInOutSine),
-                      child: art,
+                      child: Transform.rotate(
+                        angle: -introTurn * (1 - _part(.04, 1)),
+                        child: art,
+                      ),
                     ),
                   ),
                 ),
