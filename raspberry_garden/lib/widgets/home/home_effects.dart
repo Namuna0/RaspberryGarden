@@ -298,3 +298,54 @@ class HomeMedalFace extends CustomPainter {
       rim != old.rim ||
       paper != old.paper;
 }
+
+/// ホームの登場の演出の、魔法陣の中心から広がる光の輪（2重）。演出を終えたら描かない。
+class HomeIntroBurst extends CustomPainter {
+  HomeIntroBurst(this.intro, {required this.center, required this.reach})
+    : super(repaint: intro);
+
+  /// 登場の演出の進み（0 から 1）。
+  final Animation<double> intro;
+  final Offset center;
+
+  /// 光の輪が広がる半径。
+  final double reach;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = intro.value;
+    if (v <= 0 || v >= 1) return;
+    for (final (begin, end, width) in [(.06, .5, 10.0), (.16, .62, 4.0)]) {
+      final p = ((v - begin) / (end - begin)).clamp(0.0, 1.0);
+      if (p <= 0 || p >= 1) continue;
+      final r = reach * Curves.easeOutCubic.transform(p);
+      final a = math.sin(math.pi * p);
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * (1 - p) + 1
+          ..color = Colors.white.withValues(alpha: .85 * a)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+    }
+    // まん中の光
+    final glow = math.sin(math.pi * ((v - .04) / .5).clamp(0.0, 1.0));
+    if (glow > 0) {
+      canvas.drawCircle(
+        center,
+        reach * .5,
+        Paint()
+          ..shader = ui.Gradient.radial(center, reach * .5, [
+            Colors.white.withValues(alpha: .8 * glow),
+            Colors.white.withValues(alpha: 0),
+          ]),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant HomeIntroBurst old) =>
+      intro != old.intro || center != old.center || reach != old.reach;
+}

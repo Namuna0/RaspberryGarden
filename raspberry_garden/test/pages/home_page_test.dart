@@ -103,7 +103,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('12ジルダ'), findsOneWidget);
-    expect(find.text('きょうの残り'), findsOneWidget);
+    // 「きょうの残り」の見出しは出さない
+    expect(find.text('きょうの残り'), findsNothing);
     for (final left in ['2/3', '3/3', '4/5']) {
       expect(find.text(left), findsOneWidget);
     }
@@ -145,20 +146,19 @@ void main() {
     final opacity = tester.widget<Opacity>(
       find.ancestor(of: emblem, matching: find.byType(Opacity)).first,
     );
-    expect(opacity.opacity, HomeIconRing.emblemOpacity);
+    expect(opacity.opacity, closeTo(HomeIconRing.emblemOpacity, 1e-9));
     expect(HomeIconRing.emblemOpacity, lessThan(.42));
 
-    // バトル・エリア情報・ルール（とホーム・管理者）は、輪に置かない
+    // バトル・エリア情報・ルール・キャラクター作成（とホーム・管理者）は、輪に置かない
     expect(HomeIconRing.sections, [
       AppSection.adventure,
       AppSection.chat,
       AppSection.search,
-      AppSection.creation,
       AppSection.equipment,
       AppSection.inventory,
       AppSection.status,
     ]);
-    for (final hidden in ['バトル', 'エリア情報', 'ルール']) {
+    for (final hidden in ['バトル', 'エリア情報', 'ルール', 'キャラクター作成']) {
       expect(find.text(hidden), findsNothing);
     }
     // 魔法陣は、入口の輪より大きい
@@ -175,7 +175,7 @@ void main() {
               .first,
         ),
     ];
-    expect(centers, hasLength(7));
+    expect(centers, hasLength(6));
     // 入口は、魔法陣の中心から同じ距離（円）に並ぶ（浮き沈みの分だけ、わずかにずれる）
     final middle = tester.getCenter(emblem);
     final distances = [for (final c in centers) (c - middle).distance];
@@ -256,9 +256,9 @@ void main() {
     // ログインしていないあいだは、キャラクターの文章を読まない
     expect(requests, ['GET /api/character/current']);
     // 入口の輪は、ログインしていなくても出す
-    expect(find.byType(HomeMedal), findsNWidgets(7));
-    await tester.tap(find.text('キャラクター作成').first);
-    expect(opened, [AppSection.creation]);
+    expect(find.byType(HomeMedal), findsNWidgets(6));
+    // キャラクター作成の入口はホームに置かない（メニューから開く）
+    expect(find.text('キャラクター作成'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'ゾルファ');
     await tester.tap(
@@ -374,7 +374,7 @@ void main() {
         await _settle(tester);
         expect(tester.takeException(), isNull, reason: '$size guest=$guest');
         expect(find.text(guest ? 'ゲスト' : 'ゾルファ'), findsOneWidget);
-        expect(find.byType(HomeMedal), findsNWidgets(7));
+        expect(find.byType(HomeMedal), findsNWidgets(6));
         await tester.pumpWidget(const SizedBox());
       }
     }
@@ -405,7 +405,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('アプリを開くと最初はホーム。入口からチャットへ移れる', (tester) async {
+  testWidgets('アプリを開くと最初はホーム。入口からチャットへは、演出なしですぐ切り替わる', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final session = _session(
       (req) async => _json(req.url.path == '/api/discord/messages' ? [] : {}),
@@ -414,10 +414,84 @@ void main() {
     await _settle(tester);
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byType(ChatPage), findsNothing);
+    // メニューなどから開いたホームでは、登場の演出は流さない
+    expect(tester.widget<HomePage>(find.byType(HomePage)).intro, isFalse);
 
     await tester.tap(find.widgetWithText(HomeMedal, 'チャット'));
-    await _settle(tester);
+    await tester.pump();
     expect(find.byType(ChatPage), findsOneWidget);
+    expect(find.byType(FadeTransition).hitTestable(), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('タイトルから来たときだけ、登場の演出を流す（魔法陣が広がり、入口が順に現れる）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final session = _session(_loggedIn());
+    await tester.pumpWidget(
+      MaterialApp(home: AppShell(session: session, intro: true)),
+    );
+    await tester.pump();
+    expect(tester.widget<HomePage>(find.byType(HomePage)).intro, isTrue);
+
+    double emblemOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byWidgetPredicate(
+                  (w) =>
+                      w is Image &&
+                      w.image is AssetImage &&
+                      (w.image as AssetImage).assetName == TitleScene.emblem,
+                ),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    double medalOpacity(String label) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.widgetWithText(HomeMedal, label),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    // はじめ：入口はまだ見えない。冒険（上）から時計回りに現れる
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(medalOpacity('冒険'), greaterThan(0));
+    expect(medalOpacity('ステータス'), 0);
+    // 演出を終えると、魔法陣はいつもの薄さに落ち着き、入口はすべて見える
+    await tester.pump(HomePage.introDuration);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(emblemOpacity(), closeTo(HomeIconRing.emblemOpacity, 1e-9));
+    expect(
+      find.ancestor(of: find.byType(HomeMedal), matching: find.byType(Opacity)),
+      findsNothing,
+    );
+    expect(find.text('ゾルファ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('動きを減らす設定では、タイトルから来ても演出を流さない', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          home: AppShell(session: _session(_loggedIn()), intro: true),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.ancestor(of: find.byType(HomeMedal), matching: find.byType(Opacity)),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }

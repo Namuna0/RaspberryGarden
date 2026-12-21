@@ -22,6 +22,7 @@ class HomePage extends StatefulWidget {
     required this.onOpen,
     this.active = false,
     this.onOpenMenu,
+    this.intro = false,
   });
 
   final AppSession session;
@@ -33,14 +34,19 @@ class HomePage extends StatefulWidget {
   final bool active;
   final VoidCallback? onOpenMenu;
 
+  /// タイトルの画面から来たとき true。最初に一度だけ、登場の演出を流す（メニューから開いたときは流さない）。
+  final bool intro;
+
+  /// 登場の演出の長さ。
+  static const introDuration = Duration(milliseconds: 2200);
+
   static const garden = 'assets/images/title_garden.webp';
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage>
-    with SingleTickerProviderStateMixin {
+class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// セピア色（黒のスキンで、庭の色を抜く）。
   static const _sepia = ColorFilter.matrix(<double>[
     .393, .769, .189, 0, 0, //
@@ -63,6 +69,27 @@ class _HomePageState extends State<HomePage>
   double _start = 0;
   bool _reduceMotion = false;
 
+  /// 登場の演出の進み（0 から 1）。演出が無いときは、最初から 1。
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: HomePage.introDuration,
+    value: widget.intro ? 0 : 1,
+  );
+
+  /// 登場の演出のうち、[begin] から [end] の区間（0 から 1）。
+  Animation<double> _phase(
+    double begin,
+    double end, [
+    Curve curve = Curves.easeOutCubic,
+  ]) => CurvedAnimation(
+    parent: _intro,
+    curve: Interval(begin, end, curve: curve),
+  );
+
+  late final _gardenIn = _phase(0, .55);
+  late final _veil = _phase(0, .3, Curves.easeOut);
+  late final _topIn = _phase(.5, .85);
+
   HomeSummary _summary = const HomeSummary();
   bool _loaded = false;
   bool _loading = false;
@@ -76,12 +103,26 @@ class _HomePageState extends State<HomePage>
           _start + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
     });
     if (widget.active) _load();
+    // 白いフェードで置き換わった直後から流す
+    if (widget.intro)
+      SchedulerBinding.instance.addPostFrameCallback((_) => _startIntro());
+  }
+
+  void _startIntro() {
+    if (!mounted || _intro.isCompleted) return;
+    if (_reduceMotion) {
+      _intro.value = 1;
+    } else {
+      _intro.forward();
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // 動きを減らす設定では、演出を流さずに出す
+    if (_reduceMotion && !_intro.isCompleted) _intro.value = 1;
     _syncClock();
   }
 
@@ -107,6 +148,7 @@ class _HomePageState extends State<HomePage>
   @override
   void dispose() {
     _ticker.dispose();
+    _intro.dispose();
     _time.dispose();
     super.dispose();
   }
@@ -194,8 +236,8 @@ class _HomePageState extends State<HomePage>
 
   void _open(AppSection section) => widget.onOpen(section);
 
-  /// 上の札の2段目：現在地（または読み直し・キャラクター作成）と、精霊石・所持金。
-  Widget _chips(HomeSummary s, bool guest) => Row(
+  /// 上の札の2段目：現在地（または読み直し）と、精霊石・所持金。
+  Widget _chips(HomeSummary s) => Row(
     children: [
       // 左の札は、右の札を除いた幅いっぱいまで使う（長いエリア名をなるべく切らない）
       Expanded(
@@ -206,13 +248,6 @@ class _HomePageState extends State<HomePage>
                   icon: Icons.refresh_rounded,
                   label: '読み込めませんでした（押して読み直す）',
                   onTap: _load,
-                )
-              : guest
-              ? HomeChip(
-                  icon: Icons.person_add_alt_1_rounded,
-                  label: 'キャラクター作成',
-                  onTap: () => _open(AppSection.creation),
-                  strong: true,
                 )
               : s.area.isNotEmpty
               ? HomeChip(
@@ -259,7 +294,7 @@ class _HomePageState extends State<HomePage>
       child: HomeIconRing(
         clock: _time,
         onOpen: _open,
-        reduceMotion: _reduceMotion,
+        intro: _intro,
         // バトルの入口は置かないので、戦闘の途中も「冒険」の印で知らせる（冒険の画面で続きができる）
         badges: {if (s.pendingGains > 0 || s.battle) AppSection.adventure},
       ),
@@ -268,35 +303,54 @@ class _HomePageState extends State<HomePage>
       mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: HomePlayerPlate(
-                summary: s,
-                loaded: _loaded,
-                onTap: () => _open(AppSection.status),
-              ),
+        // 上の札は、演出の後半で上から降りてくる
+        FadeTransition(
+          opacity: _topIn,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, -.25),
+              end: Offset.zero,
+            ).animate(_topIn),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: HomePlayerPlate(
+                        summary: s,
+                        loaded: _loaded,
+                        onTap: () => _open(AppSection.status),
+                      ),
+                    ),
+                    if (widget.onOpenMenu != null) ...[
+                      const SizedBox(width: 8),
+                      HomeRoundButton(
+                        icon: Icons.menu_rounded,
+                        tooltip: 'メニュー',
+                        onTap: widget.onOpenMenu!,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (guest) ...[
+                  HomeLoginCard(
+                    session: widget.session,
+                    onLoggedIn: (_) => _load(),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                _chips(s),
+                if (s.daily.isNotEmpty || s.down.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  HomeDailyRow(summary: s),
+                ],
+              ],
             ),
-            if (widget.onOpenMenu != null) ...[
-              const SizedBox(width: 8),
-              HomeRoundButton(
-                icon: Icons.menu_rounded,
-                tooltip: 'メニュー',
-                onTap: widget.onOpenMenu!,
-              ),
-            ],
-          ],
+          ),
         ),
-        const SizedBox(height: 8),
-        if (guest) ...[
-          HomeLoginCard(session: widget.session, onLoggedIn: (_) => _load()),
-          const SizedBox(height: 8),
-        ],
-        _chips(s, guest),
-        if (s.daily.isNotEmpty || s.down.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          HomeDailyRow(summary: s),
-        ],
         short
             ? SizedBox(height: _shortRing, child: ring)
             : Expanded(child: ring),
@@ -304,6 +358,19 @@ class _HomePageState extends State<HomePage>
     );
     return short ? SingleChildScrollView(child: column) : column;
   }
+
+  /// 庭：ごくゆっくり揺れる。登場の演出では、少し大きいところから寄ってくる。
+  Widget _garden(Widget art, double w, double h, double t) =>
+      Transform.translate(
+        offset: Offset(
+          w * .01 * math.sin(t * .31),
+          h * .005 * math.cos(t * .27),
+        ),
+        child: Transform.scale(
+          scale: 1.05 + .01 * math.sin(t * .23) + .1 * (1 - _gardenIn.value),
+          child: art,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -325,23 +392,14 @@ class _HomePageState extends State<HomePage>
             fit: StackFit.expand,
             children: [
               // 庭：ごくゆっくり揺れる
-              ValueListenableBuilder<double>(
-                valueListenable: _time,
+              ListenableBuilder(
+                listenable: Listenable.merge([_time, _intro]),
                 child: RepaintBoundary(
                   child: AppSkins.palette.monochrome
                       ? ColorFiltered(colorFilter: _sepia, child: garden)
                       : garden,
                 ),
-                builder: (_, t, art) => Transform.translate(
-                  offset: Offset(
-                    w * .01 * math.sin(t * .31),
-                    h * .005 * math.cos(t * .27),
-                  ),
-                  child: Transform.scale(
-                    scale: 1.05 + .01 * math.sin(t * .23),
-                    child: art,
-                  ),
-                ),
+                builder: (_, art) => _garden(art!, w, h, _time.value),
               ),
               // 紙の色の幕：庭を淡くして、魔法陣と入口を引き立てる（まん中は明るく、上下は濃く）
               IgnorePointer(
@@ -401,15 +459,17 @@ class _HomePageState extends State<HomePage>
                   ),
                 ),
               ),
-              // 表示のときは白からふわっと現れる
+              // 登場の演出：白い光が引いていく（演出の無いときは出さない）
               IgnorePointer(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 1, end: 0),
-                  duration: const Duration(milliseconds: 420),
-                  curve: Curves.easeOut,
-                  builder: (_, v, _) => v == 0
+                child: AnimatedBuilder(
+                  animation: _veil,
+                  builder: (_, _) => _veil.value >= 1
                       ? const SizedBox.shrink()
-                      : ColoredBox(color: Colors.white.withValues(alpha: v)),
+                      : ColoredBox(
+                          color: Colors.white.withValues(
+                            alpha: 1 - _veil.value,
+                          ),
+                        ),
                 ),
               ),
             ],

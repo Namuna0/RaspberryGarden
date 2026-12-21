@@ -424,7 +424,7 @@ class HomeChip extends StatelessWidget {
   }
 }
 
-/// 今日の残り回数（宿・クエスト・採取）と、行動不能の札を横に並べる（入りきらなければ折り返す）。
+/// 今日の残り回数（宿・クエスト・採取）と、行動不能の札を横に並べる（入りきらなければ折り返す）。見出しは付けない。
 class HomeDailyRow extends StatelessWidget {
   const HomeDailyRow({super.key, required this.summary});
 
@@ -442,25 +442,6 @@ class HomeDailyRow extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (s.daily.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            decoration: BoxDecoration(
-              color: AppColors.ink.withValues(alpha: .58),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: const Text(
-              'きょうの残り',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                letterSpacing: .5,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-        ],
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 6,
@@ -645,7 +626,7 @@ class HomeIconRing extends StatelessWidget {
     required this.clock,
     required this.onOpen,
     this.badges = const {},
-    this.reduceMotion = false,
+    this.intro = kAlwaysCompleteAnimation,
   });
 
   /// 輪に並べる画面。上から時計回り。
@@ -653,7 +634,6 @@ class HomeIconRing extends StatelessWidget {
     AppSection.adventure,
     AppSection.chat,
     AppSection.search,
-    AppSection.creation,
     AppSection.equipment,
     AppSection.inventory,
     AppSection.status,
@@ -663,7 +643,7 @@ class HomeIconRing extends StatelessWidget {
 
   /// 使える幅に対する、輪の大きさと魔法陣の大きさ。
   static const double ringScale = .8;
-  static const double emblemScale = 1.14;
+  static const double emblemScale = 1.5;
 
   /// 魔法陣の濃さ。タイトルの画面（0.42）より薄くする。
   static const double emblemOpacity = .24;
@@ -683,8 +663,12 @@ class HomeIconRing extends StatelessWidget {
   /// 印を出す画面。
   final Set<AppSection> badges;
 
-  /// 動きを減らす設定か（入口の現れる動きを省く）。
-  final bool reduceMotion;
+  /// 登場の演出の進み（0 から 1）。魔法陣が光とともに回りながら広がり、入口が上から順に現れる。
+  final Animation<double> intro;
+
+  /// 登場の演出のうち、[begin] から [end] の区間の進み（0 から 1）。
+  double _part(double begin, double end, [Curve curve = Curves.easeOutCubic]) =>
+      Interval(begin, end, curve: curve).transform(intro.value);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -718,8 +702,8 @@ class HomeIconRing extends StatelessWidget {
                 width: emblemSide,
                 height: emblemSide,
                 child: IgnorePointer(
-                  child: Opacity(
-                    opacity: emblemOpacity,
+                  child: AnimatedBuilder(
+                    animation: intro,
                     child: ValueListenableBuilder<double>(
                       valueListenable: clock,
                       child: RepaintBoundary(
@@ -730,6 +714,38 @@ class HomeIconRing extends StatelessWidget {
                       builder: (_, t, art) =>
                           Transform.rotate(angle: t * .02, child: art),
                     ),
+                    // 登場の演出：小さく濃いところから、回りながら広がって薄くなる
+                    builder: (_, art) {
+                      final e = _part(.08, .62);
+                      final glow = math.sin(
+                        math.pi * _part(.08, .7, Curves.linear),
+                      );
+                      return Opacity(
+                        opacity: (emblemOpacity * e + .3 * glow).clamp(
+                          0.0,
+                          1.0,
+                        ),
+                        child: Transform.rotate(
+                          angle: -1.4 * (1 - e),
+                          child: Transform.scale(
+                            scale: .35 + .65 * e,
+                            child: art,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              // 登場の演出：魔法陣の中心から広がる光の輪
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: HomeIntroBurst(
+                      intro,
+                      center: Offset(cx, cy),
+                      reach: emblemSide / 2,
+                    ),
                   ),
                 ),
               ),
@@ -739,13 +755,19 @@ class HomeIconRing extends StatelessWidget {
                 width: radius * 2,
                 height: radius * 2,
                 child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: HomeRingLines(
-                      clock,
-                      radius: radius,
-                      gap: medal * .74,
-                      count: sections.length,
-                      color: AppColors.gilt,
+                  child: FadeTransition(
+                    opacity: CurvedAnimation(
+                      parent: intro,
+                      curve: const Interval(.3, .6),
+                    ),
+                    child: CustomPaint(
+                      painter: HomeRingLines(
+                        clock,
+                        radius: radius,
+                        gap: medal * .74,
+                        count: sections.length,
+                        color: AppColors.gilt,
+                      ),
                     ),
                   ),
                 ),
@@ -784,23 +806,20 @@ class HomeIconRing extends StatelessWidget {
   static double _angle(int i) =>
       -math.pi / 2 + i * 2 * math.pi / sections.length;
 
-  /// 入口は、上から順に、小さく弾みながら現れる。
-  Widget _entrance(int i, Widget child) => reduceMotion
-      ? child
-      : TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: Duration(milliseconds: 420 + 45 * i),
-          curve: Interval(
-            i * 45 / (420 + 45 * i),
-            1,
-            curve: Curves.easeOutBack,
-          ),
-          child: child,
-          builder: (_, v, child) => Opacity(
-            opacity: v.clamp(0.0, 1.0),
-            child: Transform.scale(scale: .6 + .4 * v, child: child),
-          ),
-        );
+  /// 入口は、登場の演出で、上から時計回りに小さく弾みながら現れる。
+  Widget _entrance(int i, Widget child) => AnimatedBuilder(
+    animation: intro,
+    child: child,
+    builder: (_, child) {
+      if (intro.isCompleted) return child!;
+      final start = .4 + .055 * i;
+      final v = _part(start, start + .24, Curves.easeOutBack);
+      return Opacity(
+        opacity: _part(start, start + .12, Curves.linear),
+        child: Transform.scale(scale: .4 + .6 * v, child: child),
+      );
+    },
+  );
 }
 
 /// ログインしていないときの、ログインの欄。

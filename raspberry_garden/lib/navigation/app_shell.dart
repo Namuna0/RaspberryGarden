@@ -19,18 +19,27 @@ import 'side_menu.dart';
 
 /// アプリの骨組み。画面は AppSection の順に IndexedStack で持ち、切り替えても状態を失わない。
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.session, this.initial = AppSection.home});
+  const AppShell({
+    super.key,
+    required this.session,
+    this.initial = AppSection.home,
+    this.intro = false,
+  });
 
   final AppSession session;
 
   /// 最初に出す画面。
   final AppSection initial;
 
+  /// タイトルの画面から来たか（ホームの登場の演出を一度だけ流す）。
+  final bool intro;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   /// 右端からこの幅の中で左へなぞると、メニューが開く。
   static const double _edgeWidth = 40;
 
@@ -89,7 +98,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             index: _section.index,
             children: [
               for (final section in AppSection.values)
-                _visited.contains(section) ? _page(section) : const SizedBox.shrink(),
+                _visited.contains(section)
+                    ? _page(section)
+                    : const SizedBox.shrink(),
             ],
           ),
           Positioned(
@@ -119,68 +130,78 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     final session = widget.session;
     final active = _foreground && _section == section;
     return switch (section) {
-      AppSection.home => HomePage(session: session, active: active, onOpenMenu: _open, onOpen: _show),
+      AppSection.home => HomePage(
+        session: session,
+        active: active,
+        intro: widget.intro,
+        onOpenMenu: _open,
+        onOpen: _show,
+      ),
       AppSection.adventure => AdventurePage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-        ),
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
       AppSection.areaMap => AreaMapPage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-        ),
-      AppSection.chat => ChatPage(session: session, active: active, onOpenMenu: _open),
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      AppSection.chat => ChatPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
       AppSection.rules => RulesPage(onOpenMenu: _open),
       AppSection.admin => AdminPage(session: session, onOpenMenu: _open),
       AppSection.creation => CharacterCreationPage(
-          session: session,
-          onOpenMenu: _open,
-          onCreated: (_) => _show(AppSection.status),
-        ),
+        session: session,
+        onOpenMenu: _open,
+        onCreated: (_) => _show(AppSection.status),
+      ),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
       AppSection.battle => BattlePage(
-          session: session,
-          active: active,
-          onOpenMenu: _open,
-          onOpenAdventure: () => _show(AppSection.adventure),
-        ),
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+        onOpenAdventure: () => _show(AppSection.adventure),
+      ),
       AppSection.status => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          sections: const [
-            CharacterSection('ステータス', '/api/character/status'),
-            CharacterSection('リソース', '/api/character/resources'),
-            // 特殊ステート（宿回数・クエスト回数・行動不能）は ?show apsta と同じ内容を別に読む
-            CharacterSection('特殊ステート', '/api/character/appstate'),
-          ],
-          editor: StatusEditor(session),
-          showIcon: true,
-          showBetaSwitch: true,
-          onOpenMenu: _open,
-        ),
+        session: session,
+        title: section.label,
+        icon: section.icon,
+        active: active,
+        sections: const [
+          CharacterSection('ステータス', '/api/character/status'),
+          CharacterSection('リソース', '/api/character/resources'),
+          // 特殊ステート（宿回数・クエスト回数・行動不能）は ?show apsta と同じ内容を別に読む
+          CharacterSection('特殊ステート', '/api/character/appstate'),
+        ],
+        editor: StatusEditor(session),
+        showIcon: true,
+        showBetaSwitch: true,
+        onOpenMenu: _open,
+      ),
       AppSection.inventory => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          sections: const [CharacterSection('所有品', inventoryPath)],
-          pageCommand: '?set stgpage',
-          editor: const InventoryEditor(),
-          onOpenMenu: _open,
-        ),
+        session: session,
+        title: section.label,
+        icon: section.icon,
+        active: active,
+        sections: const [CharacterSection('所有品', inventoryPath)],
+        pageCommand: '?set stgpage',
+        editor: const InventoryEditor(),
+        onOpenMenu: _open,
+      ),
       AppSection.equipment => CharacterTextPage(
-          session: session,
-          title: section.label,
-          icon: section.icon,
-          active: active,
-          sections: const [CharacterSection('装備', equipmentPath)],
-          pageCommand: '?set eqppage',
-          editor: EquipmentEditor(session),
-          onOpenMenu: _open,
-        ),
+        session: session,
+        title: section.label,
+        icon: section.icon,
+        active: active,
+        sections: const [CharacterSection('装備', equipmentPath)],
+        pageCommand: '?set eqppage',
+        editor: EquipmentEditor(session),
+        onOpenMenu: _open,
+      ),
     };
   }
 }
