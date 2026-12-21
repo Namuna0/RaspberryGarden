@@ -83,12 +83,13 @@ class SparkleTrailState extends State<SparkleTrail>
       _now = Duration.zero;
       _ticker.start();
     }
-    // 控えめに。白を中心に、金とラズベリーをうっすら混ぜた白寄りの色だけを使う
+    // 大きさと濃さは控えめのまま、淡い背景でも見えるように色ははっきりさせる（金とラズベリーを中心に、白を少し）
     final colors = [
       Colors.white,
-      Colors.white,
-      Color.lerp(Colors.white, AppColors.gilt, 0.45)!,
-      Color.lerp(Colors.white, AppColors.raspberryLight, 0.45)!,
+      AppColors.gilt,
+      Color.lerp(Colors.white, AppColors.gilt, 0.75)!,
+      AppColors.raspberry,
+      Color.lerp(Colors.white, AppColors.raspberry, 0.7)!,
     ];
     final direction = _random.nextDouble() * math.pi * 2;
     final speed = 5 + _random.nextDouble() * 12;
