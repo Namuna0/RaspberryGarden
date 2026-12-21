@@ -1,20 +1,6 @@
 // ステータスの画面の文章（?show sta・?show res と同じ内容）から、変えられる値を読み、
-// 変えるときに送る既存のコマンド（?set sta・?set vit・?set fire・?set resrate・?level・?exp・?det・
-// ?add sta・?remove sta・?sta ディスティニースパイク・?hp など）の文章を作る。
-
-/// 能力値の名前と「?set 〇〇」のコード（ボットの表示の並び）。
-const statusAbilities = <(String, String)>[
-  ('生命', 'vit'),
-  ('精神', 'pow'),
-  ('筋力', 'str'),
-  ('知力', 'int'),
-  ('魔力', 'mag'),
-  ('器用', 'dex'),
-  ('敏捷', 'agi'),
-  ('感知', 'sns'),
-  ('魅力', 'app'),
-  ('幸運', 'luk'),
-];
+// 変えるときに送る既存のコマンド（?set sta・?level・?exp・?det・?add sta・?remove sta・
+// ?sta ディスティニースパイク）の文章を作る。
 
 /// 能力値の見出し。内訳は自動で求める値なので、押すと成長点の割り振りを開く。
 const statusAbilityHeading = '能力値';
@@ -25,53 +11,16 @@ const statusBasicLabels = ['種族', '性別', 'ライフパス', 'バースプ�
 /// 成長の欄と、増減を送るコマンド。
 const statusGrowthCommands = {'レベル': '?level', '経験値': '?exp', '決意': '?det'};
 
-/// リソースの最大値の欄（?set resrate 倍率4つ 加算4つ で変える）。
-const statusResourceMaxLabels = ['HP最大値', 'SP最大値', 'SAN最大値', 'MP最大値'];
-
-/// 今のリソースの欄（リソースの画面の【HP】50/50）と、増減を送るコマンド。
-const statusResourceCommands = {
-  'HP': '?hp',
-  'SP': '?sp',
-  'SAN': '?san',
-  'MP': '?mp',
-};
-
 /// ?add sta・?remove sta で付け外しする一覧（設定クラスは、習得クラスから選ぶ別の窓）。
 const statusLists = ['習得称号', '習得クラス', '習得特性', '習得スキル'];
 
 /// ディスティニースパイクの見出し（?sta ディスティニースパイク 名前 増減個数）。
 const statusSpike = 'ディスティニースパイク';
 
-/// 能力値の「?set」のコード。無い名前は null。
-String? statusAbilityCode(String label) => _code(statusAbilities, label);
-
-String? _code(List<(String, String)> list, String label) {
-  for (final (name, code) in list) {
-    if (name == label) return code;
-  }
-  return null;
-}
-
 /// 文章の【ラベル】の値（同じ行の次の【まで）。無ければ null。
 String? readStatusValue(String text, String label) {
   final m = RegExp('【${RegExp.escape(label)}】([^【\r\n]*)').firstMatch(text);
   return m?.group(1)?.trim();
-}
-
-/// リソースの最大値の倍率と加算（「660(660×1+0)」の 1 と 0）を、HP・SP・SAN・MP の順の
-/// [HP倍率, SP倍率, SAN倍率, MP倍率, HP加算, SP加算, SAN加算, MP加算] で読む。欠けていれば null。
-List<String>? readResourceRates(String text) {
-  final rates = <String>[];
-  final adds = <String>[];
-  for (final label in statusResourceMaxLabels) {
-    final m = RegExp(
-      r'\(-?\d+×([-\d.]+)\+(-?\d+)\)',
-    ).firstMatch(readStatusValue(text, label) ?? '');
-    if (m == null) return null;
-    rates.add(m.group(1)!);
-    adds.add(m.group(2)!);
-  }
-  return [...rates, ...adds];
 }
 
 /// 基本の欄を [種族, 性別, ライフパス1, ライフパス2, バースプレイス] で読む。
@@ -110,10 +59,6 @@ int? readLeadingInt(String value) =>
 /// ?set sta 種族 性別 ライフパス1 ライフパス2 バースプレイス
 String basicCommand(List<String> parts) => '?set sta ${parts.join(' ')}';
 
-/// ?set resrate HP倍率 SP倍率 SAN倍率 MP倍率 HP加算 SP加算 SAN加算 MP加算
-String resourceRateCommand(List<String> parts) =>
-    '?set resrate ${parts.join(' ')}';
-
 /// 増減で送るコマンド（?level・?exp・?det・?hp など）。今の値から新しい値への差を送る。
 String deltaCommand(String command, int current, int target) =>
     '$command ${target - current}';
@@ -125,22 +70,3 @@ String statusListCommand(String list, String name, {required bool add}) =>
 /// ?sta ディスティニースパイク 名前 増減個数
 String spikeCommand(String name, int amount) =>
     '?sta $statusSpike $name $amount';
-
-/// 日ごとの特殊ステートの見出し（宿回数・クエスト回数・行動不能）。
-const statusDailyHeading = '特殊ステート';
-
-/// 特殊ステートの回数のラベル → 増減のコマンド（?inn・?quest 増減回数。残りの回数が増減する）。
-const statusDailyCommands = {'宿回数': '?inn', 'クエスト回数': '?quest'};
-
-/// 特殊ステートの行動不能のラベル（?down on・?down off）。
-const statusDown = '行動不能';
-
-/// 「残り2/3」の残りの回数。
-int? readRemaining(String value) =>
-    int.tryParse(RegExp(r'残り(-?\d+)').firstMatch(value)?.group(1) ?? '');
-
-/// 行動不能か（「なし」でなければ行動不能）。
-bool readDown(String value) => value.trim().isNotEmpty && value.trim() != 'なし';
-
-/// ?down on ・ ?down off
-String downCommand(bool on) => '?down ${on ? 'on' : 'off'}';
