@@ -627,6 +627,7 @@ class HomeIconRing extends StatelessWidget {
     required this.onOpen,
     this.badges = const {},
     this.intro = kAlwaysCompleteAnimation,
+    this.unfold = kAlwaysCompleteAnimation,
   });
 
   /// 輪に並べる画面。上から時計回り。
@@ -642,7 +643,7 @@ class HomeIconRing extends StatelessWidget {
   static const emblem = 'assets/images/title_emblem.webp';
 
   /// 使える幅に対する、輪の大きさと魔法陣の大きさ。
-  static const double ringScale = .8;
+  static const double ringScale = .9;
   static const double emblemScale = 1.5;
 
   /// 魔法陣の濃さ。タイトルの画面（0.42）より薄くする。
@@ -665,6 +666,10 @@ class HomeIconRing extends StatelessWidget {
 
   /// 登場の演出の進み（0 から 1）。魔法陣が光とともに回りながら広がり、入口が上から順に現れる。
   final Animation<double> intro;
+
+  /// 入口の展開の進み（0 から 1）。0 のあいだ（ログインするまで）は入口を出さず、
+  /// 0 から 1 へ進むと、上の入口から時計回りに回って輪に広がる。
+  final Animation<double> unfold;
 
   /// 登場の演出のうち、[begin] から [end] の区間の進み（0 から 1）。
   double _part(double begin, double end, [Curve curve = Curves.easeOutCubic]) =>
@@ -714,19 +719,14 @@ class HomeIconRing extends StatelessWidget {
                       builder: (_, t, art) =>
                           Transform.rotate(angle: t * .02, child: art),
                     ),
-                    // 登場の演出：小さく濃いところから、回りながら広がって薄くなる
+                    // 登場の演出：透明なところから、ゆっくり回りながら広がって現れる
                     builder: (_, art) {
-                      final e = _part(.08, .62);
-                      final glow = math.sin(
-                        math.pi * _part(.08, .7, Curves.linear),
-                      );
+                      final e = _part(.04, .8, Curves.easeInOutSine);
+                      final turn = _part(.04, .9, Curves.easeOutCubic);
                       return Opacity(
-                        opacity: (emblemOpacity * e + .3 * glow).clamp(
-                          0.0,
-                          1.0,
-                        ),
+                        opacity: emblemOpacity * e,
                         child: Transform.rotate(
-                          angle: -1.4 * (1 - e),
+                          angle: -2.4 * (1 - turn),
                           child: Transform.scale(
                             scale: .35 + .65 * e,
                             child: art,
@@ -756,9 +756,10 @@ class HomeIconRing extends StatelessWidget {
                 height: radius * 2,
                 child: IgnorePointer(
                   child: FadeTransition(
+                    // 輪の線は、入口の展開とともに現れる
                     opacity: CurvedAnimation(
-                      parent: intro,
-                      curve: const Interval(.3, .6),
+                      parent: unfold,
+                      curve: const Interval(0, .6),
                     ),
                     child: CustomPaint(
                       painter: HomeRingLines(
@@ -773,25 +774,25 @@ class HomeIconRing extends StatelessWidget {
                 ),
               ),
               for (final (i, section) in sections.indexed)
-                Positioned(
-                  left: cx + radius * math.cos(_angle(i)) - itemW / 2,
-                  top: cy + radius * math.sin(_angle(i)) - medal / 2,
-                  width: itemW,
-                  height: itemH,
-                  child: _entrance(
-                    i,
-                    ValueListenableBuilder<double>(
-                      valueListenable: clock,
-                      child: HomeMedal(
-                        section: section,
-                        size: medal,
-                        badge: badges.contains(section),
-                        onTap: () => onOpen(section),
-                      ),
-                      builder: (_, t, child) => Transform.translate(
-                        offset: Offset(0, 2.2 * math.sin(t * 1.15 + i * .9)),
-                        child: child,
-                      ),
+                _unfolding(
+                  i,
+                  cx: cx,
+                  cy: cy,
+                  radius: radius,
+                  itemW: itemW,
+                  itemH: itemH,
+                  medal: medal,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: clock,
+                    child: HomeMedal(
+                      section: section,
+                      size: medal,
+                      badge: badges.contains(section),
+                      onTap: () => onOpen(section),
+                    ),
+                    builder: (_, t, child) => Transform.translate(
+                      offset: Offset(0, 2.2 * math.sin(t * 1.15 + i * .9)),
+                      child: child,
                     ),
                   ),
                 ),
@@ -802,21 +803,40 @@ class HomeIconRing extends StatelessWidget {
     },
   );
 
-  /// i 番目の入口の向き（上から時計回り）。
-  static double _angle(int i) =>
-      -math.pi / 2 + i * 2 * math.pi / sections.length;
-
-  /// 入口は、登場の演出で、上から時計回りに小さく弾みながら現れる。
-  Widget _entrance(int i, Widget child) => AnimatedBuilder(
-    animation: intro,
+  /// 入口の展開：はじめは全部が上の入口の場所に重なっていて、時計回りに回りながら、それぞれの場所へ広がる。
+  /// 展開の前（ログインするまで）は、入口を出さない（押せない）。
+  Widget _unfolding(
+    int i, {
+    required double cx,
+    required double cy,
+    required double radius,
+    required double itemW,
+    required double itemH,
+    required double medal,
+    required Widget child,
+  }) => AnimatedBuilder(
+    animation: unfold,
     child: child,
     builder: (_, child) {
-      if (intro.isCompleted) return child!;
-      final start = .4 + .055 * i;
-      final v = _part(start, start + .24, Curves.easeOutBack);
-      return Opacity(
-        opacity: _part(start, start + .12, Curves.linear),
-        child: Transform.scale(scale: .4 + .6 * v, child: child),
+      final u = unfold.value;
+      if (u <= 0) return const SizedBox.shrink();
+      final spread = Curves.easeInOutCubic.transform(u);
+      final angle = -math.pi / 2 + spread * i * 2 * math.pi / sections.length;
+      final r = radius * (.55 + .45 * Curves.easeOutBack.transform(u));
+      final show = Interval(0, .35).transform(u);
+      return Positioned(
+        left: cx + r * math.cos(angle) - itemW / 2,
+        top: cy + r * math.sin(angle) - medal / 2,
+        width: itemW,
+        height: itemH,
+        child: u >= 1
+            ? child!
+            : IgnorePointer(
+                child: Opacity(
+                  opacity: show,
+                  child: Transform.scale(scale: .5 + .5 * show, child: child),
+                ),
+              ),
       );
     },
   );

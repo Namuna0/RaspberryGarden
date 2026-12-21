@@ -315,7 +315,7 @@ class HomeIntroBurst extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final v = intro.value;
     if (v <= 0 || v >= 1) return;
-    for (final (begin, end, width) in [(.06, .5, 10.0), (.16, .62, 4.0)]) {
+    for (final (begin, end, width) in [(.1, .6, 8.0), (.2, .72, 3.0)]) {
       final p = ((v - begin) / (end - begin)).clamp(0.0, 1.0);
       if (p <= 0 || p >= 1) continue;
       final r = reach * Curves.easeOutCubic.transform(p);
@@ -326,19 +326,19 @@ class HomeIntroBurst extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = width * (1 - p) + 1
-          ..color = Colors.white.withValues(alpha: .85 * a)
+          ..color = Colors.white.withValues(alpha: .5 * a)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
       );
     }
     // まん中の光
-    final glow = math.sin(math.pi * ((v - .04) / .5).clamp(0.0, 1.0));
+    final glow = math.sin(math.pi * ((v - .08) / .6).clamp(0.0, 1.0));
     if (glow > 0) {
       canvas.drawCircle(
         center,
         reach * .5,
         Paint()
           ..shader = ui.Gradient.radial(center, reach * .5, [
-            Colors.white.withValues(alpha: .8 * glow),
+            Colors.white.withValues(alpha: .35 * glow),
             Colors.white.withValues(alpha: 0),
           ]),
       );

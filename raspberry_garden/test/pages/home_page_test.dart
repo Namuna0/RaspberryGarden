@@ -255,8 +255,8 @@ void main() {
     expect(find.text('きょうの残り'), findsNothing);
     // ログインしていないあいだは、キャラクターの文章を読まない
     expect(requests, ['GET /api/character/current']);
-    // 入口の輪は、ログインしていなくても出す
-    expect(find.byType(HomeMedal), findsNWidgets(6));
+    // ログインするまで、入口は出さない
+    expect(find.byType(HomeMedal), findsNothing);
     // キャラクター作成の入口はホームに置かない（メニューから開く）
     expect(find.text('キャラクター作成'), findsNothing);
 
@@ -269,6 +269,26 @@ void main() {
           )
           .last,
     );
+    await tester.pump();
+    await tester.pump();
+    // ログインすると、入口が上の「冒険」の場所から時計回りに回って広がる
+    final ringCenter = tester.getCenter(find.byType(HomeIconRing));
+    Offset at(String label) => tester.getCenter(
+      find
+          .descendant(
+            of: find.widgetWithText(HomeMedal, label),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(HomeMedal), findsNWidgets(6));
+    // 広がりはじめ：最後の「ステータス」も、まだ輪の右上（冒険から少し回ったところ）にいる
+    expect(at('ステータス').dx, greaterThan(ringCenter.dx));
+    expect(at('ステータス').dy, lessThan(ringCenter.dy));
+    await tester.pump(HomePage.unfoldDuration);
+    // 広がり終えると、「ステータス」は輪の左上の自分の場所に着く
+    expect(at('ステータス').dx, lessThan(ringCenter.dx));
     await _settle(tester);
 
     expect(
@@ -374,7 +394,7 @@ void main() {
         await _settle(tester);
         expect(tester.takeException(), isNull, reason: '$size guest=$guest');
         expect(find.text(guest ? 'ゲスト' : 'ゾルファ'), findsOneWidget);
-        expect(find.byType(HomeMedal), findsNWidgets(6));
+        expect(find.byType(HomeMedal), findsNWidgets(guest ? 0 : 6));
         await tester.pumpWidget(const SizedBox());
       }
     }
@@ -407,8 +427,10 @@ void main() {
 
   testWidgets('アプリを開くと最初はホーム。入口からチャットへは、演出なしですぐ切り替わる', (tester) async {
     SharedPreferences.setMockInitialValues({});
+    final handler = _loggedIn();
     final session = _session(
-      (req) async => _json(req.url.path == '/api/discord/messages' ? [] : {}),
+      (req) async =>
+          req.url.path == '/api/discord/messages' ? _json([]) : handler(req),
     );
     await tester.pumpWidget(MaterialApp(home: AppShell(session: session)));
     await _settle(tester);
@@ -424,7 +446,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('タイトルから来たときだけ、登場の演出を流す（魔法陣が広がり、入口が順に現れる）', (tester) async {
+  testWidgets('タイトルから来たときだけ、登場の演出を流す（魔法陣がゆっくり回りながら現れ、入口が時計回りに広がる）', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final session = _session(_loggedIn());
     await tester.pumpWidget(
@@ -448,24 +472,20 @@ void main() {
               .first,
         )
         .opacity;
-    double medalOpacity(String label) => tester
-        .widget<Opacity>(
-          find
-              .ancestor(
-                of: find.widgetWithText(HomeMedal, label),
-                matching: find.byType(Opacity),
-              )
-              .first,
-        )
-        .opacity;
 
-    // はじめ：入口はまだ見えない。冒険（上）から時計回りに現れる
+    // はじめ：魔法陣は透明なところから、ゆっくり現れる。入口はまだ出さない
+    expect(emblemOpacity(), lessThan(.01));
     await tester.pump(const Duration(milliseconds: 950));
-    expect(medalOpacity('冒険'), greaterThan(0));
-    expect(medalOpacity('ステータス'), 0);
+    expect(emblemOpacity(), greaterThan(0));
+    expect(emblemOpacity(), lessThan(HomeIconRing.emblemOpacity));
+    expect(find.byType(HomeMedal), findsNothing);
+    // 魔法陣が現れたあと、入口が時計回りに広がる
+    await tester.pump(HomePage.introDuration * .6);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(HomeMedal), findsNWidgets(6));
     // 演出を終えると、魔法陣はいつもの薄さに落ち着き、入口はすべて見える
     await tester.pump(HomePage.introDuration);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(HomePage.unfoldDuration);
     expect(emblemOpacity(), closeTo(HomeIconRing.emblemOpacity, 1e-9));
     expect(
       find.ancestor(of: find.byType(HomeMedal), matching: find.byType(Opacity)),
@@ -488,6 +508,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    expect(find.byType(HomeMedal), findsNWidgets(6));
     expect(
       find.ancestor(of: find.byType(HomeMedal), matching: find.byType(Opacity)),
       findsNothing,

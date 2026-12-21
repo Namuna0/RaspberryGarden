@@ -38,7 +38,10 @@ class HomePage extends StatefulWidget {
   final bool intro;
 
   /// 登場の演出の長さ。
-  static const introDuration = Duration(milliseconds: 2200);
+  static const introDuration = Duration(milliseconds: 3400);
+
+  /// 入口が輪に広がる長さ。
+  static const unfoldDuration = Duration(milliseconds: 1300);
 
   static const garden = 'assets/images/title_garden.webp';
 
@@ -86,9 +89,37 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     curve: Interval(begin, end, curve: curve),
   );
 
-  late final _gardenIn = _phase(0, .55);
-  late final _veil = _phase(0, .3, Curves.easeOut);
-  late final _topIn = _phase(.5, .85);
+  late final _gardenIn = _phase(0, .5);
+  late final _veil = _phase(0, .22, Curves.easeOut);
+  late final _topIn = _phase(.4, .7);
+
+  /// 入口の展開の進み（0 から 1）。ログインするまでは 0（入口を出さない）。
+  late final AnimationController _unfold = AnimationController(
+    vsync: this,
+    duration: HomePage.unfoldDuration,
+  );
+
+  /// 登場の演出では、魔法陣がこの進みまで現れてから入口を広げる。
+  static const double _unfoldAfter = .55;
+
+  /// ログインしているのを確かめたら、入口を広げる。登場の演出の途中なら魔法陣が現れるのを待つ。
+  /// [animate] が false で演出も無いとき（メニューから開いた・前からログインしていた）は、広げた状態ですぐ出す。
+  void _syncUnfold({bool animate = false}) {
+    if (!_summary.loggedIn) {
+      _unfold.value = 0;
+      return;
+    }
+    if (_unfold.isCompleted || _unfold.isAnimating) return;
+    if (_reduceMotion || (!animate && !widget.intro)) {
+      _unfold.value = 1;
+    } else if (!widget.intro || _intro.value >= _unfoldAfter) {
+      _unfold.forward();
+    }
+  }
+
+  void _onIntro() {
+    if (_intro.value >= _unfoldAfter) _syncUnfold(animate: true);
+  }
 
   HomeSummary _summary = const HomeSummary();
   bool _loaded = false;
@@ -104,8 +135,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     });
     if (widget.active) _load();
     // 白いフェードで置き換わった直後から流す
-    if (widget.intro)
+    _intro.addListener(_onIntro);
+    if (widget.intro) {
       SchedulerBinding.instance.addPostFrameCallback((_) => _startIntro());
+    }
   }
 
   void _startIntro() {
@@ -149,13 +182,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   void dispose() {
     _ticker.dispose();
     _intro.dispose();
+    _unfold.dispose();
     _time.dispose();
     super.dispose();
   }
 
   /// キャラクターの今の様子を読む。ログインしていなければ、ログインの欄を出す。
   /// 1つが読めなくても、ほかは出す（読めなかった欄は出さない）。
-  Future<void> _load() async {
+  Future<void> _load({bool justLoggedIn = false}) async {
     if (_loading) return;
     _loading = true;
     final session = widget.session;
@@ -164,6 +198,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       final current = await session.character.current(me: me);
       if (!current.loggedIn) {
         if (mounted) setState(() => _apply(const HomeSummary()));
+        _syncUnfold();
         return;
       }
       Future<T?> read<T>(String what, Future<T> Function() load) async {
@@ -217,6 +252,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           ),
         ),
       );
+      // ログインしたばかりなら、入口が時計回りに広がる
+      _syncUnfold(animate: justLoggedIn);
     } on ApiException catch (e) {
       debugPrint('home load error: ${e.message}');
       if (mounted) setState(() => _failed = true);
@@ -295,6 +332,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         clock: _time,
         onOpen: _open,
         intro: _intro,
+        unfold: _unfold,
         // バトルの入口は置かないので、戦闘の途中も「冒険」の印で知らせる（冒険の画面で続きができる）
         badges: {if (s.pendingGains > 0 || s.battle) AppSection.adventure},
       ),
@@ -338,7 +376,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 if (guest) ...[
                   HomeLoginCard(
                     session: widget.session,
-                    onLoggedIn: (_) => _load(),
+                    onLoggedIn: (_) => _load(justLoggedIn: true),
                   ),
                   const SizedBox(height: 8),
                 ],
