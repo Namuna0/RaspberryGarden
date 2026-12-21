@@ -11,6 +11,7 @@ import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
 import '../pages/home_page.dart';
+import '../pages/placeholder_page.dart';
 import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
@@ -156,6 +157,15 @@ class _AppShellState extends State<AppShell>
       AppSection.activity => ActivityPage(
         session: session,
         active: active,
+        onOpenMenu: _open,
+      ),
+      // 中身は今後決める（仮の画面）
+      AppSection.achievement ||
+      AppSection.farmRecord ||
+      AppSection.housingRecord ||
+      AppSection.farm => PlaceholderPage(
+        title: section.label,
+        icon: section.icon,
         onOpenMenu: _open,
       ),
       AppSection.rules => RulesPage(onOpenMenu: _open),
