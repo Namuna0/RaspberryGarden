@@ -1321,20 +1321,11 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     required int max,
     required ValueChanged<String> onToggle,
   }) {
-    final full = selected.length >= max;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final item in items)
-          PetalChip(
-            label: item,
-            selected: selected.contains(item),
-            enabled: !full,
-            onTap: () => onToggle(item),
-            onLongPress: () => _showDetail(item),
-          ),
-      ],
+    return _skillWrap(
+      items,
+      selected: selected,
+      full: selected.length >= max,
+      onToggle: onToggle,
     );
   }
 

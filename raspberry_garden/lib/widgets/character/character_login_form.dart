@@ -157,6 +157,45 @@ class _CharacterLoginFormState extends State<CharacterLoginForm> {
   }
 }
 
+/// ログインしていないページに出す、見出し付きのログインのカード。
+class CharacterLoginCard extends StatelessWidget {
+  const CharacterLoginCard({
+    super.key,
+    required this.session,
+    required this.onLoggedIn,
+  });
+
+  final AppSession session;
+  final ValueChanged<String> onLoggedIn;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: SingleChildScrollView(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+        decoration: descriptionCard(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ログイン',
+              style: TextStyle(
+                color: AppColors.raspberry,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            CharacterLoginForm(session: session, onLoggedIn: onLoggedIn),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// キャラクターを切り替える窓を開く。ログインできたら、その名前を返す（閉じただけなら null）。
 Future<String?> openLoginSheet(
   BuildContext context,

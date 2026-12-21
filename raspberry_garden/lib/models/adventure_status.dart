@@ -355,15 +355,7 @@ List<AdventureChoiceGroup> groupAdventureChoices(
 }) {
   final groups = <(AdventureChoiceKind, String), List<AdventureChoice>>{};
   for (final c in choices) {
-    var label = c.label.trim();
-    int? price;
-    var unit = 'ジルダ';
-    final m = _price.firstMatch(label);
-    if (m != null) {
-      price = int.tryParse(m.group(1)!);
-      unit = m.group(2)!;
-      label = label.substring(0, m.start);
-    }
+    final (label, price, unit) = _splitPrice(c.label);
     final parts = label.split('・');
     final (kind, title, name) = switch (parts.first) {
       '宿泊' when parts.length >= 2 => (
@@ -521,20 +513,20 @@ List<AdventureDestination> travelDestinationsFor(
   return result.values.toList();
 }
 
+/// 選択肢の名前から、うしろの料金「（100ジルダ）」を切り離す。料金が無ければ price は null。
+(String label, int? price, String unit) _splitPrice(String raw) {
+  final label = raw.trim();
+  final m = _price.firstMatch(label);
+  if (m == null) return (label, null, 'ジルダ');
+  return (label.substring(0, m.start), int.tryParse(m.group(1)!), m.group(2)!);
+}
+
 /// 「移動・[facility]・行き先（料金）」なら、行き先と料金（とその通貨）。[facility] からの移動でなければ null。
 ({String destination, int? price, String unit})? _travelFrom(
   BattleChoice c,
   String facility,
 ) {
-  var label = c.label.trim();
-  int? price;
-  var unit = 'ジルダ';
-  final m = _price.firstMatch(label);
-  if (m != null) {
-    price = int.tryParse(m.group(1)!);
-    unit = m.group(2)!;
-    label = label.substring(0, m.start);
-  }
+  final (label, price, unit) = _splitPrice(c.label);
   final head = '移動・$facility・';
   if (facility.isEmpty || !label.startsWith(head)) return null;
   final destination = label.substring(head.length);
@@ -663,15 +655,7 @@ List<AdventureChoice> choicesForFacility(
 }) {
   final result = <AdventureChoice>[];
   for (final c in choices) {
-    var label = c.label.trim();
-    int? price;
-    var unit = 'ジルダ';
-    final m = _price.firstMatch(label);
-    if (m != null) {
-      price = int.tryParse(m.group(1)!);
-      unit = m.group(2)!;
-      label = label.substring(0, m.start);
-    }
+    final (label, price, unit) = _splitPrice(c.label);
     final parts = label.split('・');
     if (parts.length < 2 || parts.first != action) continue;
     final rest = parts.sublist(1);
