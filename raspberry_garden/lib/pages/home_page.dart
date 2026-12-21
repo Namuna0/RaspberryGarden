@@ -13,7 +13,7 @@ import '../widgets/home/home_effects.dart';
 import '../widgets/home/home_parts.dart';
 
 /// ホームの画面。庭の絵に薄い魔法陣を重ね、まん中に各画面の入口を輪に並べる。
-/// 上にはキャラクターの今の様子（名前・レベル・リソース・現在地・精霊石・所持金）、下には今日の残り回数を出す。
+/// 上にはキャラクターの今の様子（名前・レベル・リソース・現在地・精霊石・所持金・今日の残り回数）を出す。
 /// ログインしていなければ、ログインの欄を出す。ログインのほかは何も書き換えない（読むだけ）。
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -260,10 +260,8 @@ class _HomePageState extends State<HomePage>
         clock: _time,
         onOpen: _open,
         reduceMotion: _reduceMotion,
-        badges: {
-          if (s.pendingGains > 0) AppSection.adventure,
-          if (s.battle) AppSection.battle,
-        },
+        // バトルの入口は置かないので、戦闘の途中も「冒険」の印で知らせる（冒険の画面で続きができる）
+        badges: {if (s.pendingGains > 0 || s.battle) AppSection.adventure},
       ),
     );
     final column = Column(
@@ -295,10 +293,13 @@ class _HomePageState extends State<HomePage>
           const SizedBox(height: 8),
         ],
         _chips(s, guest),
+        if (s.daily.isNotEmpty || s.down.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          HomeDailyRow(summary: s),
+        ],
         short
             ? SizedBox(height: _shortRing, child: ring)
             : Expanded(child: ring),
-        if (s.daily.isNotEmpty || s.down.isNotEmpty) HomeDailyRow(summary: s),
       ],
     );
     return short ? SingleChildScrollView(child: column) : column;

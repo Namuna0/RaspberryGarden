@@ -108,6 +108,11 @@ void main() {
       expect(find.text(left), findsOneWidget);
     }
     expect(find.text('行動不能'), findsNothing);
+    // 今日の残りは、入口の輪より上に出す
+    expect(
+      tester.getBottomLeft(find.text('2/3')).dy,
+      lessThan(tester.getTopLeft(find.byType(HomeIconRing)).dy),
+    );
     // ウタレアとひとことは出さない。ログインの欄も出さない
     expect(find.text('ウタレア'), findsNothing);
     expect(find.byType(HomeLoginCard), findsNothing);
@@ -143,11 +148,21 @@ void main() {
     expect(opacity.opacity, HomeIconRing.emblemOpacity);
     expect(HomeIconRing.emblemOpacity, lessThan(.42));
 
-    // ホームと管理者のほかの全部の画面が、輪に並ぶ
-    expect(HomeIconRing.sections.toSet(), {
-      for (final s in AppSection.values)
-        if (s != AppSection.home && s != AppSection.admin) s,
-    });
+    // バトル・エリア情報・ルール（とホーム・管理者）は、輪に置かない
+    expect(HomeIconRing.sections, [
+      AppSection.adventure,
+      AppSection.chat,
+      AppSection.search,
+      AppSection.creation,
+      AppSection.equipment,
+      AppSection.inventory,
+      AppSection.status,
+    ]);
+    for (final hidden in ['バトル', 'エリア情報', 'ルール']) {
+      expect(find.text(hidden), findsNothing);
+    }
+    // 魔法陣は、入口の輪より大きい
+    expect(HomeIconRing.emblemScale, greaterThan(HomeIconRing.ringScale));
     final ring = tester.getRect(find.byType(HomeIconRing));
     final centers = [
       for (final s in HomeIconRing.sections)
@@ -160,13 +175,13 @@ void main() {
               .first,
         ),
     ];
-    expect(centers, hasLength(10));
+    expect(centers, hasLength(7));
     // 入口は、魔法陣の中心から同じ距離（円）に並ぶ（浮き沈みの分だけ、わずかにずれる）
     final middle = tester.getCenter(emblem);
     final distances = [for (final c in centers) (c - middle).distance];
     for (final d in distances) {
       expect(d, closeTo(distances.first, 12));
-      expect(d, greaterThan(ring.shortestSide * .25));
+      expect(d, greaterThan(ring.shortestSide * .2));
     }
     // 重ならない（となりの入口と、宝石1つ分より離れている）
     final medal = tester.getSize(find.byType(HomeMedal).first).width - 18;
@@ -241,7 +256,7 @@ void main() {
     // ログインしていないあいだは、キャラクターの文章を読まない
     expect(requests, ['GET /api/character/current']);
     // 入口の輪は、ログインしていなくても出す
-    expect(find.byType(HomeMedal), findsNWidgets(10));
+    expect(find.byType(HomeMedal), findsNWidgets(7));
     await tester.tap(find.text('キャラクター作成').first);
     expect(opened, [AppSection.creation]);
 
@@ -270,7 +285,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('1つが読めなくても、ほかは出す。精霊石が読めなければ「-」。戦闘の途中・記録待ちは印で知らせる', (
+  testWidgets('1つが読めなくても、ほかは出す。精霊石が読めなければ「-」。戦闘の途中・記録待ちは「冒険」の印で知らせる', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -295,16 +310,12 @@ void main() {
       find.descendant(of: find.byTooltip('精霊石'), matching: find.text('-')),
       findsOneWidget,
     );
+    // バトルの入口は無いので、戦闘の途中も「冒険」の印で知らせる
     expect(tester.widget<HomeIconRing>(find.byType(HomeIconRing)).badges, {
       AppSection.adventure,
-      AppSection.battle,
     });
     expect(
       tester.widget<HomeMedal>(find.widgetWithText(HomeMedal, '冒険')).badge,
-      isTrue,
-    );
-    expect(
-      tester.widget<HomeMedal>(find.widgetWithText(HomeMedal, 'バトル')).badge,
       isTrue,
     );
     expect(
@@ -363,7 +374,7 @@ void main() {
         await _settle(tester);
         expect(tester.takeException(), isNull, reason: '$size guest=$guest');
         expect(find.text(guest ? 'ゲスト' : 'ゾルファ'), findsOneWidget);
-        expect(find.byType(HomeMedal), findsNWidgets(10));
+        expect(find.byType(HomeMedal), findsNWidgets(7));
         await tester.pumpWidget(const SizedBox());
       }
     }

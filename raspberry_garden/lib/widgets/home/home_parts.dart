@@ -544,25 +544,6 @@ class _DailyChip extends StatelessWidget {
   );
 }
 
-/// 入口の宝石の色（明るい側・濃い側）。黒のスキンでは、どれもスキンのボタンの色にする。
-(Color, Color) _medalColors(AppSection section) {
-  if (AppSkins.palette.monochrome) {
-    return (AppColors.raspberryLight, AppColors.raspberry);
-  }
-  return switch (section) {
-    AppSection.adventure => (const Color(0xFFFF9DBB), const Color(0xFFDC3F76)),
-    AppSection.battle => (const Color(0xFFF7A0A6), const Color(0xFFC0475E)),
-    AppSection.areaMap => (const Color(0xFF9FE3E0), const Color(0xFF3FADB3)),
-    AppSection.rules => (const Color(0xFFEBD3A2), const Color(0xFFBF8E4C)),
-    AppSection.chat => (const Color(0xFFFFB8D2), const Color(0xFFE86A9C)),
-    AppSection.search => (const Color(0xFFCDB8F8), const Color(0xFF977AE0)),
-    AppSection.creation => (const Color(0xFFFFC2AB), const Color(0xFFEF7C62)),
-    AppSection.equipment => (const Color(0xFFA6E8C8), const Color(0xFF4CBB8A)),
-    AppSection.inventory => (const Color(0xFFFFDB94), const Color(0xFFEFA43A)),
-    _ => (const Color(0xFFABD7FB), const Color(0xFF5CA3EA)),
-  };
-}
-
 /// 飾りつきの入口（レースの縁の宝石にアイコン、下に名前の札）。
 class HomeMedal extends StatelessWidget {
   const HomeMedal({
@@ -584,7 +565,8 @@ class HomeMedal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (light, deep) = _medalColors(section);
+    // どの入口も、スキンのボタンの色（苺色）にそろえる
+    final light = AppColors.raspberryLight, deep = AppColors.raspberry;
     return HomePressable(
       label: section.label,
       onTap: onTap,
@@ -669,9 +651,6 @@ class HomeIconRing extends StatelessWidget {
   /// 輪に並べる画面。上から時計回り。
   static const sections = [
     AppSection.adventure,
-    AppSection.battle,
-    AppSection.areaMap,
-    AppSection.rules,
     AppSection.chat,
     AppSection.search,
     AppSection.creation,
@@ -681,6 +660,10 @@ class HomeIconRing extends StatelessWidget {
   ];
 
   static const emblem = 'assets/images/title_emblem.webp';
+
+  /// 使える幅に対する、輪の大きさと魔法陣の大きさ。
+  static const double ringScale = .8;
+  static const double emblemScale = 1.14;
 
   /// 魔法陣の濃さ。タイトルの画面（0.42）より薄くする。
   static const double emblemOpacity = .24;
@@ -711,15 +694,16 @@ class HomeIconRing extends StatelessWidget {
       final medal = (side * .18).clamp(42.0, 76.0);
       // 入口1つの大きさ（宝石と、その下の名前の札）
       final itemW = medal + 18, itemH = medal + 18;
-      final radius = (side - itemW) / 2;
+      // 輪は使える幅より小さくし、魔法陣は輪より大きく出す
+      final radius = (side * ringScale - itemW) / 2;
       // 輪の中心。宝石の中心が円に並ぶようにし、名前の札は下にはみ出す分だけ、中心を上へ寄せる
-      final cx = side / 2, cy = radius + medal / 2;
+      final cx = side / 2, cy = side / 2 - 9;
       final art = Image.asset(
         emblem,
         fit: BoxFit.fill,
         excludeFromSemantics: true,
       );
-      final emblemSide = radius * 2 + medal * .5;
+      final emblemSide = side * emblemScale;
       return Center(
         child: SizedBox(
           width: side,
