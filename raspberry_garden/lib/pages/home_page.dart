@@ -64,9 +64,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   static const double _minRing = 270;
   static const double _shortRing = 320;
 
-  /// 輪のほかの札の高さの目安（ログイン中／ログインの欄を出しているとき）。
+  /// 輪のほかの札の高さの目安。
   static const double _fixedHeight = 240;
-  static const double _guestFixedHeight = 350;
+
+  /// 上の札のために空けておく高さ（ログイン中の、今日の残り回数まで出したときの高さ）。
+  /// 輪と魔法陣はいつもこの下に置き、札の数が変わっても（ログインの前後など）位置を変えない。
+  static const double _topHeight = 162;
 
   final _time = ValueNotifier<double>(0);
   late final Ticker _ticker;
@@ -324,8 +327,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 札と入口の層。[height] は使える高さ。足りない（横向きの電話など）ときは、輪を決まった高さにして縦に動かせるようにする。
   Widget _front(HomeSummary s, double height) {
     final guest = _loaded && !s.loggedIn;
-    final short =
-        height < (guest ? _guestFixedHeight : _fixedHeight) + _minRing;
+    final short = height < _fixedHeight + _minRing;
     final ring = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: HomeIconRing(
@@ -337,69 +339,76 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         badges: {if (s.pendingGains > 0 || s.battle) AppSection.adventure},
       ),
     );
-    final column = Column(
-      mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // 輪は、上の札の高さに関わらず決まった位置に置く。ログインの欄は輪の上に重ねて出す
+    // （ログインするまで入口は出さないので、隠れるのは魔法陣の上の端だけ）。
+    final layers = Stack(
       children: [
+        Positioned.fill(top: _topHeight, child: ring),
         // 上の札は、演出の後半で上から降りてくる
-        FadeTransition(
-          opacity: _topIn,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(0, -.25),
-              end: Offset.zero,
-            ).animate(_topIn),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: HomePlayerPlate(
-                        summary: s,
-                        loaded: _loaded,
-                        onTap: () => _open(AppSection.status),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: FadeTransition(
+            opacity: _topIn,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, -.25),
+                end: Offset.zero,
+              ).animate(_topIn),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: HomePlayerPlate(
+                          summary: s,
+                          loaded: _loaded,
+                          onTap: () => _open(AppSection.status),
+                        ),
                       ),
-                    ),
-                    if (widget.onOpenMenu != null) ...[
-                      const SizedBox(width: 8),
-                      HomeRoundButton(
-                        icon: Icons.menu_rounded,
-                        tooltip: 'メニュー',
-                        onTap: widget.onOpenMenu!,
-                      ),
+                      if (widget.onOpenMenu != null) ...[
+                        const SizedBox(width: 8),
+                        HomeRoundButton(
+                          icon: Icons.menu_rounded,
+                          tooltip: 'メニュー',
+                          onTap: widget.onOpenMenu!,
+                        ),
+                      ],
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (guest) ...[
+                    HomeLoginCard(
+                      session: widget.session,
+                      onLoggedIn: (_) => _load(justLoggedIn: true),
+                    ),
+                    const SizedBox(height: 8),
                   ],
-                ),
-                const SizedBox(height: 8),
-                if (guest) ...[
-                  HomeLoginCard(
-                    session: widget.session,
-                    onLoggedIn: (_) => _load(justLoggedIn: true),
-                  ),
-                  const SizedBox(height: 8),
+                  _chips(s),
+                  // 今日の活動の残り回数（押すと活動の画面）
+                  if (s.activity.counts.isNotEmpty ||
+                      s.activity.down.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    HomeDailyRow(
+                      state: s.activity,
+                      onTap: () => _open(AppSection.activity),
+                    ),
+                  ],
                 ],
-                _chips(s),
-                // 今日の活動の残り回数（押すと活動の画面）
-                if (s.activity.counts.isNotEmpty ||
-                    s.activity.down.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  HomeDailyRow(
-                    state: s.activity,
-                    onTap: () => _open(AppSection.activity),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
-        short
-            ? SizedBox(height: _shortRing, child: ring)
-            : Expanded(child: ring),
       ],
     );
-    return short ? SingleChildScrollView(child: column) : column;
+    return short
+        ? SingleChildScrollView(
+            child: SizedBox(height: _topHeight + _shortRing, child: layers),
+          )
+        : layers;
   }
 
   /// 庭：ごくゆっくり揺れる。登場の演出では、少し大きいところから寄ってくる。

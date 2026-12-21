@@ -273,6 +273,7 @@ void main() {
     expect(find.byType(HomeMedal), findsNothing);
     // キャラクター作成の入口はホームに置かない（メニューから開く）
     expect(find.text('キャラクター作成'), findsNothing);
+    final ringBefore = tester.getRect(find.byType(HomeIconRing));
 
     await tester.enterText(find.byType(TextField), 'ゾルファ');
     await tester.tap(
@@ -313,6 +314,8 @@ void main() {
     expect(find.byType(HomeLoginCard), findsNothing);
     expect(find.text('ゾルファ'), findsOneWidget);
     expect(find.text('Lv 12'), findsOneWidget);
+    // ログインの前後で、輪と魔法陣の位置は変わらない（札の数が変わってもずれない）
+    expect(tester.getRect(find.byType(HomeIconRing)), ringBefore);
     expect(
       find.descendant(of: find.byTooltip('精霊石'), matching: find.text('20')),
       findsOneWidget,
