@@ -1160,12 +1160,18 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     _go(CreationStep.values.first);
   }
 
-  /// 登録する。Bot がチャットの既存のコマンド（?login・?set sta・?set vit…・?add sta・?set res・?coin・?stg・
+  /// 登録する。Bot がキャラクターとパスワードを作り、チャットの既存のコマンド（?set sta・?set vit…・?add sta・?set res・?coin・?stg・
   /// ?set icon）を順に処理するので、その結果（実行したコマンドと表示）を窓で見せる。
   Future<void> _register(CreationSheet sheet) async {
+    // パスワードは登録の直前に決める（作りかけには保存しない）
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) => _PasswordDialog(name: sheet.draft.name.trim()),
+    );
+    if (password == null || !mounted) return;
     setState(() => _registering = true);
     try {
-      final request = sheet.request(widget.session.userId);
+      final request = sheet.request(widget.session.userId, password: password);
       // 顔アイコンは、使える URL のときだけ一緒に登録する（?set icon）
       if (!isCharacterIconUrl(request['iconUrl']?.toString() ?? '')) {
         request.remove('iconUrl');
@@ -1225,7 +1231,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       title: '「$name」を登録しました',
       lead:
           '${note == null ? '' : '$note\nステータス・装備・所有品の画面で、登録した内容を確かめてください。\n'}'
-          'このキャラクターでログインしました。\n'
+          'このキャラクターでログインしました。次からのログインには、決めたパスワードが要ります。\n'
           'キャラクター作成のスレッドで宣言し、ステータス記録に投稿するのも忘れずに。'
           'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！',
       // 登録できたときは、実行したコマンドの詳細は見せない（内容は各画面で確かめられる）
@@ -1941,4 +1947,88 @@ class _BaseChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 登録の前に、このキャラクターのパスワードを決める窓。決めたパスワードを返す（やめたら null）。
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _password = TextEditingController();
+  final _again = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final password = _password.text;
+    final problem =
+        creationPasswordProblem(password) ??
+        (password == _again.text ? null : '確認のパスワードが違います。');
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    Navigator.of(context).pop(password);
+  }
+
+  Widget _field(TextEditingController controller, String label, Key key) =>
+      TextField(
+        key: key,
+        controller: controller,
+        obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        maxLength: creationPasswordMax,
+        onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(labelText: label, counterText: ''),
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    icon: Icon(Icons.key_rounded, color: AppColors.raspberry, size: 36),
+    title: const Text('パスワードを決める'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '「${widget.name}」でログインするときに使うパスワードです'
+            '（$creationPasswordMin〜$creationPasswordMax文字・空白なし）。\n'
+            '忘れると確かめる方法がないので、控えておいてください。',
+          ),
+          const SizedBox(height: 12),
+          _field(_password, 'パスワード', const ValueKey('create-password')),
+          const SizedBox(height: 8),
+          _field(_again, 'パスワード（確認）', const ValueKey('create-password-again')),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(color: AppColors.danger, fontSize: 12.5),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('やめる'),
+      ),
+      TextButton(onPressed: _submit, child: const Text('この内容で登録する')),
+    ],
+  );
 }

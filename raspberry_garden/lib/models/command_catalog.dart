@@ -140,19 +140,19 @@ final chatCommandCatalog = <CommandCategory>[
   ]),
   CommandCategory('データベース', [
     _typed('テキストを表示', '?show data', 'テキストを表示する', '?show data [テキスト名]'),
-    _typed(
-      'テキストを登録',
-      '?set data',
-      'テキストを登録する',
-      '?set data [テキスト名] [テキスト]',
-    ),
+    _typed('テキストを登録', '?set data', 'テキストを登録する', '?set data [テキスト名] [テキスト]'),
     _typed('テキストを削除', '?remove data', 'テキストを削除する', '?remove data [テキスト名]'),
     _typed('メールを表示', '?show mail', 'メールを表示する', '?show mail [テキスト名]'),
     _typed('メールを登録', '?set mail', 'メールを登録する', '?set mail [テキスト名] [テキスト]'),
     _typed('メールを削除', '?remove mail', 'メールを削除する', '?remove mail [テキスト名]'),
   ]),
   CommandCategory('キャラクター', [
-    _typed('ログイン', '?login', 'キャラクター名でログインする', '?login [キャラクター名]'),
+    _typed(
+      'ログイン',
+      '?login',
+      'キャラクター名でログインする（新しく作るときは /create_character、パスワードがあるときは /login）',
+      '?login [キャラクター名]',
+    ),
     _plain('ステータスを表示', '?show sta', 'キャラクターのステータスを表示する'),
     _plain('特殊ステートを表示', '?show apsta', '宿回数・クエスト回数・行動不能を表示する'),
     _typed(
@@ -226,12 +226,7 @@ final chatCommandCatalog = <CommandCategory>[
       'ページを決めて所有品を更新する',
       '?stgp [ページ番号] [リスト名] [アイテム名] [増減個数]',
     ),
-    _typed(
-      '装備の耐久を更新',
-      '?dur',
-      '所有品の装備耐久を更新する',
-      '?dur [アイテム名/部位名] [増減耐久]',
-    ),
+    _typed('装備の耐久を更新', '?dur', '所有品の装備耐久を更新する', '?dur [アイテム名/部位名] [増減耐久]'),
     _typed(
       '装備の耐久を更新（ページ）',
       '?durp',
@@ -372,7 +367,12 @@ final chatCommandCatalog = <CommandCategory>[
     _plain('重症ロール', '?sevr', '重症ロールを振る'),
     _plain('狂気ロール', '?madr', '狂気ロールを振る'),
     _plain('全滅ロール', '?dthr', '全滅ロールを振る'),
-    _typed('NPCのリソースを表示', '?show npc res', 'NPCのリソースを表示する', '?show npc res [キャラクター名]'),
+    _typed(
+      'NPCのリソースを表示',
+      '?show npc res',
+      'NPCのリソースを表示する',
+      '?show npc res [キャラクター名]',
+    ),
     _typed(
       'NPCのリソースを設定',
       '?set npc res',
@@ -411,20 +411,32 @@ final chatCommandCatalog = <CommandCategory>[
     _syntax('武器威力2のロール', '武器2R:', '武器2R:[スキル値]（wep2R:[スキル値] でもよい）'),
     _syntax('武器威力3のロール', '武器3R:', '武器3R:[スキル値]（wep3R:[スキル値] でもよい）'),
     for (final (label, code) in _abilities)
-      _syntax('$labelボーナス', '[$label' 'B]', '$labelボーナスを参照する（[${code}B] でもよい）'),
+      _syntax(
+        '$labelボーナス',
+        '[$label'
+            'B]',
+        '$labelボーナスを参照する（[${code}B] でもよい）',
+      ),
     for (final (label, code) in _elements)
       _syntax(
         '$labelボーナス',
-        '[$label' 'B]',
+        '[$label'
+            'B]',
         '$labelボーナスを参照する（[${_elementAlias(code)}B] でもよい）',
       ),
     for (final (label, code) in _abilities)
-      _syntax('$labelロール', '${label}R', '1d100*[$label' 'B] のロール（${code}R でもよい）'),
+      _syntax(
+        '$labelロール',
+        '${label}R',
+        '1d100*[$label'
+            'B] のロール（${code}R でもよい）',
+      ),
     for (final (label, code) in _elements)
       _syntax(
         '$labelロール',
         '${label}R',
-        '1d100*[$label' 'B] のロール（${_elementAlias(code)}R でもよい）',
+        '1d100*[$label'
+            'B] のロール（${_elementAlias(code)}R でもよい）',
       ),
   ]),
 ];

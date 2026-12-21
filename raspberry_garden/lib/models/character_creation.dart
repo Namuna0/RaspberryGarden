@@ -54,6 +54,22 @@ const creationFixedItemLists = {
   '冒険者ギルドの証明書-ブロンズ-': '貴重品',
 };
 const creationMaxRaceSkills = 3;
+
+/// パスワードの長さ（Bot と同じ）。
+const creationPasswordMin = 4;
+const creationPasswordMax = 64;
+
+/// パスワードとして使えない理由（使えるなら null）。
+String? creationPasswordProblem(String password) {
+  if (password.isEmpty) return 'パスワードを入力してください。';
+  if (password.length < creationPasswordMin ||
+      password.length > creationPasswordMax) {
+    return 'パスワードは$creationPasswordMin〜$creationPasswordMax文字にしてください。';
+  }
+  if (password.contains(RegExp(r'\s'))) return 'パスワードに空白は使えません。';
+  return null;
+}
+
 const creationMaxClassSkills = 7;
 const creationMaxExtraClasses = 2;
 const creationMaxAppliedClasses = 3;
@@ -1343,10 +1359,12 @@ class CreationSheet {
     return b.toString();
   }
 
-  /// 登録の要求（Bot の /api/character/create）。
-  Map<String, Object?> request(String appUserId) => {
+  /// 登録の要求（Bot の /api/character/create）。[password] は、このキャラクターのログインに使うパスワード
+  /// （作りかけには残さず、登録のときにだけ渡す）。
+  Map<String, Object?> request(String appUserId, {String password = ''}) => {
     'appUserId': appUserId,
     'name': draft.name.trim(),
+    'password': password,
     'race': draft.race ?? '',
     'gender': draft.gender.trim(),
     'lifePaths': draft.lifePaths,

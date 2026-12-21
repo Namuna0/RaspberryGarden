@@ -228,6 +228,30 @@ Future<void> _next(WidgetTester tester) async {
   await _settle(tester);
 }
 
+/// 登録のボタンを押し、パスワードを決める窓で入力して登録する。
+Future<void> _registerWithPassword(WidgetTester tester) async {
+  await tester.tap(find.text('このキャラクターを登録する'));
+  await _settle(tester);
+  // 確認が違えば登録しない
+  await tester.enterText(
+    find.byKey(const ValueKey('create-password')),
+    'himitsu1',
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('create-password-again')),
+    'himitsu2',
+  );
+  await tester.tap(find.text('この内容で登録する'));
+  await _settle(tester);
+  expect(find.text('確認のパスワードが違います。'), findsOneWidget);
+  await tester.enterText(
+    find.byKey(const ValueKey('create-password-again')),
+    'himitsu1',
+  );
+  await tester.tap(find.text('この内容で登録する'));
+  await _settle(tester);
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -424,9 +448,10 @@ void main() {
     );
     await _settle(tester);
 
-    await tester.tap(find.text('このキャラクターを登録する'));
-    await _settle(tester);
+    await _registerWithPassword(tester);
     expect(server.created.single['name'], '冒険者トニー');
+    // パスワードは登録のときに決めて送る（作りかけには残さない）
+    expect(server.created.single['password'], 'himitsu1');
     expect(server.created.single['appUserId'], 'U1');
     expect(server.created.single['classes'], ['一般', 'ナイト', 'ソルジャー']);
     expect(server.created.single['exp'], 30);
@@ -491,8 +516,7 @@ void main() {
     await _open(tester, server);
     await tester.tap(find.text('確認'));
     await _settle(tester);
-    await tester.tap(find.text('このキャラクターを登録する'));
-    await _settle(tester);
+    await _registerWithPassword(tester);
     expect(find.text('登録できませんでした: 「冒険者トニー」というキャラクターはもういます。'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('character_creation_draft'), isNotNull);
@@ -506,6 +530,8 @@ void main() {
     expect(find.text('種族を選んでください'), findsOneWidget);
     await tester.tap(find.text('このキャラクターを登録する'));
     await _settle(tester);
+    // 押せないので、パスワードの窓も出ない
+    expect(find.text('パスワードを決める'), findsNothing);
     expect(server.created, isEmpty);
   });
 }

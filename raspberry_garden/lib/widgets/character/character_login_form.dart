@@ -30,12 +30,17 @@ class CharacterLoginForm extends StatefulWidget {
 
 class _CharacterLoginFormState extends State<CharacterLoginForm> {
   final _name = TextEditingController();
+  final _password = TextEditingController();
+
+  /// パスワードの欄を出すか（パスワードのあるキャラクターだと分かってから出す）。
+  bool _needPassword = false;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
     _name.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -54,11 +59,17 @@ class _CharacterLoginFormState extends State<CharacterLoginForm> {
       final loggedIn = await widget.session.character.login(
         appUserId: widget.session.userId,
         name: name,
+        password: _needPassword ? _password.text : '',
       );
       if (!mounted) return;
       widget.onLoggedIn(loggedIn);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted) return;
+      setState(() {
+        // パスワードのあるキャラクターなら、パスワードの欄を出す
+        if (e.data?['passwordRequired'] == true) _needPassword = true;
+        _error = e.message;
+      });
     } catch (e) {
       debugPrint('login error: $e');
       if (mounted) setState(() => _error = '通信できませんでした');
@@ -86,8 +97,30 @@ class _CharacterLoginFormState extends State<CharacterLoginForm> {
           enabled: !_busy,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _login(),
+          // 名前を変えたら、パスワードはそのキャラクターのものではないので消す
+          onChanged: (_) {
+            if (!_needPassword) return;
+            setState(() {
+              _needPassword = false;
+              _password.clear();
+            });
+          },
           decoration: sheetField('キャラクター名'),
         ),
+        if (_needPassword) ...[
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('login-password'),
+            controller: _password,
+            enabled: !_busy,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _login(),
+            decoration: sheetField('パスワード'),
+          ),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(

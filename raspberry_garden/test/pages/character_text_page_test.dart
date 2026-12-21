@@ -65,7 +65,8 @@ class _Recorder extends CharacterEditor {
   bool canTap(CharacterTap tap) => true;
 
   @override
-  void open(BuildContext context, CharacterActions actions, CharacterTap tap) => last = actions;
+  void open(BuildContext context, CharacterActions actions, CharacterTap tap) =>
+      last = actions;
 }
 
 void main() {
@@ -101,7 +102,13 @@ void main() {
       }
 
       await tester.pumpWidget(
-        _page(session, title: title, path: path, pageCommand: command, editor: recorder),
+        _page(
+          session,
+          title: title,
+          path: path,
+          pageCommand: command,
+          editor: recorder,
+        ),
       );
       await tester.pump();
       await tester.pump();
@@ -280,6 +287,69 @@ void main() {
     expect(logins, ['ゾルファ']);
     expect(find.text('キャラクター名'), findsNothing);
     expect(find.text('ゾルファ'), findsOneWidget);
+    expect(find.text('ページ 1'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('パスワードのあるキャラクターは、パスワードの欄が出て、入力するとログインできる', (tester) async {
+    var loggedIn = false;
+    final bodies = <Map<String, dynamic>>[];
+    final session = _session((req) async {
+      if (req.url.path == '/api/character/login') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        bodies.add(body);
+        if (body['password'] == null) {
+          return _json({
+            'passwordRequired': true,
+            'message': 'パスワードを入力してください。',
+          }, 401);
+        }
+        if (body['password'] != 'himitsu1') {
+          return _json({
+            'passwordRequired': true,
+            'message': 'パスワードが違います。',
+          }, 401);
+        }
+        loggedIn = true;
+        return _json({'loggedIn': true, 'name': body['name']});
+      }
+      return loggedIn ? _text(1) : _json({'message': 'ログインしてください。'}, 409);
+    });
+
+    await tester.pumpWidget(_page(session));
+    await tester.pump();
+    await tester.pump();
+    // はじめはパスワードの欄は出ない
+    expect(find.byKey(const ValueKey('login-password')), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'ミナ');
+    await tester.tap(find.widgetWithText(InkWell, 'ログイン').last);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('パスワードを入力してください。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('login-password')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('login-password')),
+      'chigau',
+    );
+    await tester.tap(find.widgetWithText(InkWell, 'ログイン').last);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('パスワードが違います。'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('login-password')),
+      'himitsu1',
+    );
+    await tester.tap(find.widgetWithText(InkWell, 'ログイン').last);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(bodies.map((b) => b['password']), [null, 'chigau', 'himitsu1']);
+    expect(find.text('キャラクター名'), findsNothing);
     expect(find.text('ページ 1'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
