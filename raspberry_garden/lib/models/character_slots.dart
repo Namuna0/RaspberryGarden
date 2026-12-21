@@ -59,6 +59,19 @@ const multiSlotFiller = '複部位装備';
 String storageCommand(int page, String list, String item, int count) =>
     '?stgp $page $list $item $count';
 
+/// 所有品のアイテムを、同じページの別のリストへ移すコマンド。
+/// 先に移す先へ入れてから、もとのリストから同じ数を減らす（途中で送れなくなっても、アイテムを失わない）。
+List<String> moveStorageCommands(
+  int page,
+  String from,
+  String to,
+  String item,
+  int count,
+) => [
+  storageCommand(page, to, item, count),
+  storageCommand(page, from, item, -count),
+];
+
 /// 装備の画面の所持品を増減する「?inv」の文章（アイテム名・増減個数）。キャラクターの今の装備ページに働く。
 String carriedItemCommand(String item, int amount) => '?inv $item $amount';
 

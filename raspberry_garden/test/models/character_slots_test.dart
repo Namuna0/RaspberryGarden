@@ -2,18 +2,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/character_slots.dart';
 
 void main() {
-  const equipmentText = '✥ページ1\n'
+  const equipmentText =
+      '✥ページ1\n'
       '●装備\n'
       '【右手】鉄剣, 【左手】, 【頭】革帽子, 【胴体】, 【脚/足】革靴, 【アクセサリー1】指輪, 【アクセサリー2】\n'
       '●能力値B\n'
       '生命 10';
 
   test('装備の文章から、七つの欄の名前を順に読む（空の欄は空の文字）', () {
-    expect(readEquipmentSlots(equipmentText), ['鉄剣', '', '革帽子', '', '革靴', '指輪', '']);
+    expect(readEquipmentSlots(equipmentText), [
+      '鉄剣',
+      '',
+      '革帽子',
+      '',
+      '革靴',
+      '指輪',
+      '',
+    ]);
   });
 
   test('所有品の●装備の一覧から、品の名前だけを読む', () {
-    const inventoryText = '【所持金】100\n'
+    const inventoryText =
+        '【所持金】100\n'
         '✥ページ1\n'
         '●装備\n'
         '鉄剣×1 10/10, 革鎧×2 5/5\n'
@@ -36,6 +46,12 @@ void main() {
   test('所有品の更新は、ページ・リスト・アイテム・増減個数の順に送る', () {
     expect(storageCommand(2, '素材', '薬草', -3), '?stgp 2 素材 薬草 -3');
     expect(storageCommand(1, '装備', '鉄剣', 1), '?stgp 1 装備 鉄剣 1');
+  });
+  test('別のリストへ移すときは、移す先に入れてから、もとのリストから減らす', () {
+    expect(moveStorageCommands(2, '素材', '道具', '薬草', 2), [
+      '?stgp 2 道具 薬草 2',
+      '?stgp 2 素材 薬草 -2',
+    ]);
   });
   test('●見出しの下の一覧を、次の●まで読む（無い見出し・空の一覧は空）', () {
     const text = '●習得クラス\r\n剣士, 弓兵\r\n●設定クラス\r\n●習得スキル\r\n火球\r\n';

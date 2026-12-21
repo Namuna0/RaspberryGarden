@@ -366,7 +366,11 @@ class _ChoiceListSheet extends StatelessWidget {
   final int? limit;
 
   /// 付け外しをサーバーの専用の処理で行うとき（設定クラス）。(名前, 付けるか) の順に渡す。null なら [command] を送る。
-  final Future<void> Function(BuildContext context, List<(String, bool)> changes)? run;
+  final Future<void> Function(
+    BuildContext context,
+    List<(String, bool)> changes,
+  )?
+  run;
   final String? focus;
   final List<String> current;
   final Future<List<String>> options;
@@ -410,7 +414,9 @@ class _ChoiceListSheet extends StatelessWidget {
       custom(outer, changes);
       return;
     }
-    actions.sendEach([for (final (name, add) in changes) command(name, add: add)]);
+    actions.sendEach([
+      for (final (name, add) in changes) command(name, add: add),
+    ]);
   }
 
   Widget _pills(BuildContext context, List<String> options) {
@@ -441,9 +447,7 @@ class _ChoiceListSheet extends StatelessWidget {
                 ? null
                 : () {
                     // 上限まで付けているときは、新しく付けない（替えるのは数が変わらないので付けられる）
-                    if (focused == null &&
-                        !current.contains(name) &&
-                        _full) {
+                    if (focused == null && !current.contains(name) && _full) {
                       _refuseOverLimit(context);
                       return;
                     }
@@ -483,7 +487,11 @@ class _ChoiceListSheet extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               '$listName ${_count()}/$max'
-              '${_count() > max ? '（装備できる数を超えています）' : _count() == max ? '（上限です）' : ''}',
+              '${_count() > max
+                  ? '（装備できる数を超えています）'
+                  : _count() == max
+                  ? '（上限です）'
+                  : ''}',
               style: TextStyle(
                 color: _count() > max ? AppColors.danger : AppColors.raspberry,
                 fontSize: 12.5,
@@ -593,9 +601,9 @@ class _SlotSheetState extends State<_SlotSheet> {
         page: page,
       );
       if (!mounted || page != _page) return;
-      final names = readEquipmentItems(text.text)
-          .where((item) => isPlainName(item) && item != multiSlotFiller)
-          .toList();
+      final names = readEquipmentItems(
+        text.text,
+      ).where((item) => isPlainName(item) && item != multiSlotFiller).toList();
       final slots = await _equipSlots({...names, ..._worn}.toList());
       if (!mounted || page != _page) return;
       final label = equipmentSlotLabels[widget.index];
@@ -938,7 +946,8 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
                 child: BattlePillButton(
                   label: '＋',
                   style: 'secondary',
-                  onTap: widget.decreaseOnly &&
+                  onTap:
+                      widget.decreaseOnly &&
                           (value ?? widget.count) >= widget.count
                       ? null
                       : () => _step(1),
@@ -966,6 +975,134 @@ class _ItemCountSheetState extends State<_ItemCountSheet> {
                   : () => _submit(0),
             ),
           ],
+          // 所有品のアイテムは、別のリスト（装備・貴重品・レシピ…）へ移せる
+          if (widget.command == null &&
+              storageListNames.contains(widget.list)) ...[
+            const SizedBox(height: 8),
+            BattlePillButton(
+              label: '別のリストへ移す',
+              style: 'secondary',
+              onTap: widget.actions.busy || !isPlainName(widget.item)
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      _openSheet(
+                        context,
+                        _ItemMoveSheet(
+                          actions: widget.actions,
+                          list: widget.list,
+                          item: widget.item,
+                          count: widget.count,
+                        ),
+                      );
+                    },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 所有品のアイテムを、同じページの別のリストへ移す。
+/// 移す先に入れて（?stgp ページ リスト名 アイテム名 個数）、もとのリストから同じ数を減らす。
+/// 合わせた数は変わらないので、βテストスイッチが OFF でも使える。
+class _ItemMoveSheet extends StatefulWidget {
+  const _ItemMoveSheet({
+    required this.actions,
+    required this.list,
+    required this.item,
+    required this.count,
+  });
+
+  final CharacterActions actions;
+  final String list;
+  final String item;
+  final int count;
+
+  @override
+  State<_ItemMoveSheet> createState() => _ItemMoveSheetState();
+}
+
+class _ItemMoveSheetState extends State<_ItemMoveSheet> {
+  late final _count = TextEditingController(text: '${widget.count}');
+  String? _target;
+
+  @override
+  void dispose() {
+    _count.dispose();
+    super.dispose();
+  }
+
+  int? get _amount {
+    final n = int.tryParse(_count.text.trim());
+    return n == null || n < 1 || n > widget.count ? null : n;
+  }
+
+  void _submit(String target, int amount) {
+    Navigator.of(context).pop();
+    widget.actions.sendEach(
+      moveStorageCommands(
+        widget.actions.page,
+        widget.list,
+        target,
+        widget.item,
+        amount,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = _amount;
+    final target = _target;
+    return SheetShell(
+      title: '${widget.item}を別のリストへ移す（ページ ${widget.actions.page}）',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '今は「${widget.list}」に ${widget.count} 個あります。移す先のリストと、移す数を選んでください。',
+            style: sheetHint,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final name in storageListNames)
+                if (name != widget.list)
+                  SizedBox(
+                    width: 104,
+                    child: BattlePillButton(
+                      label: name,
+                      style: name == target ? 'primary' : 'secondary',
+                      onTap: () => setState(() => _target = name),
+                    ),
+                  ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _count,
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+            decoration: sheetField('移す数（1〜${widget.count}）'),
+          ),
+          const SizedBox(height: 12),
+          BattlePillButton(
+            label: target == null
+                ? '移す先のリストを選んでください'
+                : amount == null
+                ? '1〜${widget.count} の数を入れてください'
+                : '「$target」へ $amount 個移す',
+            style: 'primary',
+            onTap: target == null || amount == null || widget.actions.busy
+                ? null
+                : () => _submit(target, amount),
+          ),
         ],
       ),
     );

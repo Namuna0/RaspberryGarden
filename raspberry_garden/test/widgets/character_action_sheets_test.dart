@@ -101,7 +101,8 @@ AppSession _equipSession({
         return _json({
           'ok': true,
           'message': '',
-          'record': '${body['add'] == true ? '?add' : '?remove'} sta 設定クラス ${body['name']}\n?set res bon 記録',
+          'record':
+              '${body['add'] == true ? '?add' : '?remove'} sta 設定クラス ${body['name']}\n?set res bon 記録',
         });
       }
       if (req.url.path == '/api/character/equip') {
@@ -110,7 +111,11 @@ AppSession _equipSession({
         return _json(
           ok
               ? {'ok': true, 'message': '', 'record': '?set eqp 記録\n装備を更新しました'}
-              : {'ok': false, 'message': '《${body['item']}》は【${body['slot']}】に付けられません。', 'record': ''},
+              : {
+                  'ok': false,
+                  'message': '《${body['item']}》は【${body['slot']}】に付けられません。',
+                  'record': '',
+                },
         );
       }
       final page = req.url.queryParameters['page'];
@@ -195,6 +200,39 @@ void main() {
     expect(sent.last, '?stgp 2 装備 鉄剣 -1');
   });
 
+  testWidgets('所有品のアイテムを、別のリストへ移せる（βテストスイッチが OFF でも）', (tester) async {
+    BetaTestSwitch.enabled.value = false;
+    addTearDown(() => BetaTestSwitch.enabled.value = true);
+    final sent = <String>[];
+    await tester.pumpWidget(
+      _host(
+        _inventory,
+        const InventoryEditor(),
+        _actions(sent, texts: {inventoryPath: _inventory}),
+      ),
+    );
+    await tester.tap(find.text('薬草×3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('別のリストへ移す'));
+    await tester.pumpAndSettle();
+    expect(find.text('薬草を別のリストへ移す（ページ 2）'), findsOneWidget);
+    // 移す先を選ぶまでは送れない。今のリスト（素材）は選択肢に出さない
+    expect(find.text('移す先のリストを選んでください'), findsOneWidget);
+    expect(find.widgetWithText(BattlePillButton, '素材'), findsNothing);
+    await tester.tap(find.widgetWithText(BattlePillButton, '道具'));
+    await tester.pump();
+    // 持っている数より多くは移せない
+    await tester.enterText(find.byType(TextField), '4');
+    await tester.pump();
+    expect(find.text('1〜3 の数を入れてください'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '2');
+    await tester.pump();
+    await tester.tap(find.text('「道具」へ 2 個移す'));
+    await tester.pumpAndSettle();
+    // 先に移す先へ入れてから、もとのリストから減らす
+    expect(sent, ['?stgp 2 道具 薬草 2', '?stgp 2 素材 薬草 -2']);
+  });
+
   testWidgets('βテストスイッチが OFF なら、所有品は足せず、減らす・削除だけできる', (tester) async {
     BetaTestSwitch.enabled.value = false;
     addTearDown(() => BetaTestSwitch.enabled.value = true);
@@ -215,7 +253,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('増やすことはできません'), findsOneWidget);
     // 今の個数より多くはできない
-    expect(tester.widget<BattlePillButton>(find.widgetWithText(BattlePillButton, '＋')).onTap, isNull);
+    expect(
+      tester
+          .widget<BattlePillButton>(find.widgetWithText(BattlePillButton, '＋'))
+          .onTap,
+      isNull,
+    );
     await tester.enterText(find.byType(TextField), '5');
     await tester.pump();
     expect(find.text('5 個にする'), findsNothing);
@@ -304,7 +347,11 @@ void main() {
       sendAll: (commands) async => batches.add(commands),
     );
     await tester.pumpWidget(
-      _host(_status, StatusEditor(_equipSession(equips: [], classes: classes)), actions),
+      _host(
+        _status,
+        StatusEditor(_equipSession(equips: [], classes: classes)),
+        actions,
+      ),
     );
 
     // 「剣士」は習得クラスの行にもあるので、設定クラスの札（後の方）を押す。
@@ -337,7 +384,9 @@ void main() {
     await _closeResult(tester);
   });
 
-  testWidgets('装備の欄を押すと、装備部位が合う所有品から選び、サーバーに付け替え・外しを頼んで結果を窓で出す', (tester) async {
+  testWidgets('装備の欄を押すと、装備部位が合う所有品から選び、サーバーに付け替え・外しを頼んで結果を窓で出す', (
+    tester,
+  ) async {
     final sent = <String>[];
     final equips = <Map<String, dynamic>>[];
     final editor = EquipmentEditor(
@@ -389,7 +438,13 @@ void main() {
       _host(
         _equipment,
         EquipmentEditor(
-          _equipSession(equips: equips, ok: false, slots: const {'盾': ['片手']}),
+          _equipSession(
+            equips: equips,
+            ok: false,
+            slots: const {
+              '盾': ['片手'],
+            },
+          ),
         ),
         _actions(<String>[], texts: {equipmentPath: _equipment}),
       ),
@@ -559,7 +614,8 @@ void main() {
         '革鎧': ['胴体'],
         '全身鎧': ['胴体', '脚/足'],
       },
-      inventory: (_) => '✥ページ2\n●装備\n鉄剣×1 10/10, 革鎧×1 8/8, 全身鎧×1 9/9, 謎の品×1 5/5\n●素材\n',
+      inventory: (_) =>
+          '✥ページ2\n●装備\n鉄剣×1 10/10, 革鎧×1 8/8, 全身鎧×1 9/9, 謎の品×1 5/5\n●素材\n',
     );
     await tester.pumpWidget(
       _host(
