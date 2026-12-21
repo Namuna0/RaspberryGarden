@@ -10,16 +10,27 @@ class PlaceholderPage extends StatelessWidget {
     super.key,
     required this.title,
     required this.icon,
+    this.name,
     this.onOpenMenu,
+    this.subHeader,
   });
 
   final String title;
   final IconData icon;
   final VoidCallback? onOpenMenu;
 
+  /// 案内に出す画面の名前（無ければ [title]）。
+  final String? name;
+
+  /// 見出しのすぐ下に置く部品（ステータスの仲間の画面の切り替えなど）。
+  final Widget? subHeader;
+
   @override
   Widget build(BuildContext context) => GardenPage(
-    header: PageHeader(title: title, icon: icon, onMenu: onOpenMenu),
+    header: withSubHeader(
+      PageHeader(title: title, icon: icon, onMenu: onOpenMenu),
+      subHeader,
+    ),
     body: Align(
       alignment: Alignment.topCenter,
       child: SingleChildScrollView(
@@ -42,7 +53,7 @@ class PlaceholderPage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '$titleの画面は、これから用意します。',
+                '${name ?? title}の画面は、これから用意します。',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.inkSoft, height: 1.6),
               ),

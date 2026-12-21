@@ -340,6 +340,42 @@ class HomeRoundButton extends StatelessWidget {
   );
 }
 
+/// 小さな入口（アイコンの下に名前）。記録の画面を横に並べる。
+class HomeTile extends StatelessWidget {
+  const HomeTile({super.key, required this.section, required this.onTap});
+
+  final AppSection section;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => HomePressable(
+    label: section.label,
+    onTap: onTap,
+    child: Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: glassCard(radius: 15, opacity: .84),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(section.icon, size: 18, color: AppColors.raspberry),
+          const SizedBox(height: 2),
+          Text(
+            section.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// 細長い札（現在地・精霊石・所持金・キャラクター作成）。[strong] は苺色に塗る。
 class HomeChip extends StatelessWidget {
   const HomeChip({
@@ -532,12 +568,19 @@ class HomeIconRing extends StatelessWidget {
   /// 輪に並べる画面。上から時計回り。
   static const sections = [
     AppSection.adventure,
+    AppSection.farm,
+    AppSection.areaMap,
     AppSection.chat,
     AppSection.search,
-    AppSection.equipment,
-    AppSection.inventory,
     AppSection.status,
     AppSection.activity,
+  ];
+
+  /// 輪の上の札に並べる、記録の画面（ステータスの仲間）。
+  static const records = [
+    AppSection.farmRecord,
+    AppSection.housingRecord,
+    AppSection.achievement,
   ];
 
   static const emblem = 'assets/images/title_emblem.webp';

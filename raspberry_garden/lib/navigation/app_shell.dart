@@ -16,8 +16,10 @@ import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
+import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'side_menu.dart';
+import 'status_tabs.dart';
 
 /// アプリの骨組み。画面は AppSection の順に IndexedStack で持ち、切り替えても状態を失わない。
 class AppShell extends StatefulWidget {
@@ -82,6 +84,8 @@ class _AppShellState extends State<AppShell>
 
   void _close() => _menu.reverse();
 
+  void _goHome() => _show(AppSection.home);
+
   void _show(AppSection section) {
     _close();
     setState(() {
@@ -96,14 +100,18 @@ class _AppShellState extends State<AppShell>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          IndexedStack(
-            index: _section.index,
-            children: [
-              for (final section in AppSection.values)
-                _visited.contains(section)
-                    ? _page(section)
-                    : const SizedBox.shrink(),
-            ],
+          // 各ページの見出しの木苺を押すと、ホームへ戻る
+          HomeLink(
+            onHome: _goHome,
+            child: IndexedStack(
+              index: _section.index,
+              children: [
+                for (final section in AppSection.values)
+                  _visited.contains(section)
+                      ? _page(section)
+                      : const SizedBox.shrink(),
+              ],
+            ),
           ),
           Positioned(
             top: 0,
@@ -127,6 +135,10 @@ class _AppShellState extends State<AppShell>
       ),
     );
   }
+
+  /// ステータスの仲間の画面の切り替え（ステータス・所有品・装備・農地記録・ハウジング記録・アチーブメント）。
+  Widget _statusTabs(AppSection section) =>
+      StatusTabs(selected: section, onSelect: _show);
 
   Widget _page(AppSection section) {
     final session = widget.session;
@@ -159,10 +171,16 @@ class _AppShellState extends State<AppShell>
         active: active,
         onOpenMenu: _open,
       ),
-      // 中身は今後決める（仮の画面）
+      // 中身は今後決める（仮の画面）。記録の画面はステータスの仲間
       AppSection.achievement ||
       AppSection.farmRecord ||
-      AppSection.housingRecord ||
+      AppSection.housingRecord => PlaceholderPage(
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        name: section.label,
+        onOpenMenu: _open,
+        subHeader: _statusTabs(section),
+      ),
       AppSection.farm => PlaceholderPage(
         title: section.label,
         icon: section.icon,
@@ -184,8 +202,9 @@ class _AppShellState extends State<AppShell>
       ),
       AppSection.status => CharacterTextPage(
         session: session,
-        title: section.label,
-        icon: section.icon,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
         active: active,
         sections: const [
           CharacterSection('ステータス', '/api/character/status'),
@@ -199,8 +218,9 @@ class _AppShellState extends State<AppShell>
       ),
       AppSection.inventory => CharacterTextPage(
         session: session,
-        title: section.label,
-        icon: section.icon,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
         active: active,
         sections: const [CharacterSection('所有品', inventoryPath)],
         pageCommand: '?set stgpage',
@@ -209,8 +229,9 @@ class _AppShellState extends State<AppShell>
       ),
       AppSection.equipment => CharacterTextPage(
         session: session,
-        title: section.label,
-        icon: section.icon,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
         active: active,
         sections: const [CharacterSection('装備', equipmentPath)],
         pageCommand: '?set eqppage',

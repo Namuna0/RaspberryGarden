@@ -22,7 +22,10 @@ class SideMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final panelWidth = (MediaQuery.sizeOf(context).width * .86).clamp(0.0, width);
+    final panelWidth = (MediaQuery.sizeOf(context).width * .86).clamp(
+      0.0,
+      width,
+    );
     return AnimatedBuilder(
       animation: animation,
       child: GestureDetector(
@@ -40,7 +43,9 @@ class SideMenu extends StatelessWidget {
             ModalBarrier(
               onDismiss: onClose,
               semanticsLabel: 'メニューを閉じる',
-              color: AppColors.scrim.withValues(alpha: AppColors.scrim.a * animation.value),
+              color: AppColors.scrim.withValues(
+                alpha: AppColors.scrim.a * animation.value,
+              ),
             ),
             Positioned(
               top: 0,
@@ -57,7 +62,11 @@ class SideMenu extends StatelessWidget {
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.selected, required this.onSelect, required this.onClose});
+  const _Panel({
+    required this.selected,
+    required this.onSelect,
+    required this.onClose,
+  });
 
   final AppSection selected;
   final ValueChanged<AppSection> onSelect;
@@ -73,7 +82,9 @@ class _Panel extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: Color(0xF2FFFFFF), width: 1.25)),
+          border: Border(
+            left: BorderSide(color: Color(0xF2FFFFFF), width: 1.25),
+          ),
           image: DecorationImage(
             image: AssetImage(AppColors.wallpaper),
             fit: BoxFit.cover,
@@ -125,18 +136,21 @@ class _Panel extends StatelessWidget {
                 const SizedBox(height: 10),
                 const GardenDivider(),
                 const SizedBox(height: 10),
-                for (final section in AppSection.values) ...[
+                for (final section in AppSection.menu) ...[
                   if (section == AppSection.chat ||
                       section == AppSection.status ||
                       section == AppSection.adventure ||
                       section == AppSection.rules)
                     const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 6,
+                      ),
                       child: Divider(height: 1),
                     ),
                   _MenuItem(
                     section: section,
-                    selected: section == selected,
+                    selected: section == selected.menuSection,
                     onTap: () => onSelect(section),
                   ),
                   const SizedBox(height: 4),
@@ -164,10 +178,7 @@ class SkinSwitcher extends StatelessWidget {
     builder: (context, current, _) => Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Text(
-          '見た目',
-          style: TextStyle(fontSize: 11, color: AppColors.inkSoft),
-        ),
+        Text('見た目', style: TextStyle(fontSize: 11, color: AppColors.inkSoft)),
         const SizedBox(width: 6),
         for (final skin in AppSkin.values)
           _SkinDot(
@@ -181,7 +192,11 @@ class SkinSwitcher extends StatelessWidget {
 }
 
 class _SkinDot extends StatelessWidget {
-  const _SkinDot({required this.skin, required this.selected, required this.onTap});
+  const _SkinDot({
+    required this.skin,
+    required this.selected,
+    required this.onTap,
+  });
 
   final AppSkin skin;
   final bool selected;
@@ -211,7 +226,9 @@ class _SkinDot extends StatelessWidget {
               border: Border.all(color: Colors.white, width: 2),
               boxShadow: [
                 BoxShadow(
-                  color: selected ? AppColors.ink.withValues(alpha: 0.7) : Colors.black12,
+                  color: selected
+                      ? AppColors.ink.withValues(alpha: 0.7)
+                      : Colors.black12,
                   spreadRadius: selected ? 1.6 : 0.5,
                 ),
               ],
@@ -224,7 +241,11 @@ class _SkinDot extends StatelessWidget {
 }
 
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({required this.section, required this.onTap, required this.selected});
+  const _MenuItem({
+    required this.section,
+    required this.onTap,
+    required this.selected,
+  });
 
   final AppSection section;
   final VoidCallback onTap;
@@ -257,7 +278,9 @@ class _MenuItem extends StatelessWidget {
                         : AppColors.petal,
                     child: Icon(
                       section.icon,
-                      color: selected ? AppColors.onAccent : AppColors.raspberry,
+                      color: selected
+                          ? AppColors.onAccent
+                          : AppColors.raspberry,
                       size: 18,
                     ),
                   ),
@@ -274,7 +297,9 @@ class _MenuItem extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Icon(
-                    selected ? Icons.check_rounded : Icons.chevron_right_rounded,
+                    selected
+                        ? Icons.check_rounded
+                        : Icons.chevron_right_rounded,
                     color: selected ? AppColors.onAccent : AppColors.inkSoft,
                     size: 18,
                   ),

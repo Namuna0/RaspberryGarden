@@ -64,7 +64,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   static const double _shortRing = 320;
 
   /// 輪のほかの札の高さの目安（ログイン中／ログインの欄を出しているとき）。
-  static const double _fixedHeight = 200;
+  static const double _fixedHeight = 254;
   static const double _guestFixedHeight = 350;
 
   final _time = ValueNotifier<double>(0);
@@ -318,6 +318,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     ],
   );
 
+  /// 記録の画面（農地記録・ハウジング記録・アチーブメント）の入口。同じ幅で1行に並べる。
+  Widget _records() => Row(
+    children: [
+      for (final (i, section) in HomeIconRing.records.indexed) ...[
+        if (i > 0) const SizedBox(width: 6),
+        Expanded(
+          child: HomeTile(section: section, onTap: () => _open(section)),
+        ),
+      ],
+    ],
+  );
+
   /// 札と入口の層。[height] は使える高さ。足りない（横向きの電話など）ときは、輪を決まった高さにして縦に動かせるようにする。
   Widget _front(HomeSummary s, double height) {
     final guest = _loaded && !s.loggedIn;
@@ -378,6 +390,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   const SizedBox(height: 8),
                 ],
                 _chips(s),
+                if (s.loggedIn) ...[const SizedBox(height: 8), _records()],
               ],
             ),
           ),

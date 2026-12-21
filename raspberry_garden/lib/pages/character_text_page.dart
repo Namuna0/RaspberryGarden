@@ -95,6 +95,7 @@ class CharacterTextPage extends StatefulWidget {
     this.editor,
     this.showIcon = false,
     this.showBetaSwitch = false,
+    this.subHeader,
   });
 
   final AppSession session;
@@ -117,6 +118,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// 上にβテストスイッチ（ステータス・所有品などを自由に編集できるか）を出すか（ステータスの画面）。
   final bool showBetaSwitch;
+
+  /// 見出しのすぐ下に置く部品（ステータスの仲間の画面の切り替えなど）。
+  final Widget? subHeader;
 
   @override
   State<CharacterTextPage> createState() => _CharacterTextPageState();
@@ -545,7 +549,10 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                   skillLimit: final limit?,
                 )) ...[
                   const SizedBox(width: 6),
-                  SkillLimitBadge(count: equippedSkillCount(text), limit: limit),
+                  SkillLimitBadge(
+                    count: equippedSkillCount(text),
+                    limit: limit,
+                  ),
                 ],
               ],
             ),
@@ -574,10 +581,13 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   @override
   Widget build(BuildContext context) {
     return GardenPage(
-      header: PageHeader(
-        title: widget.title,
-        icon: widget.icon,
-        onMenu: widget.onOpenMenu,
+      header: withSubHeader(
+        PageHeader(
+          title: widget.title,
+          icon: widget.icon,
+          onMenu: widget.onOpenMenu,
+        ),
+        widget.subHeader,
       ),
       body: Column(
         children: [

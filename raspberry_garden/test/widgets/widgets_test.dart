@@ -143,30 +143,26 @@ void main() {
     );
     await tester.pump();
 
-    for (final section in AppSection.values) {
-      expect(find.text(section.label), findsOneWidget);
+    // ステータスの仲間（所有品・装備・記録）はメニューに出さず、ステータスの画面の中で選ぶ。
+    for (final hidden in ['所有品', '装備', '農地記録', 'ハウジング記録', 'アチーブメント']) {
+      expect(find.text(hidden), findsNothing);
     }
-    // キャラクター作成は装備のすぐ下。ログインの画面は無い。
+    // 農地は冒険のすぐ下、活動はバトルのすぐ上。ログインの画面は無い。
     const labels = [
       'ホーム',
       'チャット',
       'データ検索',
       'ステータス',
-      '活動',
-      '所有品',
-      '装備',
-      'アチーブメント',
-      '農地記録',
-      'ハウジング記録',
       'キャラクター作成',
       '冒険',
       '農地',
+      '活動',
       'バトル',
       'エリア情報',
       'ルール',
       '管理者',
     ];
-    expect([for (final section in AppSection.values) section.label], labels);
+    expect([for (final section in AppSection.menu) section.label], labels);
     final tops = [
       for (final label in labels) tester.getTopLeft(find.text(label)).dy,
     ];

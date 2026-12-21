@@ -141,14 +141,18 @@ void main() {
     // バトル・エリア情報・ルール・キャラクター作成（とホーム・管理者）は、輪に置かない
     expect(HomeIconRing.sections, [
       AppSection.adventure,
+      AppSection.farm,
+      AppSection.areaMap,
       AppSection.chat,
       AppSection.search,
-      AppSection.equipment,
-      AppSection.inventory,
       AppSection.status,
       AppSection.activity,
     ]);
-    for (final hidden in ['バトル', 'エリア情報', 'ルール', 'キャラクター作成']) {
+    // 輪の上に、記録の画面の札を出す
+    for (final label in ['農地記録', 'ハウジング記録', 'アチーブメント']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    for (final hidden in ['バトル', 'ルール', 'キャラクター作成', '所有品', '装備']) {
       expect(find.text(hidden), findsNothing);
     }
     // 魔法陣は、入口の輪より大きい
@@ -202,12 +206,16 @@ void main() {
     await tester.tap(find.text('12ジルダ'));
     await tester.tap(find.byTooltip('メニュー'));
     await tester.pump(const Duration(milliseconds: 200));
+    for (final section in HomeIconRing.records) {
+      await tester.tap(find.text(section.label));
+    }
     expect(opened, [
       ...HomeIconRing.sections,
       AppSection.status,
       AppSection.areaMap,
       AppSection.inventory,
       AppSection.inventory,
+      ...HomeIconRing.records,
     ]);
     expect(menu, 1);
     await tester.pumpWidget(const SizedBox());

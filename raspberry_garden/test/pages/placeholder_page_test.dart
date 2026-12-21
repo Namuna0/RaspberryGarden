@@ -4,19 +4,29 @@ import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/pages/placeholder_page.dart';
 
 void main() {
-  test('農地は冒険のすぐ下、記録の画面は装備の下に並ぶ', () {
+  test('農地は冒険のすぐ下、活動はバトルのすぐ上。記録の画面はステータスの仲間', () {
     const values = AppSection.values;
     expect(
       values.indexOf(AppSection.farm),
       values.indexOf(AppSection.adventure) + 1,
     );
     expect(
-      values.sublist(
-        values.indexOf(AppSection.equipment) + 1,
-        values.indexOf(AppSection.equipment) + 4,
-      ),
-      [AppSection.achievement, AppSection.farmRecord, AppSection.housingRecord],
+      values.indexOf(AppSection.activity),
+      values.indexOf(AppSection.battle) - 1,
     );
+    expect(AppSection.statusGroup, [
+      AppSection.status,
+      AppSection.inventory,
+      AppSection.equipment,
+      AppSection.farmRecord,
+      AppSection.housingRecord,
+      AppSection.achievement,
+    ]);
+    for (final s in AppSection.statusGroup) {
+      expect(s.menuSection, AppSection.status);
+      expect(AppSection.menu.contains(s), s == AppSection.status);
+    }
+    expect(AppSection.farm.menuSection, AppSection.farm);
   });
 
   for (final section in [
