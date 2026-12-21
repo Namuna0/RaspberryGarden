@@ -441,9 +441,13 @@ void main() {
     ]);
     expect(server.created.single['iconUrl'], 'https://example.com/tony.png');
     expect(server.icons, isEmpty);
-    // 結果の窓に、実行したコマンドと表示を出す
+    // 結果の窓には、実行したコマンドの詳細を出さない
     expect(find.text('「冒険者トニー」を登録しました'), findsOneWidget);
-    expect(find.textContaining('?login 冒険者トニー', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('?login 冒険者トニー', findRichText: true),
+      findsNothing,
+    );
+    expect(find.text('コピー'), findsNothing);
     await tester.tap(find.text('とじる'));
     await _settle(tester);
     expect(created, '冒険者トニー');

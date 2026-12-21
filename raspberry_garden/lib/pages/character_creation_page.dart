@@ -289,7 +289,8 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       ),
       CreationSection(
         title: '顔アイコン（任意）',
-        hint: '画像の URL（https://）を入れると、登録の後にチャット・冒険・バトルの顔になります。あとからステータスの画面でも変えられます。',
+        hint:
+            '画像の URL（https://）を入れると、登録の後にチャット・冒険・バトルの顔になります。あとからステータスの画面でも変えられます。',
         child: CharacterIconField(
           controller: _iconCtrl,
           name: _draft.name,
@@ -502,10 +503,11 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       if (race != null) ...[
         CreationSection(
           title: '種族スキル',
-          hint: '$creationMaxRaceSkillsつまで選べます。長押しで説明を見られます。',
+          hint:
+              '${sheet.requiredRaceSkills}つ選んでください（選び終えるまで登録できません）。長押しで説明を見られます。',
           trailing: CountBadge(
             count: _draft.raceSkills.length,
-            max: creationMaxRaceSkills,
+            max: sheet.requiredRaceSkills,
           ),
           child: _chipWrap(
             sheet.raceSkillChoices,
@@ -830,11 +832,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
               max: creationMaxAppliedClasses,
             ),
             const SizedBox(width: 6),
-            CountBadge(
-              label: 'ランク',
-              count: sheet.appliedRank,
-              max: rankLimit,
-            ),
+            CountBadge(label: 'ランク', count: sheet.appliedRank, max: rankLimit),
           ],
         ),
         child: Wrap(
@@ -1074,7 +1072,8 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
   /// 装備の画面に登録する値（HP・SP・SAN・MPの最大値と現在位置。登録のときに ?set res・?reset res・?set area で記録する）。
   Widget _equipmentPage(CreationSheet sheet) => CreationSection(
     title: '装備の画面',
-    hint: '登録すると、装備の画面（?show eqp）のHP・SP・SAN・MPの最大値がこの値になり、今の値も最大値になります。'
+    hint:
+        '登録すると、装備の画面（?show eqp）のHP・SP・SAN・MPの最大値がこの値になり、今の値も最大値になります。'
         '現在位置も登録します。',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1093,7 +1092,8 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     final items = sheet.startingItems;
     return CreationSection(
       title: '初期所有品',
-      hint: 'はじめに持っているアイテムです。登録のときに、選んだリストへ記録します'
+      hint:
+          'はじめに持っているアイテムです。登録のときに、選んだリストへ記録します'
           '（硬貨の「所持金」は ?coin、ほかは ?stg）。',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1171,7 +1171,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         request.remove('iconUrl');
       }
       final outcome = await widget.session.creation.create(request);
-      await _registered(outcome.name, outcome.records);
+      await _registered(outcome.name);
     } catch (e) {
       // 返事が来なかった・「もういます」と断られたときは、登録が済んでいる（そのキャラクターでログインしている）か確かめる
       final name = sheet.draft.name.trim();
@@ -1183,7 +1183,6 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
           )) {
         await _registered(
           name,
-          const [],
           note: e.noReply
               ? 'サーバーの返事が遅れましたが、登録は終わっていました。'
               : 'このキャラクターは、さきほどの登録で登録が終わっていました。',
@@ -1202,18 +1201,18 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
         records: records,
         ok: false,
       );
-      if (records.isNotEmpty && e is ApiException && e.data?['loggedIn'] == true) {
-        widget.onCreated?.call(e.data?['name']?.toString() ?? sheet.draft.name.trim());
+      if (records.isNotEmpty &&
+          e is ApiException &&
+          e.data?['loggedIn'] == true) {
+        widget.onCreated?.call(
+          e.data?['name']?.toString() ?? sheet.draft.name.trim(),
+        );
       }
     }
   }
 
   /// 登録できたあと：作りかけを消して最初の段階に戻し、結果の窓を出す。[note] は、返事が遅れたときなどの添え書き。
-  Future<void> _registered(
-    String name,
-    List<String> records, {
-    String? note,
-  }) async {
+  Future<void> _registered(String name, {String? note}) async {
     _saveTimer?.cancel();
     await widget.store.clear();
     if (!mounted) return;
@@ -1229,13 +1228,14 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
           'このキャラクターでログインしました。\n'
           'キャラクター作成のスレッドで宣言し、ステータス記録に投稿するのも忘れずに。'
           'ラズベリア舞台チャンネルで「冒険開始」を宣言したら、冒険のはじまりです！',
-      records: records,
+      // 登録できたときは、実行したコマンドの詳細は見せない（内容は各画面で確かめられる）
+      records: const [],
       ok: true,
     );
     widget.onCreated?.call(name);
   }
 
-  /// 登録の結果の窓：実行したコマンドと、ステータス・装備・所持金・所有品の表示。
+  /// 登録の結果の窓。[records]（実行したコマンドと表示）は、登録できなかったときだけ渡す。
   Future<void> _showRegistration({
     required String title,
     required String lead,
@@ -1269,7 +1269,8 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
       actions: [
         if (records.isNotEmpty)
           TextButton(
-            onPressed: () => copyToClipboard(dialogContext, records.join('\n\n')),
+            onPressed: () =>
+                copyToClipboard(dialogContext, records.join('\n\n')),
             child: const Text('コピー'),
           ),
         TextButton(
@@ -1589,11 +1590,7 @@ class _ChosenCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.favorite_rounded,
-            color: AppColors.raspberry,
-            size: 20,
-          ),
+          Icon(Icons.favorite_rounded, color: AppColors.raspberry, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1610,10 +1607,7 @@ class _ChosenCard extends StatelessWidget {
                 if (sub.isNotEmpty)
                   Text(
                     sub,
-                    style: TextStyle(
-                      color: AppColors.inkSoft,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                   ),
               ],
             ),
@@ -1699,10 +1693,7 @@ class _CheckRow extends StatelessWidget {
                 if (!check.ok)
                   Text(
                     check.detail,
-                    style: TextStyle(
-                      color: AppColors.danger,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: AppColors.danger, fontSize: 12),
                   ),
               ],
             ),
@@ -1871,11 +1862,7 @@ class _RollCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             hint,
-            style: TextStyle(
-              color: AppColors.ink,
-              fontSize: 12.5,
-              height: 1.5,
-            ),
+            style: TextStyle(color: AppColors.ink, fontSize: 12.5, height: 1.5),
           ),
           if (!rolled) ...[
             const SizedBox(height: 8),

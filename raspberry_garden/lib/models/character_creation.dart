@@ -831,6 +831,11 @@ class CreationSheet {
   List<String> get raceSkillChoices =>
       {...?race?.skills, for (final c in commons) ...c.skills}.toList();
 
+  /// 選ばなければならない種族スキルの数（上限まで。候補が少ない種族は候補の数）。
+  int get requiredRaceSkills => raceSkillChoices.length < creationMaxRaceSkills
+      ? raceSkillChoices.length
+      : creationMaxRaceSkills;
+
   /// 種族の特性（選ばずに習得するもの）。
   List<String> get fixedTraits => [
     ...?race?.traits.where((_) => (race?.traitChoices ?? 0) == 0),
@@ -953,9 +958,7 @@ class CreationSheet {
 
   /// ライフパスのスキルが使うクラススキルの枠（選んだ欄ごとに、その欄の消費する数）。
   int get lifePathSlotCount => lifePathSkillChoices
-      .where(
-        (c) => draft.lifePathSkills[c.key]?.any(c.skills.contains) == true,
-      )
+      .where((c) => draft.lifePathSkills[c.key]?.any(c.skills.contains) == true)
       .fold(0, (sum, c) => sum + c.choice.slots);
 
   /// 選んだクラスのスキル（いま選べるものだけ）。
@@ -1221,8 +1224,10 @@ class CreationSheet {
       ),
       CreationCheck(
         '種族スキル',
-        draft.raceSkills.length <= creationMaxRaceSkills,
-        detail: '$creationMaxRaceSkillsつまで選べます',
+        r == null || draft.raceSkills.length == requiredRaceSkills,
+        blocking: true,
+        detail:
+            '種族スキルを$requiredRaceSkillsつ選んでください（いま${draft.raceSkills.length}つ）',
       ),
       CreationCheck('種族特性', traitsOk, detail: '選ぶ特性の数を合わせてください'),
       CreationCheck(
@@ -1265,8 +1270,7 @@ class CreationSheet {
             ) &&
             lifePathSkillChoices.every(
               (c) =>
-                  (draft.lifePathSkills[c.key]?.length ?? 0) <=
-                  c.choice.choose,
+                  (draft.lifePathSkills[c.key]?.length ?? 0) <= c.choice.choose,
             ),
         detail: '習得したクラスから$creationMaxClassSkillsつまで',
       ),
