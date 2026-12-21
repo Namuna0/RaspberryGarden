@@ -14,13 +14,13 @@ class SparkleTrail extends StatefulWidget {
   final Widget child;
 
   /// キラキラ1つが消えるまでの時間。
-  static const life = Duration(milliseconds: 900);
+  static const life = Duration(milliseconds: 700);
 
   /// なぞるとき、この距離ごとに1つ出す。
-  static const spacing = 11.0;
+  static const spacing = 16.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
-  static const maxSparkles = 160;
+  static const maxSparkles = 90;
 
   @override
   State<SparkleTrail> createState() => SparkleTrailState();
@@ -83,16 +83,15 @@ class SparkleTrailState extends State<SparkleTrail>
       _now = Duration.zero;
       _ticker.start();
     }
-    // 淡い背景でも見えるように、白だけにせず、金とラズベリーの色を多めに混ぜる
+    // 控えめに。白を中心に、金とラズベリーをうっすら混ぜた白寄りの色だけを使う
     final colors = [
       Colors.white,
-      AppColors.gilt,
-      AppColors.gilt,
-      AppColors.raspberry,
-      AppColors.raspberryLight,
+      Colors.white,
+      Color.lerp(Colors.white, AppColors.gilt, 0.45)!,
+      Color.lerp(Colors.white, AppColors.raspberryLight, 0.45)!,
     ];
     final direction = _random.nextDouble() * math.pi * 2;
-    final speed = 8 + _random.nextDouble() * 22;
+    final speed = 5 + _random.nextDouble() * 12;
     _sparkles.add(
       _Sparkle(
         origin:
@@ -104,10 +103,10 @@ class SparkleTrailState extends State<SparkleTrail>
         // ふわっと広がって、少しだけ下へ落ちる
         velocity: Offset(
           math.cos(direction) * speed,
-          math.sin(direction) * speed + 14,
+          math.sin(direction) * speed + 8,
         ),
         born: _now,
-        size: 8 + _random.nextDouble() * 10,
+        size: 3 + _random.nextDouble() * 4,
         angle: _random.nextDouble() * math.pi,
         spin: (_random.nextDouble() - 0.5) * 3,
         color: colors[_random.nextInt(colors.length)],
@@ -122,8 +121,8 @@ class SparkleTrailState extends State<SparkleTrail>
     if (!_enabled) return;
     _last[event.pointer] = event.localPosition;
     // 触ったところに、小さくはじける
-    for (var i = 0; i < 4; i++) {
-      _spawn(event.localPosition, spread: 10);
+    for (var i = 0; i < 2; i++) {
+      _spawn(event.localPosition, spread: 8);
     }
   }
 
@@ -173,6 +172,9 @@ class _SparklePainter extends CustomPainter {
 
   final SparkleTrailState state;
 
+  /// いちばん濃いときの濃さ。
+  static const _peak = 0.6;
+
   @override
   void paint(Canvas canvas, Size size) {
     final life = SparkleTrail.life.inMicroseconds;
@@ -181,7 +183,8 @@ class _SparklePainter extends CustomPainter {
       final seconds = t * life / Duration.microsecondsPerSecond;
       final center = s.origin + s.velocity * seconds;
       // すっと現れて、ゆっくり消える。大きさは、ふくらんでからしぼむ
-      final opacity = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+      // 全体を薄くする（濃さの上限は [_peak]）
+      final opacity = _peak * (t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85);
       final scale = 0.6 + 0.6 * math.sin(t * math.pi);
       final radius = s.size * scale;
 
@@ -189,7 +192,7 @@ class _SparklePainter extends CustomPainter {
         center,
         radius * 1.1,
         Paint()
-          ..color = s.color.withValues(alpha: 0.5 * opacity)
+          ..color = s.color.withValues(alpha: 0.35 * opacity)
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.7),
       );
       canvas.save();
