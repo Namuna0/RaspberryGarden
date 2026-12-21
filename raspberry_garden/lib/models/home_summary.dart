@@ -1,6 +1,8 @@
 // ホームの画面に出す、キャラクターの今の様子。
 // ステータス・リソース・所有品の文章（チャットの ?show と同じ内容）から、要るところだけを読む。
 
+import 'activity_state.dart';
+
 /// リソース1つ（HP・SP・SAN・MP）の今の値と最大値。
 class HomeGauge {
   const HomeGauge(this.label, this.now, this.max);
@@ -26,6 +28,7 @@ class HomeSummary {
     this.area = '',
     this.battle = false,
     this.pendingGains = 0,
+    this.activity = const ActivityState(),
   });
 
   final bool loggedIn;
@@ -48,6 +51,9 @@ class HomeSummary {
 
   /// 記録待ちの入手の数。
   final int pendingGains;
+
+  /// 今日の活動の残り回数（宿・クエスト・採取）と行動不能。
+  final ActivityState activity;
 
   HomeGauge? gauge(String label) {
     for (final g in gauges) {

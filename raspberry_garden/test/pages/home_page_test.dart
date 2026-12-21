@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +51,9 @@ Future<http.Response> Function(http.Request) _loggedIn({
     ),
     '/api/character/inventory' => _text('【所持金】12ジルダ\n《ジルダ銅貨》×12\n'),
     '/api/character/spiritstones' => _json({'name': 'ゾルファ', 'count': 20}),
+    '/api/character/appstate' => _text(
+      '●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【採取回数】残り4/5\n【行動不能】なし\n',
+    ),
     '/api/adventure' => _json({
       'name': 'ゾルファ',
       'area': {'name': 'ハーセルドル'},
@@ -102,8 +106,15 @@ void main() {
     expect(find.text('12ジルダ'), findsOneWidget);
     // 「きょうの残り」の見出しは出さない
     expect(find.text('きょうの残り'), findsNothing);
-    // 宿・クエスト・採取の回数は、活動の画面に出す（ホームには出さない）
+    // 今日の活動の残り回数（宿・クエスト・採取）を、入口の輪より上に出す
+    for (final left in ['2/3', '3/3', '4/5']) {
+      expect(find.text(left), findsOneWidget);
+    }
     expect(find.text('行動不能'), findsNothing);
+    expect(
+      tester.getBottomLeft(find.text('2/3')).dy,
+      lessThan(tester.getTopLeft(find.byType(HomeIconRing)).dy),
+    );
     // ウタレアとひとことは出さない。ログインの欄も出さない
     expect(find.text('ウタレア'), findsNothing);
     expect(find.byType(HomeLoginCard), findsNothing);
@@ -114,6 +125,7 @@ void main() {
       'GET /api/character/resources',
       'GET /api/character/inventory',
       'GET /api/character/spiritstones',
+      'GET /api/character/appstate',
       'GET /api/adventure',
     });
     expect(tester.takeException(), isNull);
@@ -148,11 +160,17 @@ void main() {
       AppSection.status,
       AppSection.activity,
     ]);
-    // 輪の上に、記録の画面の札を出す
-    for (final label in ['農地記録', 'ハウジング記録', 'アチーブメント']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    for (final hidden in ['バトル', 'ルール', 'キャラクター作成', '所有品', '装備']) {
+    // 記録の画面（農地記録など）はステータスの画面から選ぶので、ホームには出さない
+    for (final hidden in [
+      'バトル',
+      'ルール',
+      'キャラクター作成',
+      '所有品',
+      '装備',
+      '農地記録',
+      'ハウジング記録',
+      'アチーブメント',
+    ]) {
       expect(find.text(hidden), findsNothing);
     }
     // 魔法陣は、入口の輪より大きい
@@ -206,16 +224,15 @@ void main() {
     await tester.tap(find.text('12ジルダ'));
     await tester.tap(find.byTooltip('メニュー'));
     await tester.pump(const Duration(milliseconds: 200));
-    for (final section in HomeIconRing.records) {
-      await tester.tap(find.text(section.label));
-    }
+    // 今日の活動の回数を押すと、活動の画面
+    await tester.tap(find.text('2/3'));
     expect(opened, [
       ...HomeIconRing.sections,
       AppSection.status,
       AppSection.areaMap,
       AppSection.inventory,
       AppSection.inventory,
-      ...HomeIconRing.records,
+      AppSection.activity,
     ]);
     expect(menu, 1);
     await tester.pumpWidget(const SizedBox());
@@ -472,9 +489,31 @@ void main() {
         )
         .opacity;
 
+    // 魔法陣の回り具合（ラジアン）。登場の演出でも、いつものゆっくりした回転と同じ速さ
+    double emblemAngle() {
+      var angle = 0.0;
+      for (final t in tester.widgetList<Transform>(
+        find.ancestor(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w is Image &&
+                w.image is AssetImage &&
+                (w.image as AssetImage).assetName == TitleScene.emblem,
+          ),
+          matching: find.byType(Transform),
+        ),
+      )) {
+        angle += math.atan2(t.transform.storage[1], t.transform.storage[0]);
+      }
+      return angle;
+    }
+
     // はじめ：魔法陣は透明なところから、ゆっくり現れる。入口はまだ出さない
     expect(emblemOpacity(), lessThan(.01));
+    final startAngle = emblemAngle();
     await tester.pump(const Duration(milliseconds: 950));
+    // 1秒近くで回るのは、ほんの少しだけ（演出で速く回さない）
+    expect((emblemAngle() - startAngle).abs(), lessThan(.05));
     expect(emblemOpacity(), greaterThan(0));
     expect(emblemOpacity(), lessThan(HomeIconRing.emblemOpacity));
     expect(find.byType(HomeMedal), findsNothing);
