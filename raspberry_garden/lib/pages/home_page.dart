@@ -229,7 +229,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         text('/api/character/status'),
         text('/api/character/resources'),
         text('/api/character/inventory'),
-        text('/api/character/appstate'),
       ]);
       final place = await placeLoad;
       final stones = await stonesLoad;
@@ -244,8 +243,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             gauges: readHomeGauges(texts[1]),
             coins: readHomeCoins(texts[2]),
             spiritStones: stones,
-            daily: readHomeDaily(texts[3]),
-            down: readHomeDown(texts[3]),
             area: place?.area.name ?? '',
             battle: place?.battle ?? false,
             pendingGains: place?.gains.length ?? 0,
@@ -381,10 +378,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   const SizedBox(height: 8),
                 ],
                 _chips(s),
-                if (s.daily.isNotEmpty || s.down.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  HomeDailyRow(summary: s),
-                ],
               ],
             ),
           ),

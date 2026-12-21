@@ -424,107 +424,6 @@ class HomeChip extends StatelessWidget {
   }
 }
 
-/// 今日の残り回数（宿・クエスト・採取）と、行動不能の札を横に並べる（入りきらなければ折り返す）。見出しは付けない。
-class HomeDailyRow extends StatelessWidget {
-  const HomeDailyRow({super.key, required this.summary});
-
-  final HomeSummary summary;
-
-  static IconData _icon(String label) => switch (label) {
-    '宿' => Icons.hotel_rounded,
-    'クエスト' => Icons.assignment_rounded,
-    _ => Icons.spa_rounded,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final s = summary;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final d in s.daily)
-              _DailyChip(
-                icon: _icon(d.label),
-                label: d.label,
-                value: '${d.left}/${d.limit}',
-                color: d.left > 0 ? AppColors.raspberry : AppColors.inkSoft,
-                done: d.left <= 0,
-              ),
-            if (s.down.isNotEmpty)
-              _DailyChip(
-                icon: Icons.bedtime_rounded,
-                label: '行動不能',
-                value: s.down,
-                color: AppColors.danger,
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _DailyChip extends StatelessWidget {
-  const _DailyChip({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-    this.done = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-
-  /// 今日の分を使い切ったか（淡く出す）。
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
-    decoration: glassCard(radius: 17, opacity: done ? .62 : .84),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: done ? .5 : 1),
-          ),
-          child: Icon(icon, size: 14, color: Colors.white),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: AppColors.ink,
-          ),
-        ),
-        const SizedBox(width: 7),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// 飾りつきの入口（レースの縁の宝石にアイコン、下に名前の札）。
 class HomeMedal extends StatelessWidget {
   const HomeMedal({
@@ -638,6 +537,7 @@ class HomeIconRing extends StatelessWidget {
     AppSection.equipment,
     AppSection.inventory,
     AppSection.status,
+    AppSection.activity,
   ];
 
   static const emblem = 'assets/images/title_emblem.webp';
@@ -719,7 +619,7 @@ class HomeIconRing extends StatelessWidget {
                       builder: (_, t, art) =>
                           Transform.rotate(angle: t * .02, child: art),
                     ),
-                    // 登場の演出：透明なところから、ゆっくり回りながら広がって現れる
+                    // 登場の演出：透明なところから、ゆっくり回りながら現れる（大きさは変えない）
                     builder: (_, art) {
                       final e = _part(.04, .8, Curves.easeInOutSine);
                       final turn = _part(.04, .9, Curves.easeOutCubic);
@@ -727,10 +627,7 @@ class HomeIconRing extends StatelessWidget {
                         opacity: emblemOpacity * e,
                         child: Transform.rotate(
                           angle: -2.4 * (1 - turn),
-                          child: Transform.scale(
-                            scale: .35 + .65 * e,
-                            child: art,
-                          ),
+                          child: art,
                         ),
                       );
                     },

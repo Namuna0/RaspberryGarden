@@ -50,9 +50,6 @@ Future<http.Response> Function(http.Request) _loggedIn({
     ),
     '/api/character/inventory' => _text('【所持金】12ジルダ\n《ジルダ銅貨》×12\n'),
     '/api/character/spiritstones' => _json({'name': 'ゾルファ', 'count': 20}),
-    '/api/character/appstate' => _text(
-      '●特殊ステート\n【宿回数】残り2/3\n【クエスト回数】残り3/3\n【採取回数】残り4/5\n【行動不能】なし\n',
-    ),
     '/api/adventure' => _json({
       'name': 'ゾルファ',
       'area': {'name': 'ハーセルドル'},
@@ -105,15 +102,8 @@ void main() {
     expect(find.text('12ジルダ'), findsOneWidget);
     // 「きょうの残り」の見出しは出さない
     expect(find.text('きょうの残り'), findsNothing);
-    for (final left in ['2/3', '3/3', '4/5']) {
-      expect(find.text(left), findsOneWidget);
-    }
+    // 宿・クエスト・採取の回数は、活動の画面に出す（ホームには出さない）
     expect(find.text('行動不能'), findsNothing);
-    // 今日の残りは、入口の輪より上に出す
-    expect(
-      tester.getBottomLeft(find.text('2/3')).dy,
-      lessThan(tester.getTopLeft(find.byType(HomeIconRing)).dy),
-    );
     // ウタレアとひとことは出さない。ログインの欄も出さない
     expect(find.text('ウタレア'), findsNothing);
     expect(find.byType(HomeLoginCard), findsNothing);
@@ -124,7 +114,6 @@ void main() {
       'GET /api/character/resources',
       'GET /api/character/inventory',
       'GET /api/character/spiritstones',
-      'GET /api/character/appstate',
       'GET /api/adventure',
     });
     expect(tester.takeException(), isNull);
@@ -157,6 +146,7 @@ void main() {
       AppSection.equipment,
       AppSection.inventory,
       AppSection.status,
+      AppSection.activity,
     ]);
     for (final hidden in ['バトル', 'エリア情報', 'ルール', 'キャラクター作成']) {
       expect(find.text(hidden), findsNothing);
@@ -175,7 +165,7 @@ void main() {
               .first,
         ),
     ];
-    expect(centers, hasLength(6));
+    expect(centers, hasLength(7));
     // 入口は、魔法陣の中心から同じ距離（円）に並ぶ（浮き沈みの分だけ、わずかにずれる）
     final middle = tester.getCenter(emblem);
     final distances = [for (final c in centers) (c - middle).distance];
@@ -282,13 +272,14 @@ void main() {
           .first,
     );
     await tester.pump(const Duration(milliseconds: 250));
-    expect(find.byType(HomeMedal), findsNWidgets(6));
-    // 広がりはじめ：最後の「ステータス」も、まだ輪の右上（冒険から少し回ったところ）にいる
-    expect(at('ステータス').dx, greaterThan(ringCenter.dx));
-    expect(at('ステータス').dy, lessThan(ringCenter.dy));
+    expect(find.byType(HomeMedal), findsNWidgets(7));
+    // 広がりはじめ：最後の「活動」も、まだ輪の右上（冒険から少し回ったところ）にいる
+    expect(at('活動').dx, greaterThan(ringCenter.dx));
+    expect(at('活動').dy, lessThan(ringCenter.dy));
     await tester.pump(HomePage.unfoldDuration);
-    // 広がり終えると、「ステータス」は輪の左上の自分の場所に着く
-    expect(at('ステータス').dx, lessThan(ringCenter.dx));
+    // 広がり終えると、「活動」は輪の左上の自分の場所に着く
+    expect(at('活動').dx, lessThan(ringCenter.dx));
+    expect(at('活動').dy, lessThan(ringCenter.dy));
     await _settle(tester);
 
     expect(
@@ -394,7 +385,7 @@ void main() {
         await _settle(tester);
         expect(tester.takeException(), isNull, reason: '$size guest=$guest');
         expect(find.text(guest ? 'ゲスト' : 'ゾルファ'), findsOneWidget);
-        expect(find.byType(HomeMedal), findsNWidgets(guest ? 0 : 6));
+        expect(find.byType(HomeMedal), findsNWidgets(guest ? 0 : 7));
         await tester.pumpWidget(const SizedBox());
       }
     }
@@ -482,7 +473,7 @@ void main() {
     // 魔法陣が現れたあと、入口が時計回りに広がる
     await tester.pump(HomePage.introDuration * .6);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byType(HomeMedal), findsNWidgets(6));
+    expect(find.byType(HomeMedal), findsNWidgets(7));
     // 演出を終えると、魔法陣はいつもの薄さに落ち着き、入口はすべて見える
     await tester.pump(HomePage.introDuration);
     await tester.pump(HomePage.unfoldDuration);
@@ -508,7 +499,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.byType(HomeMedal), findsNWidgets(6));
+    expect(find.byType(HomeMedal), findsNWidgets(7));
     expect(
       find.ancestor(of: find.byType(HomeMedal), matching: find.byType(Opacity)),
       findsNothing,

@@ -8,21 +8,23 @@ import 'package:raspberry_garden/widgets/character/character_text_view.dart';
 import 'package:raspberry_garden/widgets/data/data_text_view.dart';
 
 Widget _host(Widget child) => MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(child: child),
-      ),
-    );
+  home: Scaffold(body: SingleChildScrollView(child: child)),
+);
 
 void main() {
   testWidgets('データの文章：見出しの名前と、【項目】の値を表示する', (tester) async {
-    await tester.pumpWidget(_host(const DataTextView(text: '《マナアロー》\n【消費リソース】ACT-6, MP-6')));
+    await tester.pumpWidget(
+      _host(const DataTextView(text: '《マナアロー》\n【消費リソース】ACT-6, MP-6')),
+    );
 
     expect(find.textContaining('マナアロー'), findsOneWidget);
     expect(find.textContaining('ACT-6, MP-6'), findsOneWidget);
   });
 
   testWidgets('キャラクターの文章：●見出しと、《項目》の名前を表示する', (tester) async {
-    await tester.pumpWidget(_host(const CharacterTextView(text: '●技能\n《マナアロー》 100')));
+    await tester.pumpWidget(
+      _host(const CharacterTextView(text: '●技能\n《マナアロー》 100')),
+    );
 
     expect(find.text('技能'), findsOneWidget);
     expect(find.text('マナアロー'), findsOneWidget);
@@ -83,7 +85,9 @@ void main() {
     // 文字はバー（角の丸い枠）の中に収まる。
     final text = tester.getRect(find.text('HP 22/30'));
     final bar = tester.getRect(
-      find.ancestor(of: find.text('HP 22/30'), matching: find.byType(ClipRRect)).first,
+      find
+          .ancestor(of: find.text('HP 22/30'), matching: find.byType(ClipRRect))
+          .first,
     );
     expect(bar.contains(text.topLeft), isTrue);
     expect(bar.contains(text.bottomRight - const Offset(0.01, 0.01)), isTrue);
@@ -120,28 +124,48 @@ void main() {
   testWidgets('メニュー：全部の画面の名前が並び、選ぶと onSelect が呼ばれる', (tester) async {
     AppSection? picked;
     late final AnimationController menu;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(builder: (context) {
-        menu = AnimationController(vsync: tester, value: 1);
-        return Scaffold(
-          body: SideMenu(
-            animation: menu,
-            selected: AppSection.chat,
-            onSelect: (s) => picked = s,
-            onClose: () {},
-          ),
-        );
-      }),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            menu = AnimationController(vsync: tester, value: 1);
+            return Scaffold(
+              body: SideMenu(
+                animation: menu,
+                selected: AppSection.chat,
+                onSelect: (s) => picked = s,
+                onClose: () {},
+              ),
+            );
+          },
+        ),
+      ),
+    );
     await tester.pump();
 
     for (final section in AppSection.values) {
       expect(find.text(section.label), findsOneWidget);
     }
     // キャラクター作成は装備のすぐ下。ログインの画面は無い。
-    const labels = ['ホーム', 'チャット', 'データ検索', 'ステータス', '所有品', '装備', 'キャラクター作成', '冒険', 'バトル', 'エリア情報', 'ルール', '管理者'];
+    const labels = [
+      'ホーム',
+      'チャット',
+      'データ検索',
+      'ステータス',
+      '活動',
+      '所有品',
+      '装備',
+      'キャラクター作成',
+      '冒険',
+      'バトル',
+      'エリア情報',
+      'ルール',
+      '管理者',
+    ];
     expect([for (final section in AppSection.values) section.label], labels);
-    final tops = [for (final label in labels) tester.getTopLeft(find.text(label)).dy];
+    final tops = [
+      for (final label in labels) tester.getTopLeft(find.text(label)).dy,
+    ];
     expect(tops, [...tops]..sort());
     expect(find.text('ログイン'), findsNothing);
 

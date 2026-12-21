@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../pages/activity_page.dart';
 import '../pages/admin_page.dart';
 import '../pages/adventure_page.dart';
 import '../pages/area_map_page.dart';
@@ -152,6 +153,11 @@ class _AppShellState extends State<AppShell>
         active: active,
         onOpenMenu: _open,
       ),
+      AppSection.activity => ActivityPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
       AppSection.rules => RulesPage(onOpenMenu: _open),
       AppSection.admin => AdminPage(session: session, onOpenMenu: _open),
       AppSection.creation => CharacterCreationPage(
@@ -174,8 +180,7 @@ class _AppShellState extends State<AppShell>
         sections: const [
           CharacterSection('ステータス', '/api/character/status'),
           CharacterSection('リソース', '/api/character/resources'),
-          // 特殊ステート（宿回数・クエスト回数・行動不能）は ?show apsta と同じ内容を別に読む
-          CharacterSection('特殊ステート', '/api/character/appstate'),
+          // 特殊ステート（宿・クエスト・採取の回数、行動不能）は活動の画面に出す
         ],
         editor: StatusEditor(session),
         showIcon: true,

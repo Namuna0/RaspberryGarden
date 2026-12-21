@@ -6,6 +6,7 @@ enum AppSection {
   chat('チャット', Icons.chat_bubble_rounded),
   search('データ検索', Icons.auto_stories_rounded),
   status('ステータス', Icons.person_rounded),
+  activity('活動', Icons.event_note_rounded),
   inventory('所有品', Icons.inventory_2_rounded),
   equipment('装備', Icons.checkroom_rounded),
   creation('キャラクター作成', Icons.person_add_alt_1_rounded),
