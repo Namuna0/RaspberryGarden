@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'battle_status.dart';
 import 'pending_gain.dart';
 
@@ -13,7 +15,15 @@ class AdventureStatus {
     this.prompt,
     this.result,
     this.gains = const [],
+    this.signature = '',
   });
+
+  /// サーバーの返事そのもの（前回と同じ内容かを見分けるため。空なら見分けない）。
+  final String signature;
+
+  /// [other] と同じ返事から作られたか（同じなら、画面を描き直さなくてよい）。
+  bool sameAs(AdventureStatus? other) =>
+      other != null && signature.isNotEmpty && signature == other.signature;
 
   factory AdventureStatus.fromJson(Map<String, dynamic> json) {
     final area = json['area'];
@@ -38,6 +48,7 @@ class AdventureStatus {
           ? AdventureResult.fromJson(result)
           : null,
       gains: PendingGain.listFrom(json['gains']),
+      signature: jsonEncode(json),
     );
   }
 
