@@ -1767,8 +1767,8 @@ class _DeclarationCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             town
-                ? '施設で宣言する以外の、スキルなどです。押すと宣言します。'
-                : '進行・採取・スキルなど、今できることです。押すと宣言します。',
+                ? '施設で宣言する以外の、スキルなどです。押すと宣言します。\n町では、所有品のアイテムを使えます。'
+                : '進行・採取・スキルなど、今できることです。押すと宣言します。\nここでは、所持品に入れたアイテムだけを使えます。',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
           ),
           if (note.isNotEmpty) ...[

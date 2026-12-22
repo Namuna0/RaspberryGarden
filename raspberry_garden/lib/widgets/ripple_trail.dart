@@ -14,7 +14,7 @@ class RippleTrail extends StatefulWidget {
   final Widget child;
 
   /// 触ったところの波紋が消えるまでの時間と、広がる大きさ。
-  static const tapLife = Duration(milliseconds: 1100);
+  static const tapLife = Duration(milliseconds: 700);
   static const tapRadius = 64.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
@@ -126,7 +126,8 @@ class _RipplePainter extends CustomPainter {
     // はじめは速く、だんだんゆっくり広がる。広がるほど薄く、細くなる
     final eased = 1 - math.pow(1 - t, 3).toDouble();
     final radius = 4 + (RippleTrail.tapRadius - 4) * eased;
-    final fade = math.pow(1 - t, 1.4).toDouble();
+    // 全体を少し透かす
+    final fade = 0.7 * math.pow(1 - t, 1.4).toDouble();
     final thin = 0.9 - 0.4 * t;
     final thick = 5.4 - 2.8 * t;
     final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
