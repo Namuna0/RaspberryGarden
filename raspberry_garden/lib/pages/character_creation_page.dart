@@ -1923,12 +1923,18 @@ class _BaseChip extends StatelessWidget {
                     size: 13,
                     color: AppColors.inkSoft,
                   ),
-                Text(
-                  value?.toString() ?? '—',
-                  style: TextStyle(
-                    color: selected ? AppColors.onAccent : AppColors.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                // 3桁（100）でも、枠からはみ出さないように縮める
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      value?.toString() ?? '—',
+                      style: TextStyle(
+                        color: selected ? AppColors.onAccent : AppColors.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
               ],
