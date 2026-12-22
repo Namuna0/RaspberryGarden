@@ -1566,6 +1566,10 @@ class _AdventurePageState extends State<AdventurePage>
             const SizedBox(height: 10),
             _ErrorCard(message: _error!, onRetry: _refresh),
           ],
+          if (area.rules.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _AreaRulesCard(rules: area.rules),
+          ],
           if (area.flavor.isNotEmpty) ...[
             const SizedBox(height: 14),
             _FlavorCard(text: area.flavor),
@@ -2675,6 +2679,47 @@ class _BattleBanner extends StatelessWidget {
           icon: Icons.shield_rounded,
           onPressed: onOpen,
         ),
+      ],
+    ),
+  );
+}
+
+/// エリア全体のルール（エリア効果・治安レベル・環境効果など）。
+class _AreaRulesCard extends StatelessWidget {
+  const _AreaRulesCard({required this.rules});
+
+  final List<({String name, String text})> rules;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle(icon: Icons.info_rounded, title: 'エリアの情報'),
+        for (final rule in rules) ...[
+          const SizedBox(height: 10),
+          if (rule.name.isNotEmpty)
+            Text(
+              '【${rule.name}】',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.raspberry,
+              ),
+            ),
+          if (rule.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 6, top: 2),
+              child: Text(
+                rule.text,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: AppColors.ink,
+                  height: 1.6,
+                ),
+              ),
+            ),
+        ],
       ],
     ),
   );
