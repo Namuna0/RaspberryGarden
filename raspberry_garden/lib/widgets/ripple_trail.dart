@@ -15,7 +15,7 @@ class RippleTrail extends StatefulWidget {
 
   /// 触ったところの波紋が消えるまでの時間と、広がる大きさ。
   static const tapLife = Duration(milliseconds: 1100);
-  static const tapRadius = 44.0;
+  static const tapRadius = 64.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
   static const maxRipples = 12;
@@ -88,6 +88,7 @@ class RippleTrailState extends State<RippleTrail>
                     this,
                     _repaint,
                     tint: AppColors.raspberry,
+                    gilt: AppColors.gilt,
                   ),
                 ),
               ),
@@ -99,57 +100,91 @@ class RippleTrailState extends State<RippleTrail>
   }
 }
 
+/// 太さがゆるやかに変わる輪を1つ、ラズベリーから金へ移ろう色で、ゆっくり回りながら広げる。
 class _RipplePainter extends CustomPainter {
-  _RipplePainter(this.state, Listenable repaint, {required this.tint})
-    : super(repaint: repaint);
+  _RipplePainter(
+    this.state,
+    Listenable repaint, {
+    required this.tint,
+    required this.gilt,
+  }) : super(repaint: repaint);
 
   final RippleTrailState state;
-
-  /// 白い背景でも輪が目立つように、白い輪の下に重ねる色。
   final Color tint;
-
-  /// 2つめの輪が広がり始めるまでの遅れ（波紋の一生に対する割合）。
-  static const _secondDelay = 0.28;
+  final Color gilt;
 
   @override
   void paint(Canvas canvas, Size size) {
     final life = RippleTrail.tapLife.inMicroseconds;
     for (final r in state._ripples) {
       final t = ((state._now - r.born).inMicroseconds / life).clamp(0.0, 1.0);
-      _ring(canvas, r.center, RippleTrail.tapRadius, t);
-      // 少し遅れて、内側にもう1つ広がる
-      final second = (t - _secondDelay) / (1 - _secondDelay);
-      if (second > 0) {
-        _ring(canvas, r.center, RippleTrail.tapRadius * 0.72, second);
-      }
+      _ring(canvas, r.center, t);
     }
   }
 
-  void _ring(Canvas canvas, Offset center, double maxRadius, double t) {
+  void _ring(Canvas canvas, Offset center, double t) {
     // はじめは速く、だんだんゆっくり広がる。広がるほど薄く、細くなる
     final eased = 1 - math.pow(1 - t, 3).toDouble();
-    final radius = 3 + (maxRadius - 3) * eased;
-    final fade = (1 - t) * (1 - t);
-    final width = 2.2 - 1.4 * t;
+    final radius = 4 + (RippleTrail.tapRadius - 4) * eased;
+    final fade = math.pow(1 - t, 1.4).toDouble();
+    final thin = 0.9 - 0.4 * t;
+    final thick = 4.2 - 2.2 * t;
+    final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
+
+    // 内側の円を少しずらして、片側だけ太い輪にする
+    final ring = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(bounds)
+      ..addOval(
+        Rect.fromCircle(
+          center: Offset((thin - thick) / 2, 0),
+          radius: radius - (thin + thick) / 2,
+        ),
+      );
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-math.pi / 4 + eased * math.pi * 0.5);
+    // 輪の内側に、水面の光のような淡い色をにじませる
     canvas.drawCircle(
-      center,
+      Offset.zero,
       radius,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width + 2
-        ..color = tint.withValues(alpha: 0.6 * fade)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
+        ..shader = RadialGradient(
+          colors: [
+            tint.withValues(alpha: 0),
+            tint.withValues(alpha: 0.12 * fade),
+          ],
+          stops: const [0.55, 1],
+        ).createShader(bounds),
     );
-    canvas.drawCircle(
-      center,
-      radius,
+    // 濃い背景でも見えるように、輪のまわりを白くほのかに光らせる
+    canvas.drawPath(
+      ring,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..color = Colors.white.withValues(alpha: 0.85 * fade),
+        ..color = Colors.white.withValues(alpha: 0.9 * fade)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
+    canvas.drawPath(
+      ring,
+      Paint()
+        ..shader = SweepGradient(
+          colors: [
+            for (final c in [
+              tint,
+              gilt,
+              Color.lerp(Colors.white, gilt, 0.35)!,
+              Color.lerp(Colors.white, tint, 0.6)!,
+              tint,
+            ])
+              c.withValues(alpha: 0.9 * fade),
+          ],
+        ).createShader(bounds),
+    );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_RipplePainter oldDelegate) => oldDelegate.tint != tint;
+  bool shouldRepaint(_RipplePainter oldDelegate) =>
+      oldDelegate.tint != tint || oldDelegate.gilt != gilt;
 }
