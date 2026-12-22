@@ -101,7 +101,7 @@ class RippleTrailState extends State<RippleTrail>
 }
 
 /// 太さがゆるやかに変わる艶のある輪を1つ、ラズベリーから金へ移ろう色で、くるりと回りながら広げる。
-/// 輪には、ラズベリーの花と葉と金の粒を少し添える。
+/// 輪には花・葉・つる・金の粒の花飾りをぐるりと巻き、外へ花びらを散らす。
 class _RipplePainter extends CustomPainter {
   _RipplePainter(
     this.state,
@@ -146,7 +146,7 @@ class _RipplePainter extends CustomPainter {
 
     // 重なったところが濃くならないよう、輪と飾りをまとめて描いてから、一度に透かす
     canvas.saveLayer(
-      Rect.fromCircle(center: center, radius: radius + 14),
+      Rect.fromCircle(center: center, radius: radius * 1.5),
       Paint()..color = Colors.white.withValues(alpha: fade),
     );
     canvas.translate(center.dx, center.dy);
@@ -223,105 +223,190 @@ class _RipplePainter extends CustomPainter {
 
     shine(-0.95, 1.3, thick * 0.36, 1);
     shine(0.6, 0.5, thick * 0.26, 0.85);
-    _ornaments(canvas, radius, eased, deep);
+    _garland(canvas, radius, t);
     canvas.restore();
   }
 
-  /// 輪の上の飾り：太いところに花を大小3つと葉、向かい側に小さな花と金の粒。
-  /// 輪が広がるのに合わせて、つぼみが開くように大きくなる。
-  void _ornaments(Canvas canvas, double radius, double open, Color deep) {
-    final scale = 0.35 + 0.65 * open;
-    void at(double angle, double turn, VoidCallback draw) {
+  // 花飾りの色。花は大きさ1で描いて拡大するので、塗りは1回だけ作って使い回す
+  late final _petalFills = [
+    for (final color in [tint, Color.lerp(tint, gilt, 0.6)!])
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Color.lerp(Colors.white, color, 0.7)!,
+            Color.lerp(Colors.white, color, 0.3)!,
+            Color.lerp(Colors.white, color, 0.1)!,
+          ],
+          stops: const [0.1, 0.55, 1],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1)),
+  ];
+
+  /// 白い背景でも花の形が分かるように、細く縁取る。
+  late final _petalEdge = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.09
+    ..color = tint;
+  late final _gold = Paint()..color = gilt;
+  static final _leafFill = Paint()
+    ..shader = const LinearGradient(
+      colors: [Color(0xFF6FA06A), Color(0xFFB4D29C)],
+    ).createShader(const Rect.fromLTWH(0, -0.5, 1, 1));
+  static final _vine = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.9
+    ..color = const Color(0xFF8DB38B);
+
+  /// 先に小さな切れ込みのある花びら（根もとが原点、長さ1、右向き）。
+  static final _petal = Path()
+    ..moveTo(0, 0)
+    ..cubicTo(0.2, -0.42, 0.75, -0.58, 0.98, -0.2)
+    ..lineTo(0.88, 0)
+    ..lineTo(0.98, 0.2)
+    ..cubicTo(0.75, 0.58, 0.2, 0.42, 0, 0)
+    ..close();
+
+  static final _flower = () {
+    final path = Path();
+    for (var i = 0; i < 5; i++) {
+      path.addPath(
+        _petal,
+        Offset.zero,
+        matrix4: Matrix4.rotationZ(i * math.pi * 2 / 5).storage,
+      );
+    }
+    return path;
+  }();
+
+  /// 先のとがった葉（根もとが原点、長さ1、右向き）。
+  static final _leaf = Path()
+    ..moveTo(0, 0)
+    ..quadraticBezierTo(0.45, -0.5, 1, 0)
+    ..quadraticBezierTo(0.45, 0.5, 0, 0)
+    ..close();
+
+  /// 輪の中心線の半径（輪がいちばん広がったとき）。
+  static const _track = RippleTrail.tapRadius - 1.5;
+
+  /// 輪にからむ細いつる。
+  static final _vinePath = () {
+    final path = Path();
+    for (var i = 0; i <= 96; i++) {
+      final a = i * math.pi * 2 / 96;
+      final p = Offset.fromDirection(a, _track + 3.2 * math.sin(a * 9));
+      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+    }
+    return path;
+  }();
+
+  /// 輪に巻く花（角度・大きさ）。輪の太いほう（角度0）に大きな花を集め、反対側にも小さな花束を置く。
+  /// あとのものほど手前に描く。
+  static const _flowers = [
+    (0.70, 6.0),
+    (-0.72, 6.0),
+    (0.38, 8.0),
+    (-0.38, 8.5),
+    (0.0, 11.0),
+    (1.5, 5.5),
+    (-1.55, 6.0),
+    (2.25, 5.0),
+    (-2.3, 5.0),
+    (2.86, 6.5),
+    (3.42, 6.5),
+    (3.14, 8.5),
+  ];
+
+  /// 葉（角度・長さ・輪の外向きか）。
+  static const _leaves = [
+    (0.18, 14.0, true),
+    (-0.18, 14.0, false),
+    (0.54, 11.0, false),
+    (-0.55, 11.0, true),
+    (0.84, 9.0, true),
+    (-0.86, 9.0, false),
+    (1.36, 9.0, false),
+    (1.64, 9.0, true),
+    (-1.4, 9.0, true),
+    (-1.7, 9.0, false),
+    (2.14, 8.0, true),
+    (-2.18, 8.0, false),
+    (2.68, 9.0, false),
+    (3.0, 11.0, true),
+    (3.6, 9.0, true),
+  ];
+
+  /// 金の粒（角度・輪からの離れ・大きさ）。
+  static const _beads = [
+    (1.02, 4.5, 1.6),
+    (1.16, -4.0, 1.2),
+    (-1.04, 4.5, 1.6),
+    (-1.18, -4.0, 1.2),
+    (1.86, -4.5, 1.4),
+    (1.98, 4.0, 1.1),
+    (-1.9, 4.5, 1.4),
+    (-2.02, -4.0, 1.1),
+    (2.5, 4.5, 1.3),
+    (-2.58, 4.5, 1.3),
+    (0.2, -10.0, 1.2),
+    (-0.2, 11.0, 1.2),
+  ];
+
+  /// 外へ散る花びら（角度・大きさ・飛ぶ距離）。
+  static const _loose = [
+    (0.55, 5.5, 15.0),
+    (1.8, 4.5, 12.0),
+    (2.7, 5.0, 16.0),
+    (4.0, 4.5, 13.0),
+    (5.3, 5.5, 16.0),
+  ];
+
+  /// 輪に巻いた花飾り。輪の大きさに合わせて伸び縮みさせる。
+  void _garland(Canvas canvas, double radius, double t) {
+    void at(
+      double angle,
+      double distance,
+      double turn,
+      double size,
+      void Function() draw,
+    ) {
       canvas.save();
       canvas.rotate(angle);
-      canvas.translate(radius - 1.5, 0);
+      canvas.translate(distance, 0);
       canvas.rotate(turn);
-      canvas.scale(scale);
+      canvas.scale(size);
       draw();
       canvas.restore();
     }
 
-    // 葉は花の下に敷く（輪に沿わせて、少し外と内へ開く）
-    at(-0.24, -math.pi / 2 + 0.45, () => _leaf(canvas, 12));
-    at(-0.24, -math.pi / 2 - 0.5, () => _leaf(canvas, 9));
-    at(0.24, math.pi / 2 - 0.45, () => _leaf(canvas, 12));
-    at(math.pi - 0.12, -math.pi / 2 + 0.4, () => _leaf(canvas, 8));
-
-    at(-0.2, 0.3, () => _flower(canvas, 5.2, deep));
-    at(0.2, 0.9, () => _flower(canvas, 4.6, deep));
-    at(0, 0, () => _flower(canvas, 7.6, deep));
-    at(math.pi, 0.4, () => _flower(canvas, 5, deep));
-
-    final grain = Paint()..color = gilt;
-    for (final (angle, size) in const [
-      (0.5, 1.5),
-      (0.62, 1.0),
-      (-0.52, 1.5),
-      (-0.64, 1.0),
-      (math.pi + 0.22, 1.3),
-      (math.pi + 0.34, 0.9),
-    ]) {
-      at(angle, 0, () => canvas.drawCircle(Offset.zero, size, grain));
+    canvas.save();
+    canvas.scale(radius / RippleTrail.tapRadius);
+    canvas.drawPath(_vinePath, _vine);
+    for (final (angle, length, out) in _leaves) {
+      at(angle, _track, out ? 0.7 : math.pi - 0.7, length, () {
+        canvas.drawPath(_leaf, _leafFill);
+      });
     }
-  }
-
-  /// 5枚の花びらの花。[size] は中心から花びらの先まで。
-  void _flower(Canvas canvas, double size, Color deep) {
-    final petals = Path();
-    for (var i = 0; i < 5; i++) {
-      final a = i * math.pi * 2 / 5;
-      petals.addPath(
-        _petal(size),
-        Offset.zero,
-        matrix4: Matrix4.rotationZ(a).storage,
-      );
+    for (final (angle, off, size) in _beads) {
+      at(angle, _track + off, 0, size, () {
+        canvas.drawCircle(Offset.zero, 1, _gold);
+      });
     }
-    canvas.drawPath(
-      petals,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Color.lerp(Colors.white, tint, 0.55)!,
-            Color.lerp(Colors.white, tint, 0.12)!,
-          ],
-        ).createShader(Rect.fromCircle(center: Offset.zero, radius: size)),
-    );
-    // 白い背景でも花の形が分かるように、細く縁取る
-    canvas.drawPath(
-      petals,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.6
-        ..color = Color.lerp(tint, deep, 0.3)!,
-    );
-    canvas.drawCircle(Offset.zero, size * 0.2, Paint()..color = gilt);
+    // 花はつぼみから開き、輪とは逆へゆっくり回る
+    final bloom = 0.6 + 0.4 * math.min(1, t / 0.3);
+    for (final (i, (angle, size)) in _flowers.indexed) {
+      at(angle, _track, angle * 3 - t * 1.2, size * bloom, () {
+        canvas.drawPath(_flower, _petalFills[i % 2]);
+        canvas.drawPath(_flower, _petalEdge);
+        canvas.drawCircle(Offset.zero, 0.22, _gold);
+      });
+    }
+    for (final (angle, size, reach) in _loose) {
+      at(angle, _track + 6 + reach * t, angle + t * 4, size, () {
+        canvas.drawPath(_petal, _petalFills[0]);
+        canvas.drawPath(_petal, _petalEdge);
+      });
+    }
+    canvas.restore();
   }
-
-  /// 先の丸い花びら（右向き）。
-  static Path _petal(double size) => Path()
-    ..moveTo(0, 0)
-    ..cubicTo(size * 0.3, -size * 0.6, size, -size * 0.55, size, 0)
-    ..cubicTo(size, size * 0.55, size * 0.3, size * 0.6, 0, 0)
-    ..close();
-
-  /// 先のとがった葉（右向き）。
-  void _leaf(Canvas canvas, double length) {
-    final leaf = Path()
-      ..moveTo(0, 0)
-      ..quadraticBezierTo(length * 0.45, -length * 0.36, length, 0)
-      ..quadraticBezierTo(length * 0.45, length * 0.36, 0, 0)
-      ..close();
-    canvas.drawPath(leaf, Paint()..color = _leafColor);
-    canvas.drawLine(
-      Offset(length * 0.15, 0),
-      Offset(length * 0.8, 0),
-      Paint()
-        ..strokeWidth = 0.5
-        ..color = Colors.white.withValues(alpha: 0.7),
-    );
-  }
-
-  static const _leafColor = Color(0xFF8DB38B);
 
   @override
   bool shouldRepaint(_RipplePainter oldDelegate) =>
