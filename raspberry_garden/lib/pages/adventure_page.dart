@@ -109,6 +109,18 @@ class _AdventurePageState extends State<AdventurePage>
   /// 宣言できることを読んだときのエリア（移ったら読み直す）。
   String? _choicesArea;
 
+  /// 宣言できることを読めなかった時刻とエリア（読めていれば null）。
+  (DateTime, String)? _choicesFailed;
+
+  /// 読めなかったとき、自動で読み直すまでの間（数秒ごとの更新のたびに読み直すと、表示がちらつく）。
+  static const _choicesRetry = Duration(seconds: 30);
+
+  /// 読めなかったばかりなので、自動の読み直しを待つか。
+  bool _choicesResting(String area) =>
+      _choicesFailed != null &&
+      _choicesFailed!.$2 == area &&
+      DateTime.now().difference(_choicesFailed!.$1) < _choicesRetry;
+
   /// 宣言できることを読んでいるあいだ。
   bool _loadingChoices = false;
 
@@ -229,7 +241,8 @@ class _AdventurePageState extends State<AdventurePage>
       unawaited(_showNewResult().then((_) => _askNewGains()));
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
-          (_choices == null || _choicesArea != status.area.name || wasBattle)) {
+          (_choices == null || _choicesArea != status.area.name || wasBattle) &&
+          !_choicesResting(status.area.name)) {
         unawaited(_loadChoices());
       }
     } on ApiException catch (e) {
@@ -262,8 +275,10 @@ class _AdventurePageState extends State<AdventurePage>
       setState(() {
         _choices = choices;
         _choicesArea = status.area.name;
+        _choicesFailed = null;
       });
     } catch (e) {
+      _choicesFailed = (DateTime.now(), status.area.name);
       debugPrint('adventure choices error: $e');
     } finally {
       _loadingChoices = false;
@@ -1212,7 +1227,8 @@ class _AdventurePageState extends State<AdventurePage>
             .firstOrNull;
         final reason = facilityBlockedReason(
           detail,
-          message: _choices?.message ?? '',
+          // 一覧が出ているときの知らせ（装備のデータの注意など）は、宣言できない理由ではない
+          message: choices.isEmpty ? _choices?.message ?? '' : '',
           unavailable: unavailableReasonForFacility(
             _choices?.unavailable ?? const {},
             facility: facility,

@@ -146,6 +146,7 @@ class _Server {
 
   /// 宣言できることを読んだ回数。
   int choiceReads = 0;
+  int choicesStatus = 200;
   int adventureStatus = 200;
   List<Map<String, Object?>> messages = [];
   final List<String> sent = [];
@@ -182,6 +183,9 @@ class _Server {
                   }, status: adventureStatus);
           case '/api/adventure/choices':
             choiceReads++;
+            if (choicesStatus != 200) {
+              return _json({'title': 'error'}, status: choicesStatus);
+            }
             return _json({
               'choices': choices,
               'message': choicesMessage,
@@ -1035,6 +1039,30 @@ void main() {
     await tester.tap(find.text('閉じる'));
     await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('宣言できることを読めないとき、更新のたびに読み直さず、ボタンで読み直せる', (tester) async {
+    final server = _Server()..choicesStatus = 500;
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    // 数秒ごとの更新を何度か行う
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+      await _settle(tester, 3);
+    }
+    expect(server.choiceReads, 1);
+    final note = find.text('読み込めませんでした。右上から読み直せます。');
+    await tester.scrollUntilVisible(note, 200);
+
+    server.choicesStatus = 200;
+    await tester.tap(find.byTooltip('読み直す'));
+    await _settle(tester, 5);
+    expect(server.choiceReads, 2);
+    expect(note, findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
