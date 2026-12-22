@@ -100,7 +100,7 @@ class RippleTrailState extends State<RippleTrail>
   }
 }
 
-/// 太さがゆるやかに変わる輪を1つ、ラズベリーから金へ移ろう色で、ゆっくり回りながら広げる。
+/// 太さがゆるやかに変わる艶のある輪を1つ、ラズベリーから金へ移ろう色で、くるりと回りながら広げる。
 class _RipplePainter extends CustomPainter {
   _RipplePainter(
     this.state,
@@ -128,7 +128,7 @@ class _RipplePainter extends CustomPainter {
     final radius = 4 + (RippleTrail.tapRadius - 4) * eased;
     final fade = math.pow(1 - t, 1.4).toDouble();
     final thin = 0.9 - 0.4 * t;
-    final thick = 4.2 - 2.2 * t;
+    final thick = 5.4 - 2.8 * t;
     final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
 
     // 内側の円を少しずらして、片側だけ太い輪にする
@@ -144,7 +144,9 @@ class _RipplePainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(-math.pi / 4 + eased * math.pi * 0.5);
+    // 消えるまでに1回転と少し。広がりより緩やかに減速させて、回っているのが見えるようにする
+    final turn = 1 - math.pow(1 - t, 1.6).toDouble();
+    canvas.rotate(-math.pi / 4 + turn * math.pi * 2.5);
     // 輪の内側に、水面の光のような淡い色をにじませる
     canvas.drawCircle(
       Offset.zero,
@@ -165,22 +167,59 @@ class _RipplePainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: 0.9 * fade)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
+    // 地の色。太いところに濃い影を置いて、丸みのある艶に見せる
+    final hsl = HSLColor.fromColor(tint);
+    final deep = hsl
+        .withSaturation((hsl.saturation + 0.1).clamp(0.0, 1.0))
+        .withLightness((hsl.lightness - 0.12).clamp(0.0, 1.0))
+        .toColor();
     canvas.drawPath(
       ring,
       Paint()
         ..shader = SweepGradient(
           colors: [
             for (final c in [
+              deep,
               tint,
               gilt,
-              Color.lerp(Colors.white, gilt, 0.35)!,
+              Color.lerp(Colors.white, gilt, 0.4)!,
               Color.lerp(Colors.white, tint, 0.6)!,
               tint,
+              deep,
             ])
-              c.withValues(alpha: 0.9 * fade),
+              c.withValues(alpha: 0.95 * fade),
           ],
         ).createShader(bounds),
     );
+    // 艶。輪の太いところに沿って、細く鋭い白の照り返しを2つ走らせる（端は消え入る）
+    final gloss = Rect.fromCircle(
+      center: Offset((thin - thick) / 4, 0),
+      radius: radius - (thin + thick) / 4 - thick * 0.08,
+    );
+    void shine(double from, double sweep, double width, double alpha) {
+      canvas.drawArc(
+        gloss,
+        from,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = width
+          ..shader = SweepGradient(
+            endAngle: sweep,
+            colors: [
+              Colors.white.withValues(alpha: 0),
+              Colors.white.withValues(alpha: alpha * fade),
+              Colors.white.withValues(alpha: 0),
+            ],
+            transform: GradientRotation(from),
+          ).createShader(bounds),
+      );
+    }
+
+    shine(-0.95, 1.3, thick * 0.36, 1);
+    shine(0.6, 0.5, thick * 0.26, 0.85);
     canvas.restore();
   }
 
