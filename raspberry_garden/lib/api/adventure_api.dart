@@ -135,6 +135,7 @@ class AdventureDeclaration {
     this.recipe = false,
     this.kind = 'skill',
     this.books = const [],
+    this.service = '',
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -158,11 +159,15 @@ class AdventureDeclaration {
         preview: json['preview']?.toString() ?? '',
         recipe: json['recipe'] == true,
         kind: json['kind']?.toString() ?? 'skill',
+        service: json['service']?.toString() ?? '',
         books: [for (final b in json['books'] as List<dynamic>? ?? []) '$b'],
       );
 
   final String label;
   final bool area;
+
+  /// エリアの行動の中身の種類（shop なら、買う数を選べる）。
+  final String service;
 
   /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
   final bool oneShot;

@@ -269,6 +269,22 @@ class AdventureFacility {
     }
     return null;
   }
+
+  /// 行動の中身の種類。Bot が中身（料金・効果など）から決めたものを使い、届いていなければ名前から決める。
+  String serviceOf(String action) {
+    final sent = detailOf(action)?.kind ?? '';
+    return sent.isNotEmpty ? sent : _namedServices[action.trim()] ?? '';
+  }
+
+  /// 施設のボタンから宣言できる行動か（行き先は、行き先を選ぶ窓から宣言する）。
+  bool declares(String action) {
+    final service = serviceOf(action);
+    return service.isNotEmpty && service != 'travel';
+  }
+
+  /// 行き先を選ぶ行動か。
+  bool travels(String action) =>
+      serviceOf(action) == 'travel' || isTravelAction(action);
 }
 
 /// 施設の行動の説明（エリアのデータの文章）と、「行き先」などで移れるエリア。
@@ -277,12 +293,14 @@ class AdventureActionDetail {
     required this.name,
     this.text = '',
     this.destinations = const [],
+    this.kind = '',
   });
 
   factory AdventureActionDetail.fromJson(Map<String, dynamic> json) =>
       AdventureActionDetail(
         name: json['name']?.toString() ?? '',
         text: json['text']?.toString() ?? '',
+        kind: json['kind']?.toString() ?? '',
         destinations: [
           for (final d in json['destinations'] as List<dynamic>? ?? [])
             if (d is Map<String, dynamic> &&
@@ -296,6 +314,9 @@ class AdventureActionDetail {
 
   final String name;
   final String text;
+
+  /// 中身の種類（recovery・treatment・repair・shop・meal・gathering・travel）。宣言の一覧に出ない行動は空。
+  final String kind;
   final List<AdventureDestination> destinations;
 }
 
@@ -336,6 +357,7 @@ class AdventureChoice {
   final int? price;
 
   /// 料金の通貨（ジルダ・フィファナ・莱銭・穂銭。ジルダのほかは《フィファナ霊貨》《莱銭》《穂銭》で払う）。
+  /// アイテムで払う対価は「個の《鳥肉》」。
   final String unit;
 }
 
@@ -356,8 +378,12 @@ class AdventureChoiceGroup {
 
 final _price = RegExp(r'（(\d+)(ジルダ|フィファナ|莱銭|穂銭)）$');
 
+/// アイテムで払う対価（「（《鳥肉》×3）」）。
+final _itemPrice = RegExp(r'（(《[^《》]+》)×(\d+)）$');
+
 /// 宣言の一覧を、種類（と施設）ごとにまとめる。並びは宿泊・お店・進行・採取・捕獲・スキルの順。
 /// 名前の頭（「宿泊・酒場宿」「購入・市場・ポーション×1」「進行・…」「採取…」「捕獲・…」）で見分け、
+/// 料金の付いたほかの名前（「ヒーリング・癒術師の家（12フィファナ）」）は、その施設のまとまりに出す。
 /// それ以外はスキルとする。
 /// [items] は、持っているアイテムの使用に当たる名前（「アイテム」にまとめる）。
 List<AdventureChoiceGroup> groupAdventureChoices(
@@ -438,6 +464,11 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         AdventureChoiceKind.item,
         'アイテム',
         label,
+      ),
+      _ when price != null && parts.length >= 2 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        [parts.first, ...parts.sublist(2)].join('・'),
       ),
       _ => (AdventureChoiceKind.skill, 'スキル', label),
     };
@@ -527,6 +558,14 @@ List<AdventureDestination> travelDestinationsFor(
 /// 選択肢の名前から、うしろの料金「（100ジルダ）」を切り離す。料金が無ければ price は null。
 (String label, int? price, String unit) _splitPrice(String raw) {
   final label = raw.trim();
+  final item = _itemPrice.firstMatch(label);
+  if (item != null) {
+    return (
+      label.substring(0, item.start),
+      int.tryParse(item.group(2)!),
+      '個の${item.group(1)}',
+    );
+  }
   final m = _price.firstMatch(label);
   if (m == null) return (label, null, 'ジルダ');
   return (label.substring(0, m.start), int.tryParse(m.group(1)!), m.group(2)!);
@@ -552,11 +591,17 @@ bool isTravelAction(String action) {
   return a.startsWith('行き先') || a.startsWith('行先') || a == '帰り道';
 }
 
-/// 施設のボタンから宣言できる行動（Bot が宣言の一覧を作るもの）。ほかの行動はまだ宣言できない。
-const adventureDeclarableActions = {'宿泊', '購入', '採取', '修理', '治療', '食事', '特殊行動'};
+/// よくある行動の名前と、中身の種類。Bot が種類を送ってこないとき（中身を読めない・古い Bot）だけ使う。
+const _namedServices = {
+  '宿泊': 'recovery',
+  '購入': 'shop',
+  '採取': 'gathering',
+  '修理': 'repair',
+  '治療': 'treatment',
+  '食事': 'meal',
+  '特殊行動': 'gathering',
+};
 
-/// 施設の行動（宿泊・購入・採取）に当たる、宣言の一覧の手段。
-/// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
 /// 行動の説明に「進行ロール達成後」の宣言条件があるか。
 bool needsProgressRoll(String detail) => detail.contains('進行ロール達成後');
 
@@ -657,6 +702,8 @@ String? unavailableTravelReason(
   return travel == null ? null : unavailable[travel.value];
 }
 
+/// 施設の行動に当たる、宣言の一覧の手段（「行動・施設」か「行動・施設・対象」）。行動の名前は問わない。
+/// [area] はエリアの名前（エリア全体の施設は、この名前で出している）、[facilities] はエリアの施設の名前。
 List<AdventureChoice> choicesForFacility(
   List<BattleChoice> choices, {
   required String facility,
@@ -667,28 +714,17 @@ List<AdventureChoice> choicesForFacility(
   final result = <AdventureChoice>[];
   for (final c in choices) {
     final (label, price, unit) = _splitPrice(c.label);
-    final parts = label.split('・');
-    if (parts.length < 2 || parts.first != action) continue;
-    final rest = parts.sublist(1);
+    if (action.isEmpty || !label.startsWith('$action・')) continue;
+    final rest = label.substring(action.length + 1);
     String? title;
-    switch (action) {
-      case '宿泊':
-        if (rest.join('・') == facility) title = '$facilityに泊まる';
-      case '治療':
-        if (rest.join('・') == facility) title = '$facilityで治療を受ける';
-      case '購入':
-      case '修理':
-      case '食事':
-      case '採取':
-      case '特殊行動':
-        if (rest.length >= 2 && rest.first == facility) {
-          title = rest.sublist(1).join('・');
-        } else if ((action == '採取' || action == '特殊行動') &&
-            facility == area &&
-            (rest.length == 1 || !facilities.contains(rest.first))) {
-          // エリア全体の採取（施設の名前が付かない）
-          title = rest.join('・');
-        }
+    if (rest == facility) {
+      title = action == '宿泊' ? '$facilityに泊まる' : '$facilityで$actionを受ける';
+    } else if (rest.startsWith('$facility・')) {
+      title = rest.substring(facility.length + 1);
+    } else if (facility == area &&
+        !facilities.any((f) => rest == f || rest.startsWith('$f・'))) {
+      // エリア全体の採取（施設の名前が付かない）
+      title = rest;
     }
     if (title != null) {
       result.add(

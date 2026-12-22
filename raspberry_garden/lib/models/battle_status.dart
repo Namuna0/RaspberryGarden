@@ -321,6 +321,10 @@ class BattlePrompt {
 
   /// 宣言の確認の見出し。購入・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
   /// 文章の1行目（「キャラクター名：行動の名前」）の名前の頭で見分ける。
+  static final _facilityLabel = RegExp(
+    r'・.+（(\d+(ジルダ|フィファナ|莱銭|穂銭)|《[^《》]+》×\d+)）$',
+  );
+
   static String declarationHeading(String text) {
     final first = text.trimLeft().split('\n').first;
     final at = first.indexOf('：');
@@ -341,6 +345,8 @@ class BattlePrompt {
     if (actions.any((a) => name.startsWith('$a・') || name.startsWith('$a（'))) {
       return '行動を宣言します';
     }
+    // 施設ごとに名前の違う行動（「ヒーリング・癒術師の家（12フィファナ）」）は、施設と料金が付いていることで見分ける
+    if (_facilityLabel.hasMatch(name)) return '行動を宣言します';
     return 'スキルを宣言します';
   }
 

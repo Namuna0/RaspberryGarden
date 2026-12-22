@@ -109,6 +109,18 @@ class _AdventurePageState extends State<AdventurePage>
   /// 宣言できることを読んだときのエリア（移ったら読み直す）。
   String? _choicesArea;
 
+  /// 宣言できることを読めなかった時刻とエリア（読めていれば null）。
+  (DateTime, String)? _choicesFailed;
+
+  /// 読めなかったとき、自動で読み直すまでの間（数秒ごとの更新のたびに読み直すと、表示がちらつく）。
+  static const _choicesRetry = Duration(seconds: 30);
+
+  /// 読めなかったばかりなので、自動の読み直しを待つか。
+  bool _choicesResting(String area) =>
+      _choicesFailed != null &&
+      _choicesFailed!.$2 == area &&
+      DateTime.now().difference(_choicesFailed!.$1) < _choicesRetry;
+
   /// 宣言できることを読んでいるあいだ。
   bool _loadingChoices = false;
 
@@ -229,7 +241,8 @@ class _AdventurePageState extends State<AdventurePage>
       unawaited(_showNewResult().then((_) => _askNewGains()));
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
-          (_choices == null || _choicesArea != status.area.name || wasBattle)) {
+          (_choices == null || _choicesArea != status.area.name || wasBattle) &&
+          !_choicesResting(status.area.name)) {
         unawaited(_loadChoices());
       }
     } on ApiException catch (e) {
@@ -262,8 +275,10 @@ class _AdventurePageState extends State<AdventurePage>
       setState(() {
         _choices = choices;
         _choicesArea = status.area.name;
+        _choicesFailed = null;
       });
     } catch (e) {
+      _choicesFailed = (DateTime.now(), status.area.name);
       debugPrint('adventure choices error: $e');
     } finally {
       _loadingChoices = false;
@@ -584,7 +599,7 @@ class _AdventurePageState extends State<AdventurePage>
         }
       }
       // 購入は、買う数を先に聞く（料金と入手する数を掛けて、1回で買う）
-      if (isPurchaseLabel(label) &&
+      if ((info.service == 'shop' || isPurchaseLabel(label)) &&
           !await ask(
             const AdventureNeed(
               kind: 'quantity',
@@ -1086,7 +1101,7 @@ class _AdventurePageState extends State<AdventurePage>
     // 行き先は、エリアのデータから読めたものに、宣言の一覧にある移動を合わせる
     // （説明が届かない古い Bot や、データの書き方で読めない行き先でも、宣言できる移動は選べるように）
     var destinations = detail?.destinations ?? const <AdventureDestination>[];
-    if (isTravelAction(action) && !status.battle) {
+    if (facility.travels(action) && !status.battle) {
       if (_choices == null || _choicesArea != status.area.name) {
         await _loadChoices();
         if (!mounted) return null;
@@ -1199,19 +1214,21 @@ class _AdventurePageState extends State<AdventurePage>
         area: status.area.name,
         facilities: [for (final f in status.area.facilities) f.name],
       );
+      final place = [
+        ...status.area.facilities,
+        ...status.area.commonShop,
+      ].where((f) => f.name == facility).firstOrNull;
+      final service = place?.serviceOf(action) ?? '';
       if (matches.isEmpty) {
         // 今は宣言できない理由（進行ロールがまだ、など）を窓で見せる。手動の入力（ログで宣言）は勧めない
-        final place = [
-          ...status.area.facilities,
-          ...status.area.commonShop,
-        ].where((f) => f.name == facility).firstOrNull;
         final detail = place?.detailOf(action)?.text ?? '';
         final progress = choices
             .where((c) => c.value.startsWith('進行・'))
             .firstOrNull;
         final reason = facilityBlockedReason(
           detail,
-          message: _choices?.message ?? '',
+          // 一覧が出ているときの知らせ（装備のデータの注意など）は、宣言できない理由ではない
+          message: choices.isEmpty ? _choices?.message ?? '' : '',
           unavailable: unavailableReasonForFacility(
             _choices?.unavailable ?? const {},
             facility: facility,
@@ -1235,9 +1252,9 @@ class _AdventurePageState extends State<AdventurePage>
         return;
       }
       // 購入は、1品だけでも一覧で開く（品の詳細を見てから選べるように）
-      final chosen = matches.length == 1 && action != '購入'
+      final chosen = matches.length == 1 && service != 'shop'
           ? matches.single
-          : await _pickFacilityChoice(facility, action, matches);
+          : await _pickFacilityChoice(facility, action, service, matches);
       if (chosen == null || !mounted) return;
       await _declare(chosen.value);
     } finally {
@@ -1275,9 +1292,10 @@ class _AdventurePageState extends State<AdventurePage>
   Future<AdventureChoice?> _pickFacilityChoice(
     String facility,
     String action,
+    String service,
     List<AdventureChoice> choices,
   ) {
-    final (color, icon, _) = _kindStyle(_actionKind(action));
+    final (color, icon, _) = _kindStyle(_serviceKind(service));
     return showModalBottomSheet<AdventureChoice>(
       context: context,
       isScrollControlled: true,
@@ -1289,7 +1307,7 @@ class _AdventurePageState extends State<AdventurePage>
         icon: icon,
         onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
         // 購入の品は、データの詳細を見られる
-        onInfo: action == '購入'
+        onInfo: service == 'shop'
             ? (choice) => showCreationDetail(
                 sheetContext,
                 purchaseItemName(choice.title),
@@ -1646,7 +1664,7 @@ class _AdventurePageState extends State<AdventurePage>
     final covered = <String>{};
     for (final f in [...area.facilities, ...area.commonShop]) {
       for (final action in f.actions) {
-        if (!adventureDeclarableActions.contains(action)) continue;
+        if (!f.declares(action)) continue;
         for (final c in choicesForFacility(
           all,
           facility: f.name,
@@ -2704,7 +2722,7 @@ IconData facilityIcon(String name) {
 }
 
 /// できることの名前に合う印。
-IconData facilityActionIcon(String action) {
+IconData facilityActionIcon(String action, [String service = '']) {
   if (action.contains('宿泊')) return Icons.bed_rounded;
   if (action.contains('購入')) return Icons.shopping_bag_rounded;
   if (action.contains('売却')) return Icons.sell_rounded;
@@ -2722,14 +2740,23 @@ IconData facilityActionIcon(String action) {
   if (action.contains('移動') || isTravelAction(action)) {
     return Icons.map_rounded;
   }
-  return Icons.star_rounded;
+  // 名前で決まらないものは、中身の種類に合う印にする
+  return switch (service) {
+    'recovery' || 'treatment' => Icons.healing_rounded,
+    'repair' => Icons.build_rounded,
+    'shop' => Icons.shopping_bag_rounded,
+    'meal' => Icons.restaurant_rounded,
+    'gathering' => Icons.eco_rounded,
+    'travel' => Icons.map_rounded,
+    _ => Icons.star_rounded,
+  };
 }
 
-/// 施設の行動（宿泊・購入・採取）に当たる、宣言の手段の種類。
-AdventureChoiceKind _actionKind(String action) => switch (action) {
-  '宿泊' => AdventureChoiceKind.lodging,
-  '購入' || '修理' || '治療' || '食事' => AdventureChoiceKind.shop,
-  '採取' || '特殊行動' => AdventureChoiceKind.gathering,
+/// 施設の行動の中身の種類に当たる、宣言の手段の種類。
+AdventureChoiceKind _serviceKind(String service) => switch (service) {
+  'recovery' => AdventureChoiceKind.lodging,
+  'shop' || 'repair' || 'treatment' || 'meal' => AdventureChoiceKind.shop,
+  'gathering' => AdventureChoiceKind.gathering,
   _ => AdventureChoiceKind.skill,
 };
 
@@ -2845,9 +2872,10 @@ class _FacilityTile extends StatelessWidget {
               for (final a in facility.actions)
                 _FacilityActionButton(
                   action: a,
-                  declarable: adventureDeclarableActions.contains(a),
+                  service: facility.serviceOf(a),
+                  declarable: facility.declares(a),
                   // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
-                  onTap: adventureDeclarableActions.contains(a)
+                  onTap: facility.declares(a)
                       ? (onDeclare == null ? null : () => onDeclare!(a))
                       : () => onInfo(a),
                 ),
@@ -2863,11 +2891,15 @@ class _FacilityTile extends StatelessWidget {
 class _FacilityActionButton extends StatelessWidget {
   const _FacilityActionButton({
     required this.action,
+    required this.service,
     required this.declarable,
     required this.onTap,
   });
 
   final String action;
+
+  /// 行動の中身の種類（印を決める）。
+  final String service;
 
   /// 宣言の一覧から宣言できる行動か（false は、説明と行き先を開く）。
   final bool declarable;
@@ -2903,7 +2935,7 @@ class _FacilityActionButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(facilityActionIcon(action), size: 14, color: fg),
+          Icon(facilityActionIcon(action, service), size: 14, color: fg),
           const SizedBox(width: 4),
           Flexible(child: label),
           const SizedBox(width: 2),
