@@ -38,7 +38,7 @@ class RaspberryGardenApp extends StatelessWidget {
         title: 'Raspberry Garden',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        // どの画面でも、触ったところ・なぞったところに波紋を広げる（窓や下からの窓の上にも出る）
+        // どの画面でも、触った瞬間、そこに波紋を広げる（窓や下からの窓の上にも出る）
         builder: (context, child) =>
             RippleTrail(child: child ?? const SizedBox.shrink()),
         home: SplashPage(session: session),

@@ -18,19 +18,18 @@ void main() {
   RippleTrailState state(WidgetTester tester) =>
       tester.state<RippleTrailState>(find.byType(RippleTrail));
 
-  testWidgets('触ると波紋が出て、なぞると増え、時間がたつと消える', (tester) async {
+  testWidgets('触った瞬間だけ波紋が出て、なぞっても増えず、時間がたつと消える', (tester) async {
     await tester.pumpWidget(app());
     expect(state(tester).count, 0);
 
     final gesture = await tester.startGesture(const Offset(100, 100));
     await tester.pump();
-    final touched = state(tester).count;
-    expect(touched, greaterThan(0));
+    expect(state(tester).count, 1);
 
     await gesture.moveTo(const Offset(240, 100));
     await tester.pump(const Duration(milliseconds: 16));
-    // なぞった長さの分だけ増える
-    expect(state(tester).count, greaterThan(touched + 2));
+    // なぞっても跡は残さない
+    expect(state(tester).count, 1);
     await gesture.up();
 
     // 消えたあとは描き直しも止まる（pumpAndSettle が終わる）
