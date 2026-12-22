@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:raspberry_garden/widgets/sparkle_trail.dart';
+import 'package:raspberry_garden/widgets/ripple_trail.dart';
 
 void main() {
   Widget app({bool reduceMotion = false, VoidCallback? onTap}) => MaterialApp(
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
-      child: SparkleTrail(child: child!),
+      child: RippleTrail(child: child!),
     ),
     home: Scaffold(
       body: Center(
@@ -15,10 +15,10 @@ void main() {
     ),
   );
 
-  SparkleTrailState state(WidgetTester tester) =>
-      tester.state<SparkleTrailState>(find.byType(SparkleTrail));
+  RippleTrailState state(WidgetTester tester) =>
+      tester.state<RippleTrailState>(find.byType(RippleTrail));
 
-  testWidgets('なぞるとキラキラが出て、時間がたつと消える', (tester) async {
+  testWidgets('触ると波紋が出て、なぞると増え、時間がたつと消える', (tester) async {
     await tester.pumpWidget(app());
     expect(state(tester).count, 0);
 
@@ -30,7 +30,7 @@ void main() {
     await gesture.moveTo(const Offset(240, 100));
     await tester.pump(const Duration(milliseconds: 16));
     // なぞった長さの分だけ増える
-    expect(state(tester).count, greaterThan(touched + 5));
+    expect(state(tester).count, greaterThan(touched + 2));
     await gesture.up();
 
     // 消えたあとは描き直しも止まる（pumpAndSettle が終わる）

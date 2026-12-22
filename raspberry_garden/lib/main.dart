@@ -7,7 +7,7 @@ import 'services/app_user_service.dart';
 import 'services/beta_test_switch.dart';
 import 'session/app_session.dart';
 import 'theme/app_theme.dart';
-import 'widgets/sparkle_trail.dart';
+import 'widgets/ripple_trail.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,9 +38,9 @@ class RaspberryGardenApp extends StatelessWidget {
         title: 'Raspberry Garden',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        // どの画面でも、なぞったところにキラキラの跡を残す（窓や下からの窓の上にも出る）
+        // どの画面でも、触ったところ・なぞったところに波紋を広げる（窓や下からの窓の上にも出る）
         builder: (context, child) =>
-            SparkleTrail(child: child ?? const SizedBox.shrink()),
+            RippleTrail(child: child ?? const SizedBox.shrink()),
         home: SplashPage(session: session),
       ),
     );
