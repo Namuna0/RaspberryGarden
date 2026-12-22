@@ -22,7 +22,51 @@ void main() {
       [for (final c in found) (c.value, c.title, c.price)],
       [('1', '鉄の剣', 18), ('2', '古い弓', 18)],
     );
-    expect(adventureDeclarableActions, contains('修理'));
+    expect(const AdventureFacility(name: '鍛冶屋').declares('修理'), isTrue);
+  });
+
+  test('施設ごとに名前の違う行動も、Bot が送る中身の種類で宣言できる', () {
+    final facility = AdventureFacility.fromJson({
+      'name': '癒術師の家',
+      'actions': ['ヒーリング', 'お祈り', '船旅'],
+      'details': [
+        {'name': 'ヒーリング', 'kind': 'recovery'},
+        {'name': 'お祈り', 'kind': ''},
+        {'name': '船旅', 'kind': 'travel'},
+      ],
+    });
+    expect(facility.declares('ヒーリング'), isTrue);
+    expect(facility.declares('お祈り'), isFalse);
+    expect(facility.declares('船旅'), isFalse);
+    expect(facility.travels('船旅'), isTrue);
+
+    const choices = [
+      BattleChoice(value: '1', label: 'ヒーリング・癒術師の家（12フィファナ）'),
+      BattleChoice(value: '2', label: 'お納め・授与所・清め塩×1（1穂銭）'),
+      BattleChoice(value: '3', label: '治療・八つ目の呪術師（《蜘蛛の目》×1）'),
+    ];
+    AdventureChoice find(String facility, String action) => choicesForFacility(
+      choices,
+      facility: facility,
+      action: action,
+      area: 'ヘーナの森村',
+    ).single;
+    final healing = find('癒術師の家', 'ヒーリング');
+    expect(
+      (healing.value, healing.title, healing.price, healing.unit),
+      ('1', '癒術師の家でヒーリングを受ける', 12, 'フィファナ'),
+    );
+    expect(find('授与所', 'お納め').title, '清め塩×1');
+    final paid = find('八つ目の呪術師', '治療');
+    expect((paid.price, paid.unit), (1, '個の《蜘蛛の目》'));
+
+    final group = groupAdventureChoices([choices.first]).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '癒術師の家'));
+    expect(group.choices.single.title, 'ヒーリング');
+    expect(
+      BattlePrompt.declarationHeading('ミナ：ヒーリング・癒術師の家（12フィファナ）\n…'),
+      '行動を宣言します',
+    );
   });
 
   test('ボス戦は進行のまとまりに「ボスと戦う」で出す', () {
@@ -67,7 +111,7 @@ void main() {
       area: 'サウスオーバス',
     ).single;
     expect((found.value, found.title, found.price), ('5', 'サンザルデ風ランチ', null));
-    expect(adventureDeclarableActions, contains('食事'));
+    expect(const AdventureFacility(name: '酒場宿').declares('食事'), isTrue);
   });
 
   test('特殊行動は採取と同じ並びにまとめ、エリア全体のボタンから選べる', () {
