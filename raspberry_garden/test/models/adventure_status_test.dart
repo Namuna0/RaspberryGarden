@@ -375,11 +375,33 @@ void main() {
     );
   });
 
-  test('ジルダ以外の通貨の料金は、自動で支払えないと知らせる', () {
-    const detail = '《キノコ》：2個で1フィファナ\n《リンゴ》：2フィファナ';
-    expect(foreignCurrencyOf(detail), 'フィファナ');
-    expect(foreignCurrencyOf('《トマト》：1ジルダ'), isNull);
-    expect(facilityBlockedReason(detail), contains('「フィファナ」'));
+  test('どの通貨やアイテムの料金も読み、どちらかで払える行き先は払い方ごとに出す', () {
+    BattleChoice c(String label) => BattleChoice(value: label, label: label);
+    final dishes = choicesForFacility(
+      [c('食事・青空喫茶・澄水（1フィファナ）'), c('食事・青空喫茶・サンド（2金貨）')],
+      facility: '青空喫茶',
+      action: '食事',
+      area: 'ヒエルヘルタ果園',
+    );
+    expect(
+      [for (final d in dishes) (d.title, d.price, d.unit)],
+      [('澄水', 1, 'フィファナ'), ('サンド', 2, '金貨')],
+    );
+    final ports = travelDestinationsFor(
+      [c('移動・港・ルケルケ島（36ジルダ）'), c('移動・港・ルケルケ島（24フィファナ）')],
+      facility: '港',
+      area: 'アナザーウェールズ',
+    );
+    expect(
+      [for (final d in ports) (d.name, d.fare, d.value)],
+      [
+        ('ルケルケ島', '36ジルダ', '移動・港・ルケルケ島（36ジルダ）'),
+        ('ルケルケ島', '24フィファナ', '移動・港・ルケルケ島（24フィファナ）'),
+      ],
+    );
+    expect(BattlePrompt.declarationHeading('ミナ：お納め・授与所（2金貨）\n…'), '行動を宣言します');
+    // 「3ターン」のような数え方は料金ではない
+    expect(BattlePrompt.declarationHeading('ミナ：構え・剣（3ターン）\n…'), 'スキルを宣言します');
   });
 
   test('フィファナの料金も読み、通貨を見せる', () {

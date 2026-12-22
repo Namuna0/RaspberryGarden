@@ -1135,7 +1135,7 @@ class _AdventurePageState extends State<AdventurePage>
             ? null
             : widget.session.areaMap.map(
                 me: widget.session.userId,
-                areas: [for (final d in destinations) d.name],
+                areas: {for (final d in destinations) d.name}.toList(),
               ),
         // 戦闘中・ほかの方の宣言中は移動できない
         canTravel:
@@ -1177,7 +1177,9 @@ class _AdventurePageState extends State<AdventurePage>
         area: _status?.area.name,
       );
       if (choice != null) {
-        await _declare(choice.value);
+        // 払う通貨を選べる行き先は、選んだほう
+        final picked = choices.any((c) => c.value == destination.value);
+        await _declare(picked ? destination.value : choice.value);
         return;
       }
       // 宣言できない行き先へは移動しない（手動の ?set area も送らない）。理由（ジルダが足りない・進行ロールがまだなど）を見せる
@@ -3202,7 +3204,7 @@ class _ActionInfoSheet extends StatelessWidget {
       if (status == null) return const SizedBox.shrink();
       final mini = AreaMiniMap(
         status: status,
-        areas: [for (final d in destinations) d.name],
+        areas: {for (final d in destinations) d.name}.toList(),
         onTapArea: canTravel
             ? (area) => onChoose(destinations.firstWhere((d) => d.name == area))
             : null,

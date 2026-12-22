@@ -333,10 +333,17 @@ class AdventureActionDetail {
 
 /// 行き先のエリア。fare は料金の表示（「8ジルダ」など。無ければ空）。
 class AdventureDestination {
-  const AdventureDestination({required this.name, this.fare = ''});
+  const AdventureDestination({
+    required this.name,
+    this.fare = '',
+    this.value = '',
+  });
 
   final String name;
   final String fare;
+
+  /// 宣言の一覧の値。同じ行き先でも、払う通貨ごとに違う。一覧に無い行き先は空。
+  final String value;
 }
 
 /// 宣言できる手段のまとまり（宿泊・お店・進行・移動・採取・捕獲・スキル）。
@@ -367,7 +374,7 @@ class AdventureChoice {
   /// 料金。無料なら null。
   final int? price;
 
-  /// 料金の通貨（ジルダ・フィファナ・莱銭・穂銭。ジルダのほかは《フィファナ霊貨》《莱銭》《穂銭》で払う）。
+  /// 料金の通貨（ジルダのほかは、所有品のアイテムで払う。フィファナは《フィファナ霊貨》）。
   /// アイテムで払う対価は「個の《鳥肉》」。
   final String unit;
 }
@@ -387,7 +394,11 @@ class AdventureChoiceGroup {
   final List<AdventureChoice> choices;
 }
 
-final _price = RegExp(r'（(\d+)(ジルダ|フィファナ|莱銭|穂銭)）$');
+final _price = RegExp(
+  r'（(\d+)('
+  '$feeUnitPattern'
+  r')）$',
+);
 
 /// アイテムで払う対価（「（《鳥肉》×3）」）。
 final _itemPrice = RegExp(r'（(《[^《》]+》)×(\d+)）$');
@@ -555,12 +566,11 @@ List<AdventureDestination> travelDestinationsFor(
     }
     if (t == null) continue;
     final (:destination, :price, :unit) = t;
+    // どちらかの通貨で払える行き先は、払い方ごとに出す
+    final fare = price == null ? '' : '$price$unit';
     result.putIfAbsent(
-      destination,
-      () => AdventureDestination(
-        name: destination,
-        fare: price == null ? '' : '$price$unit',
-      ),
+      '$destination\n$fare',
+      () => AdventureDestination(name: destination, fare: fare, value: c.value),
     );
   }
   return result.values.toList();
@@ -647,23 +657,8 @@ String facilityBlockedReason(
     return unavailable.trim();
   }
   if (message.trim().isNotEmpty) return message.trim();
-  final currency = foreignCurrencyOf(detail);
-  if (currency != null) {
-    return '料金が「$currency」で書かれた、この行動は、まだ自動では支払えません。';
-  }
-  return '今は宣言できません（ジルダが足りない・条件を満たしていない、または自動では扱えない内容です）。';
+  return '今は宣言できません（料金が足りない・条件を満たしていない、または自動では扱えない内容です）。';
 }
-
-/// 行動の説明の料金に使われている、ジルダ以外の通貨（「2フィファナ」のフィファナ）。無ければ null。
-String? foreignCurrencyOf(String detail) {
-  for (final m in _currency.allMatches(detail)) {
-    final unit = m.group(1)!;
-    if (unit != 'ジルダ') return unit;
-  }
-  return null;
-}
-
-final _currency = RegExp(r'\d+([ァ-ヶー]{2,})');
 
 /// Bot が送った「今は宣言できない行動」（一覧の名前 → 理由）から、その施設の行動の理由を探す。
 /// いくつもあれば、いちばん安いものの理由にする。無ければ null。
