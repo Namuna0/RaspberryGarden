@@ -168,6 +168,7 @@ class AdventureArea {
     this.categories = const [],
     this.town = false,
     this.flavor = '',
+    this.rules = const [],
     this.facilities = const [],
     this.commonShop = const [],
   });
@@ -180,6 +181,13 @@ class AdventureArea {
     ],
     town: json['town'] == true,
     flavor: json['flavor']?.toString() ?? '',
+    rules: [
+      for (final r in json['rules'] as List<dynamic>? ?? [])
+        (
+          name: (r as Map<String, dynamic>)['name']?.toString() ?? '',
+          text: r['text']?.toString() ?? '',
+        ),
+    ],
     facilities: [
       for (final f in json['facilities'] as List<dynamic>? ?? [])
         AdventureFacility.fromJson(f as Map<String, dynamic>),
@@ -201,6 +209,9 @@ class AdventureArea {
 
   /// エリアの説明の文章。
   final String flavor;
+
+  /// エリア全体のルール（エリア効果・治安レベル・環境効果など）。見出しの無いものは name が空。
+  final List<({String name, String text})> rules;
   final List<AdventureFacility> facilities;
 
   /// 共通商店の施設（町エリアなら何処でも利用できる。名前は「共通商店：武器屋」）。

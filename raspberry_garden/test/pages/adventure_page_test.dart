@@ -288,6 +288,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('エリア効果・治安レベルなど、エリアのルールを出す', (tester) async {
+    final server = _Server();
+    server.adventure = {
+      ...server.adventure,
+      'area': {
+        ...server.adventure['area'] as Map<String, Object?>,
+        'rules': [
+          {'name': 'エリア効果', 'text': '《エルフ語》を習得していない場合、進入不可'},
+          {'name': '治安レベル', 'text': '平静（1）'},
+        ],
+      },
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('平静（1）'), 200);
+    expect(find.text('【エリア効果】'), findsOneWidget);
+    expect(find.text('《エルフ語》を習得していない場合、進入不可'), findsOneWidget);
+    expect(find.text('【治安レベル】'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('宣言できることはチャンネルに出さずに読み、エリアの説明・施設・宣言できること・パーティーの順に並べる', (
     tester,
   ) async {
