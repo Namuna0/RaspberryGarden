@@ -671,6 +671,7 @@ void main() {
       1 => dish('飲み物', ['みかんジュース☆3']),
       _ when body['preview'] == true => {
         'status': 'confirm',
+        'once': true,
         'message': '【使う食べ物】《鹿のソテー》×1, 《みかんジュース》×1',
       },
       _ => {

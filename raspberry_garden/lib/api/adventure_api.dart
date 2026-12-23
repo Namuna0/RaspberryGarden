@@ -359,6 +359,7 @@ class AdventureDeclareOutcome {
     this.log = const [],
     this.records = const [],
     this.resultId = '',
+    this.once = false,
     this.need,
   });
 
@@ -373,6 +374,7 @@ class AdventureDeclareOutcome {
           for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
         ],
         resultId: json['resultId']?.toString() ?? '',
+        once: json['once'] == true,
         need: json['need'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
             : null,
@@ -387,6 +389,9 @@ class AdventureDeclareOutcome {
 
   /// 結果の番号（冒険の状態の result.id と同じ。同じ結果を2回見せないために使う）。
   final String resultId;
+
+  /// 1日に1回までの宣言か（食事セット効果）。続ける回数を聞かない。
+  final bool once;
   final AdventureNeed? need;
 
   /// 処理済みの結果（結果の窓に出す）。

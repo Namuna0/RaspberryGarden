@@ -657,12 +657,12 @@ class _AdventurePageState extends State<AdventurePage>
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
       var preview = info.preview;
       if (info.recipe) {
-        final text = await _previewDeclaration(request);
-        if (text == null || !mounted) return;
-        preview = text;
+        final confirm = await _previewDeclaration(request);
+        if (confirm == null || !mounted) return;
+        preview = confirm.message;
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
-        // （食事セット効果は1日に1回なので、聞かない）
-        if (!quick && info.kind != 'mealSet') {
+        // （食事セット効果は、レシピ書のものも1日に1回なので、聞かない）
+        if (!quick && !confirm.once) {
           final need = AdventureNeed(
             kind: 'craftCount',
             title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
@@ -870,7 +870,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// 製作の入力（レシピ・素材・使用方法など）をサーバーに聞きながら集め、確認に出す文章を返す。
   /// まだ何も振らず、何も記録しない。やめた・宣言できないときは null。
   /// 完成品に名前を付けるものなど、手元で済ませられないものは、Bot の案内に答えながら宣言する。
-  Future<String?> _previewDeclaration(AdventureDeclareRequest request) async {
+  Future<AdventureDeclareOutcome?> _previewDeclaration(
+    AdventureDeclareRequest request,
+  ) async {
     var fallback = false;
     request.preview = true;
     try {
@@ -879,7 +881,7 @@ class _AdventurePageState extends State<AdventurePage>
         if (!mounted) return null;
         switch (outcome.status) {
           case 'confirm':
-            return outcome.message;
+            return outcome;
           case 'need':
             final need = outcome.need;
             if (need == null) {
