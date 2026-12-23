@@ -83,19 +83,21 @@ class AdventureApi {
     final data =
         await _api.get('/api/adventure/log', query: {'me': me})
             as Map<String, dynamic>;
-    return AdventureLog(
-      channel: data['channel']?.toString() ?? '',
-      messages: [
-        for (final m in data['messages'] as List<dynamic>? ?? [])
-          DiscordMessage.fromJson(m as Map<String, dynamic>),
-      ],
-    );
+    return AdventureLog.fromJson(data);
   }
 }
 
 /// エリアのチャンネルの記録。
 class AdventureLog {
   const AdventureLog({required this.channel, required this.messages});
+
+  factory AdventureLog.fromJson(Map<String, dynamic> data) => AdventureLog(
+    channel: data['channel']?.toString() ?? '',
+    messages: [
+      for (final m in data['messages'] as List<dynamic>? ?? [])
+        DiscordMessage.fromJson(m as Map<String, dynamic>),
+    ],
+  );
 
   final String channel;
   final List<DiscordMessage> messages;

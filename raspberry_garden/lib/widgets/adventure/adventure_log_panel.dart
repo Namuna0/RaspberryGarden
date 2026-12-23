@@ -12,7 +12,7 @@ import '../../utils/discord_text.dart';
 import '../chat/chat_message_list.dart';
 import '../pill_input_bar.dart';
 
-/// 冒険のログ（現在地のエリアのチャンネルの記録）。冒険の画面の「ログの画面」に置く。
+/// 冒険のログ（現在地のエリアのチャンネルの記録）。冒険の画面の「ログの画面」に置く。農地の画面では、農地のスレッドを出す。
 /// 新しいものを上にして確認する。見えている間は、少しごとに読み直す（宣言の結果が届いたら出す）。
 /// 下の入力欄から、そのチャンネルに発言できる（コマンドも送れる。一覧からも選べる）。
 class AdventureLogPanel extends StatefulWidget {
@@ -211,9 +211,7 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
                               ? Text(
                                   _loadError!,
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: AppColors.raspberry,
-                                  ),
+                                  style: TextStyle(color: AppColors.raspberry),
                                 )
                               : CircularProgressIndicator(
                                   color: AppColors.raspberry,
@@ -273,4 +271,3 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
     );
   }
 }
-

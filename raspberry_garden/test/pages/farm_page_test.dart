@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/farm_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/widgets/adventure/area_parts.dart';
 
 const _farm = {
@@ -46,6 +47,85 @@ Widget _page(Object? Function() body, {int status = 200}) => MaterialApp(
 );
 
 void main() {
+  testWidgets('農地のスレッドのログを下半分に出し、発言する。スレッドの無い農地では出さない', (tester) async {
+    final requests = <String>[];
+    Map<String, Object?>? posted;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FarmPage(
+          session: AppSession(
+            api: ApiClient(
+              baseUrl: 'https://example.test',
+              apiKey: 'KEY',
+              httpClient: MockClient((req) async {
+                requests.add('${req.url.path} ${req.url.queryParameters}');
+                if (req.method == 'POST') {
+                  posted = jsonDecode(req.body) as Map<String, Object?>;
+                }
+                return http.Response.bytes(
+                  utf8.encode(
+                    jsonEncode(switch (req.url.path) {
+                      '/api/farm' => {
+                        'announcedAt': '2026-12-22T21:00:00Z',
+                        'current': true,
+                        'farms': [
+                          {..._farm, 'hasLog': true},
+                          {'region': 'サンザルデ連邦', 'name': 'バレスニギア地方'},
+                        ],
+                      },
+                      '/api/farm/log' => {
+                        'channel': 'ロロギナ農場',
+                        'messages': [
+                          {
+                            'user': 'ゾルファ',
+                            'content': '種をまく',
+                            'time': '2026-12-23T00:00:00Z',
+                          },
+                        ],
+                      },
+                      _ => {'ok': true},
+                    }),
+                  ),
+                  200,
+                  headers: {'content-type': 'application/json; charset=utf-8'},
+                );
+              }),
+            ),
+            userId: 'U1',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // 開くまでは、ログを読まない
+    expect(requests.where((r) => r.contains('/log')), isEmpty);
+
+    await tester.tap(find.text('ログ'));
+    await tester.pumpAndSettle();
+    expect(find.text('農地ログ'), findsOneWidget);
+    expect(find.text('種をまく'), findsOneWidget);
+    expect(requests, contains('/api/farm/log {me: U1, farm: ロロギナ農場}'));
+    // 上半分に、エリアの絵が残る
+    expect(
+      tester.getTopLeft(find.byType(AdventureLogPanel)).dy,
+      greaterThan(tester.getBottomLeft(find.byType(AreaHero)).dy),
+    );
+
+    await tester.enterText(find.byType(TextField), 'こんにちは');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(posted, {'message': 'こんにちは', 'appUserId': 'U1', 'farm': 'ロロギナ農場'});
+
+    await tester.tap(find.text('農地へ'));
+    await tester.pumpAndSettle();
+    expect(find.text('農地ログ'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('farm-バレスニギア地方')));
+    await tester.pumpAndSettle();
+    expect(find.text('ログ'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Bot が発表した季節と天候を出し、農地を選んで見る（狭い画面でもはみ出さない）', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;

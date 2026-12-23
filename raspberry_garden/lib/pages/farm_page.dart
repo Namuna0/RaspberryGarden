@@ -4,8 +4,10 @@ import '../api/api_client.dart';
 import '../models/farm_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/adventure/area_parts.dart';
-import '../widgets/garden_page.dart';
+import '../widgets/adventure/log_slide_page.dart';
+import '../widgets/battle/battle_controls.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
@@ -36,6 +38,9 @@ class _FarmPageState extends State<FarmPage> {
 
   /// 見ている農地の名前（選ぶまでは、いちばん上の農地）。
   String? _selected;
+
+  /// ログの画面を出しているか。
+  bool _logMode = false;
 
   @override
   void initState() {
@@ -69,14 +74,80 @@ class _FarmPageState extends State<FarmPage> {
   }
 
   @override
-  Widget build(BuildContext context) => GardenPage(
-    header: PageHeader(
-      title: '農地',
-      icon: Icons.grass_rounded,
-      onMenu: widget.onOpenMenu,
-    ),
-    body: _body(),
-  );
+  Widget build(BuildContext context) {
+    final farm = _error == null ? _farm : null;
+    final canShowLog = farm?.hasLog ?? false;
+    final logMode = _logMode && canShowLog;
+    return LogSlidePage(
+      name: 'farm',
+      logMode: logMode,
+      onLogMode: _setLogMode,
+      header: PageHeader(
+        title: logMode ? '農地ログ' : '農地',
+        icon: logMode ? Icons.receipt_long_rounded : Icons.grass_rounded,
+        onMenu: widget.onOpenMenu,
+      ),
+      body: _body(),
+      // 農地ごとに別のログ（農地のスレッド）
+      log: farm != null && canShowLog
+          ? AdventureLogPanel(
+              key: ValueKey('farm-log-${farm.name}'),
+              active: widget.active && logMode,
+              load: () => widget.session.farm.log(
+                me: widget.session.userId,
+                farm: farm.name,
+              ),
+              send: (message) => widget.session.farm.send(
+                message: message,
+                appUserId: widget.session.userId,
+                farm: farm.name,
+              ),
+            )
+          : null,
+      footer: [
+        if (canShowLog)
+          Row(
+            children: [
+              if (logMode)
+                TextButton.icon(
+                  onPressed: () => _setLogMode(false),
+                  icon: const Icon(Icons.grass_rounded, size: 18),
+                  label: const Text('農地へ'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.raspberry,
+                  ),
+                )
+              else
+                BattleLogButton(onTap: () => _setLogMode(true)),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  '#${farm!.name}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// 見ている農地。まだ読めていない・1つも無いときは null。
+  FarmArea? get _farm {
+    final farms = _status?.farms ?? const <FarmArea>[];
+    for (final f in farms) {
+      if (f.name == _selected) return f;
+    }
+    return farms.firstOrNull;
+  }
+
+  void _setLogMode(bool on) {
+    if (_logMode == on || !(_farm?.hasLog ?? false)) return;
+    if (!on) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _logMode = on);
+  }
 
   Widget _body() {
     if (_error case final error?) {
@@ -100,13 +171,10 @@ class _FarmPageState extends State<FarmPage> {
         child: CircularProgressIndicator(color: AppColors.raspberry),
       );
     }
-    if (status.farms.isEmpty) {
+    final farm = _farm;
+    if (farm == null) {
       return Center(child: InfoCard(text: _notices(status).join('\n')));
     }
-    final farm = status.farms.firstWhere(
-      (f) => f.name == _selected,
-      orElse: () => status.farms.first,
-    );
     final season = farm.season;
     final climates = farm.categories.where((c) => c != '農地エリア');
     final notices = _notices(status);

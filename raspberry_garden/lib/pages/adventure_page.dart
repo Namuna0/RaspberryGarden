@@ -13,6 +13,7 @@ import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/adventure/food_set_sheet.dart';
+import '../widgets/adventure/log_slide_page.dart';
 import '../widgets/battle/battle_controls.dart';
 import 'battle_page.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -22,7 +23,6 @@ import '../widgets/character/character_login_form.dart';
 import '../widgets/creation/creation_parts.dart';
 import '../widgets/area_mini_map.dart';
 import '../models/area_map.dart';
-import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 冒険の画面。今いるエリアの絵と説明・施設を見せ、戦闘の外でできること（宿泊・お買い物・進行・採取・スキルなど）を宣言する。
@@ -59,7 +59,7 @@ class _SheetShown {
 }
 
 class _AdventurePageState extends State<AdventurePage>
-    with SingleTickerProviderStateMixin, PromptSheetHost, GainFiling {
+    with PromptSheetHost, GainFiling {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -71,9 +71,6 @@ class _AdventurePageState extends State<AdventurePage>
 
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// 左端のなぞりを受ける帯の幅。
-  static const double _edgeWidth = 24;
-
   Timer? _timer;
   bool _refreshing = false;
 
@@ -82,17 +79,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// ログの画面を出しているか。
   bool _logMode = false;
 
-  /// ログの画面が左から滑り出る動き（メニューと同じ速さ）。0 で隠れ、1 で出ている。
-  late final AnimationController _logSlide = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 250),
-  );
-
   /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
   bool _shopOpen = false;
 
-  /// 今のなぞりで、もう切り替えたか（1 回のなぞりで何度も切り替えない）。
-  bool _edgeSwiped = false;
   AdventureStatus? _status;
   String? _error;
   bool _needsLogin = false;
@@ -191,7 +180,6 @@ class _AdventurePageState extends State<AdventurePage>
   void dispose() {
     _timer?.cancel();
     _sheet.dispose();
-    _logSlide.dispose();
     super.dispose();
   }
 
@@ -1335,7 +1323,6 @@ class _AdventurePageState extends State<AdventurePage>
     if (_logMode == on || !_canShowLog) return;
     if (!on) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _logMode = on);
-    on ? _logSlide.forward() : _logSlide.reverse();
   }
 
   void _openLog() => _setLogMode(true);
@@ -1357,166 +1344,97 @@ class _AdventurePageState extends State<AdventurePage>
       );
     }
     final logMode = _logMode && _canShowLog;
-    return Stack(
-      children: [
-        GardenPage(
-          header: PageHeader(
-            title: logMode ? '冒険ログ' : '冒険',
-            icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
-            onMenu: widget.onOpenMenu,
-          ),
-          // ログの画面は、下半分に左から滑り出る（メニューと同じ動き）。冒険の画面は上半分に縮める。
-          // ログは置いたままにして、閉じても入力や読んでいた位置が残るようにする。
-          // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
-          body: LayoutBuilder(
-            builder: (context, box) {
-              final typing =
-                  logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
-              final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
-              return AnimatedBuilder(
-                animation: _logSlide,
-                builder: (context, _) {
-                  final slide = Curves.easeOutCubic.transform(_logSlide.value);
-                  final shown = _canShowLog && _logSlide.value > 0;
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      if (!typing)
-                        Positioned(
-                          key: const ValueKey('adventure-body'),
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          bottom: _canShowLog ? logHeight * slide : 0,
-                          child: _body(),
-                        ),
-                      if (_canShowLog)
-                        Positioned(
-                          key: const ValueKey('adventure-log'),
-                          bottom: 0,
-                          left: -box.maxWidth * (1 - slide),
-                          width: box.maxWidth,
-                          height: logHeight,
-                          child: Offstage(
-                            offstage: !shown,
-                            child: GestureDetector(
-                              // ログを左へなぞると、メニューと同じように滑って閉じる
-                              onHorizontalDragUpdate: (d) {
-                                if (d.delta.dx < -2) _setLogMode(false);
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: AdventureLogPanel(
-                                  active: widget.active && logMode,
-                                  load: () => widget.session.adventure.log(
-                                    me: widget.session.userId,
-                                  ),
-                                  send: (message) =>
-                                      widget.session.adventure.send(
-                                        message: message,
-                                        appUserId: widget.session.userId,
-                                      ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              );
-            },
-          ),
-          footer: [
-            // 採取は何度も続けることが多いので、終わったら同じ採取をすぐ宣言できるボタンを出しておく
-            if (_gatherAgainLabel case final gather? when !_needsLogin) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: BattlePillButton(
-                      label: _processing
-                          ? '処理中…'
-                          : '続けて採取する（${gatheringTitle(gather)}）',
-                      style: 'success',
-                      onTap: _processing || _declaring ? null : _gatherAgain,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '続けての採取をやめる',
-                    onPressed: () => setState(() => _repeatGather = null),
-                    icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
-                  ),
-                ],
+    return LogSlidePage(
+      name: 'adventure',
+      logMode: _logMode,
+      onLogMode: _setLogMode,
+      header: PageHeader(
+        title: logMode ? '冒険ログ' : '冒険',
+        icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
+        onMenu: widget.onOpenMenu,
+      ),
+      body: _body(),
+      log: _canShowLog
+          ? AdventureLogPanel(
+              active: widget.active && logMode,
+              load: () =>
+                  widget.session.adventure.log(me: widget.session.userId),
+              send: (message) => widget.session.adventure.send(
+                message: message,
+                appUserId: widget.session.userId,
               ),
-              const SizedBox(height: 4),
+            )
+          : null,
+      footer: [
+        // 採取は何度も続けることが多いので、終わったら同じ採取をすぐ宣言できるボタンを出しておく
+        if (_gatherAgainLabel case final gather? when !_needsLogin) ...[
+          Row(
+            children: [
+              Expanded(
+                child: BattlePillButton(
+                  label: _processing
+                      ? '処理中…'
+                      : '続けて採取する（${gatheringTitle(gather)}）',
+                  style: 'success',
+                  onTap: _processing || _declaring ? null : _gatherAgain,
+                ),
+              ),
+              IconButton(
+                tooltip: '続けての採取をやめる',
+                onPressed: () => setState(() => _repeatGather = null),
+                icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
+              ),
             ],
-            // 記録待ちの入手があれば、記録先を選ぶ窓をいつでも開ける
-            if (status != null &&
-                !_needsLogin &&
-                !status.battle &&
-                status.gains.isNotEmpty &&
-                localPrompt == null) ...[
-              BattlePillButton(
-                label: _processing
-                    ? '処理中…'
-                    : '入手を記録する（${status.gains.length}種類）',
-                style: _processing ? 'secondary' : 'primary',
-                onTap: _processing || _showingResult ? null : _openGains,
-              ),
-              const SizedBox(height: 4),
-            ],
-            // 宣言の続き（確認・判定など）が届いていれば、バトルと同じように画面の下に出し続ける（探さずに開ける）
-            if (_sheetPrompt case final pending? when !_needsLogin) ...[
-              BattlePillButton(
-                label: _processing ? '処理中…' : '続きを開く（${pending.heading}）',
-                style: _processing ? 'secondary' : 'primary',
-                onTap: _processing ? null : _openSheet,
-              ),
-              const SizedBox(height: 4),
-            ],
-            if (status != null && !_needsLogin)
-              Row(
-                children: [
-                  if (logMode)
-                    TextButton.icon(
-                      onPressed: () => _setLogMode(false),
-                      icon: const Icon(Icons.explore_rounded, size: 18),
-                      label: const Text('冒険へ'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.raspberry,
-                      ),
-                    )
-                  else
-                    BattleLogButton(onTap: _openLog),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      status.channel.isEmpty ? '' : '#${status.channel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-        // メニュー（右端）と反対の左端を右へなぞると、ログの画面が左から滑り出る
-        Positioned(
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: _edgeWidth,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (_) => _edgeSwiped = false,
-            onHorizontalDragUpdate: (d) {
-              if (_edgeSwiped || d.delta.dx <= 2) return;
-              _edgeSwiped = true;
-              _setLogMode(true);
-            },
           ),
-        ),
+          const SizedBox(height: 4),
+        ],
+        // 記録待ちの入手があれば、記録先を選ぶ窓をいつでも開ける
+        if (status != null &&
+            !_needsLogin &&
+            !status.battle &&
+            status.gains.isNotEmpty &&
+            localPrompt == null) ...[
+          BattlePillButton(
+            label: _processing ? '処理中…' : '入手を記録する（${status.gains.length}種類）',
+            style: _processing ? 'secondary' : 'primary',
+            onTap: _processing || _showingResult ? null : _openGains,
+          ),
+          const SizedBox(height: 4),
+        ],
+        // 宣言の続き（確認・判定など）が届いていれば、バトルと同じように画面の下に出し続ける（探さずに開ける）
+        if (_sheetPrompt case final pending? when !_needsLogin) ...[
+          BattlePillButton(
+            label: _processing ? '処理中…' : '続きを開く（${pending.heading}）',
+            style: _processing ? 'secondary' : 'primary',
+            onTap: _processing ? null : _openSheet,
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (status != null && !_needsLogin)
+          Row(
+            children: [
+              if (logMode)
+                TextButton.icon(
+                  onPressed: () => _setLogMode(false),
+                  icon: const Icon(Icons.explore_rounded, size: 18),
+                  label: const Text('冒険へ'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.raspberry,
+                  ),
+                )
+              else
+                BattleLogButton(onTap: _openLog),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  status.channel.isEmpty ? '' : '#${status.channel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }

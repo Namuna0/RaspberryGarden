@@ -42,6 +42,7 @@ class FarmArea {
     this.roll,
     this.weather = '',
     this.effect = '',
+    this.hasLog = false,
   });
 
   factory FarmArea.fromJson(Map<String, dynamic> json) => FarmArea(
@@ -63,6 +64,7 @@ class FarmArea {
     roll: (json['roll'] as num?)?.toInt(),
     weather: json['weather']?.toString() ?? '',
     effect: json['effect']?.toString() ?? '',
+    hasLog: json['hasLog'] == true,
   );
 
   final String region;
@@ -85,4 +87,7 @@ class FarmArea {
   /// 天候の名前。「なにもなし」は空。
   final String weather;
   final String effect;
+
+  /// Discord のスレッドが登録されていて、ログを出せるか。
+  final bool hasLog;
 }
