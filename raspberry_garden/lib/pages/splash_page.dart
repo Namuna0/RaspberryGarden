@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../navigation/app_shell.dart';
 import '../session/app_session.dart';
 import '../transitions/white_fade.dart';
+import '../widgets/beta_gate.dart';
 import '../widgets/title/title_scene.dart';
 import '../widgets/title/title_effects.dart';
 
@@ -41,7 +42,8 @@ class _SplashPageState extends State<SplashPage>
     await whiteFadeReplace(
       context: context,
       controller: _fade,
-      nextPage: AppShell(session: widget.session, intro: true),
+      // β版のあいだだけ、合言葉を聞く（外し方は BetaGate の説明にある）
+      nextPage: BetaGate(child: AppShell(session: widget.session, intro: true)),
     );
   }
 
