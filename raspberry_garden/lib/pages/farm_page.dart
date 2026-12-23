@@ -6,6 +6,7 @@ import '../api/api_client.dart';
 import '../models/character_growth.dart';
 import '../models/farm_record.dart';
 import '../models/farm_status.dart';
+import '../models/farm_work.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
@@ -14,6 +15,7 @@ import '../widgets/adventure/log_slide_page.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/character/sheet_parts.dart';
 import '../widgets/farm/farm_record_card.dart';
+import '../widgets/farm/farm_work_card.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
@@ -43,7 +45,9 @@ class _FarmPageState extends State<FarmPage> {
   /// 自分の農地。未ログイン・読めなかったときは null（[_ownError] に理由）。
   OwnFarms? _own;
   String _ownError = '';
-  bool _leasing = false;
+
+  /// 契約・作業を送っているあいだ。
+  bool _running = false;
   String? _error;
   bool _loading = false;
 
@@ -120,7 +124,7 @@ class _FarmPageState extends State<FarmPage> {
     FarmArea farm,
     ({String name, String condition}) lease,
   ) async {
-    if (_leasing) return;
+    if (_running) return;
     final old = _own?.of(farm.name)?.record.barn ?? '';
     final ok = await confirmAction(
       context,
@@ -133,25 +137,53 @@ class _FarmPageState extends State<FarmPage> {
       action: '契約する',
     );
     if (!ok || !mounted) return;
-    setState(() => _leasing = true);
-    CharacterRunResult result;
-    try {
-      result = await widget.session.farm.lease(
+    await _run(
+      '借地契約',
+      () => widget.session.farm.lease(
         appUserId: widget.session.userId,
         farm: farm.name,
         barn: lease.name,
-      );
+      ),
+    );
+  }
+
+  /// 農地の作業。条件と効果を見せ、数などを選んでもらってから送る。
+  Future<void> _work(FarmArea farm, FarmWork work) async {
+    if (_running) return;
+    final chosen = await showFarmWorkDialog(context, work);
+    if (chosen == null || !mounted) return;
+    await _run(
+      work.action,
+      () => widget.session.farm.work(
+        appUserId: widget.session.userId,
+        farm: farm.name,
+        work: work,
+        count: chosen.count,
+        feed: chosen.feed,
+      ),
+    );
+  }
+
+  /// サーバーに送り、結果を必ず窓で見せてから、自分の農地を読み直す。
+  Future<void> _run(
+    String title,
+    Future<CharacterRunResult> Function() send,
+  ) async {
+    setState(() => _running = true);
+    CharacterRunResult result;
+    try {
+      result = await send();
     } on ApiException catch (e) {
       result = CharacterRunResult(ok: false, message: e.message);
     } catch (e) {
-      debugPrint('farm lease error: $e');
+      debugPrint('farm run error: $e');
       result = const CharacterRunResult(ok: false, message: '送信できませんでした。');
     }
     if (!mounted) return;
-    setState(() => _leasing = false);
+    setState(() => _running = false);
     await showRunResult(
       context,
-      title: '借地契約',
+      title: title,
       ok: result.ok,
       message: result.message,
       record: result.record,
@@ -295,6 +327,14 @@ class _FarmPageState extends State<FarmPage> {
           if (own != null) ...[
             const SizedBox(height: 14),
             FarmRecordCard(record: own.record, title: '自分の農地'),
+            if (own.works.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              FarmWorkCard(
+                works: own.works,
+                busy: _running,
+                onWork: (w) => _work(farm, w),
+              ),
+            ],
           ] else if (_ownError.isNotEmpty) ...[
             const SizedBox(height: 10),
             InfoCard(text: _ownError),
@@ -337,7 +377,7 @@ class _FarmPageState extends State<FarmPage> {
             _LeaseCard(
               leases: farm.leases,
               refusals: own?.refusals ?? const {},
-              busy: _leasing,
+              busy: _running,
               onLease: (l) => _lease(farm, l),
             ),
           ],

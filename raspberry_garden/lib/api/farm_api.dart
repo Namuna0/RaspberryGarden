@@ -1,6 +1,7 @@
 import '../models/character_growth.dart';
 import '../models/farm_record.dart';
 import '../models/farm_status.dart';
+import '../models/farm_work.dart';
 import 'adventure_api.dart';
 import 'api_client.dart';
 
@@ -28,6 +29,26 @@ class FarmApi {
           'appUserId': appUserId,
           'farm': farm,
           'barn': barn,
+        })
+        as Map<String, dynamic>,
+  );
+
+  /// 農地の作業を行う。条件の確認・判定・記録はサーバーが行い、結果を返す。
+  Future<CharacterRunResult> work({
+    required String appUserId,
+    required String farm,
+    required FarmWork work,
+    required int count,
+    String feed = '',
+  }) async => CharacterRunResult.fromJson(
+    await _api.post('/api/farm/work', {
+          'appUserId': appUserId,
+          'farm': farm,
+          'action': work.action,
+          'item': work.item,
+          'notes': work.notes,
+          'count': count,
+          'feed': feed,
         })
         as Map<String, dynamic>,
   );

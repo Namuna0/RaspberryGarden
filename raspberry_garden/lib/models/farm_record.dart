@@ -1,3 +1,5 @@
+import 'farm_work.dart';
+
 /// 農地1か所の記録（納屋・設置アイテム・敷地・栽培スペース・養牧スペース）。書かれていない欄は空。
 /// 中身（設置アイテム・栽培しているもの・繋養しているもの）は、サーバーが整えた文章のまま持つ。
 class FarmRecord {
@@ -70,9 +72,13 @@ class FarmRecords {
   final List<FarmRecord> farms;
 }
 
-/// 農地の画面で使う、自分の農地1か所（今の記録と、借地契約の納屋を借りられない理由）。
+/// 農地の画面で使う、自分の農地1か所（今の記録・できる作業と、借地契約の納屋を借りられない理由）。
 class OwnFarm {
-  const OwnFarm({required this.record, this.refusals = const {}});
+  const OwnFarm({
+    required this.record,
+    this.refusals = const {},
+    this.works = const [],
+  });
 
   factory OwnFarm.fromJson(Map<String, dynamic> json) => OwnFarm(
     record: FarmRecord.fromJson(json['record'] as Map<String, dynamic>),
@@ -81,12 +87,19 @@ class OwnFarm {
         if (l is Map<String, dynamic>)
           l['name'].toString(): l['refusal']?.toString() ?? '',
     },
+    works: [
+      for (final w in json['works'] as List? ?? const [])
+        if (w is Map<String, dynamic>) FarmWork.fromJson(w),
+    ],
   );
 
   final FarmRecord record;
 
   /// 納屋の名前ごとの、借りられない理由（借りられるなら空）。サーバーが条件を確かめたもの。
   final Map<String, String> refusals;
+
+  /// 農地の作業（今できないものも、理由つきで入る）。
+  final List<FarmWork> works;
 }
 
 /// 自分の農地。[message] は、まだ使えないときの案内（ふだんは空）。

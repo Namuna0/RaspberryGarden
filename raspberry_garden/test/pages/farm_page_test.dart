@@ -278,4 +278,124 @@ void main() {
     expect(find.text('契約する'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('作業は条件を見せ、数と使う食べ物を選んで送り、結果を窓で見せて読み直す', (tester) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final posted = <Map<String, Object?>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FarmPage(
+          session: AppSession(
+            api: ApiClient(
+              baseUrl: 'https://example.test',
+              apiKey: 'KEY',
+              httpClient: MockClient((req) async {
+                if (req.method == 'POST') {
+                  expect(req.url.path, '/api/farm/work');
+                  posted.add(jsonDecode(req.body) as Map<String, Object?>);
+                }
+                return http.Response.bytes(
+                  utf8.encode(
+                    jsonEncode(switch (req.url.path) {
+                      '/api/farm' => {
+                        'announcedAt': null,
+                        'farms': [_farm],
+                      },
+                      '/api/farm/mine' => {
+                        'farms': [
+                          {
+                            'record': {'name': 'ロロギナ農場', 'barn': '赤い屋根の納屋'},
+                            'works': posted.isNotEmpty
+                                ? []
+                                : [
+                                    {
+                                      'action': '収穫',
+                                      'item': 'にんじんの種',
+                                      'notes': '植え付け 2026-12-23',
+                                      'held': 2,
+                                      'refusal': 'あと1日（1季節）育つのを待つ必要があります。',
+                                      'detail': '【宣言条件】植え付けから1季節以上経過している事',
+                                    },
+                                    {
+                                      'action': '繋養',
+                                      'item': '豚',
+                                      'held': 3,
+                                      'owned': true,
+                                      'max': 2,
+                                      'detail': '【消費リソース】〈食べ物〉×2, 《飲み水》×1',
+                                      'feedCategory': '食べ物',
+                                      'feedCount': 2,
+                                      'feeds': [
+                                        {'name': 'にんにく', 'count': 3},
+                                        {'name': '小麦', 'count': 8},
+                                      ],
+                                    },
+                                  ],
+                          },
+                        ],
+                      },
+                      _ => {'ok': true, 'record': '●ロロギナ農場：《豚》×2　繋養'},
+                    }),
+                  ),
+                  200,
+                );
+              }),
+            ),
+            userId: 'U1',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('農地にあるもの'), findsOneWidget);
+    expect(find.text('にんじんの種×2'), findsOneWidget);
+    expect(find.text('豚×3'), findsOneWidget);
+
+    // 今できない作業は、理由だけを見せる
+    await tester.ensureVisible(find.text('収穫'));
+    await tester.tap(find.text('収穫'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('あと1日'), findsOneWidget);
+    expect(find.text('収穫を行う'), findsNothing);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('繋養'));
+    await tester.tap(find.text('繋養'));
+    await tester.pumpAndSettle();
+    // 使うものを選ぶまでは送れない。数を増やすと、足りないものは選べなくなる
+    await tester.tap(find.text('繋養を行う'));
+    await tester.tap(find.text('にんにく×3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('増やす'));
+    await tester.pumpAndSettle();
+    expect(find.text('2／2'), findsOneWidget);
+    expect(find.text('にんにく×3'), findsNothing);
+    await tester.tap(find.text('繋養を行う'));
+    await tester.pumpAndSettle();
+    expect(posted, isEmpty);
+    await tester.tap(find.text('小麦×8'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('繋養を行う'));
+    await tester.pumpAndSettle();
+    expect(posted, [
+      {
+        'appUserId': 'U1',
+        'farm': 'ロロギナ農場',
+        'action': '繋養',
+        'item': '豚',
+        'notes': '',
+        'count': 2,
+        'feed': '小麦',
+      },
+    ]);
+    expect(find.text('繋養：できました'), findsOneWidget);
+    expect(find.text('●ロロギナ農場：《豚》×2　繋養'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    expect(find.text('農地の作業'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
