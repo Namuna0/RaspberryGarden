@@ -19,7 +19,12 @@ class AdventureApi {
   /// 今宣言できることと、宣言に要る入力（チャンネルには何も出さない）。
   Future<AdventureChoices> choices({required String me}) async {
     final data =
-        await _api.get('/api/adventure/choices', query: {'me': me})
+        // スキルや所有品が多いほど時間がかかるので、ほかの読み込みより長く待つ
+        await _api.get(
+              '/api/adventure/choices',
+              query: {'me': me},
+              timeout: const Duration(seconds: 90),
+            )
             as Map<String, dynamic>;
     return AdventureChoices(
       message: data['message']?.toString() ?? '',

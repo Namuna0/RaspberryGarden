@@ -1183,7 +1183,7 @@ void main() {
       await _settle(tester, 3);
     }
     expect(server.choiceReads, 1);
-    final note = find.text('読み込めませんでした。右上から読み直せます。');
+    final note = find.textContaining('読み込めませんでした。右上から読み直せます。\n理由：');
     await tester.scrollUntilVisible(note, 200);
 
     server.choicesStatus = 200;

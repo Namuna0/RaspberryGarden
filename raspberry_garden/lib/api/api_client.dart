@@ -59,8 +59,16 @@ class ApiClient {
   Map<String, String> get _headers => {'X-API-KEY': apiKey};
 
   /// GET して、JSON を読んで返す。
-  Future<Object?> get(String path, {Map<String, Object>? query}) async {
-    final res = await _send(() => _http.get(_uri(path, query), headers: _headers));
+  /// [timeout] を渡すと、その要求だけ返事を待つ上限を変える（量の多い読み込みなど）。
+  Future<Object?> get(
+    String path, {
+    Map<String, Object>? query,
+    Duration? timeout,
+  }) async {
+    final res = await _send(
+      () => _http.get(_uri(path, query), headers: _headers),
+      timeout,
+    );
     return _decode(res);
   }
 
@@ -134,14 +142,18 @@ Map<String, dynamic>? _dataOf(http.Response res) {
 String _messageOf(http.Response res) {
   try {
     final data = jsonDecode(_textOf(res));
-    if (data is Map && data['message'] is String) return data['message'] as String;
+    if (data is Map && data['message'] is String)
+      return data['message'] as String;
   } catch (_) {}
   return switch (res.statusCode) {
     // サーバーの APP_API_KEY と、ビルドのときに --dart-define で渡した APP_API_KEY が違う。
-    401 => '接続のキーが合いません（401）。アプリのビルドに使った APP_API_KEY と、サーバーの APP_API_KEY を確かめてください。',
+    401 =>
+      '接続のキーが合いません（401）。アプリのビルドに使った APP_API_KEY と、サーバーの APP_API_KEY を確かめてください。',
     // 古いサーバーで、アプリの新しい機能の窓口がまだ無い。
     404 => 'サーバーがこの機能に対応していません（404）。サーバー（Bot）を最新にしてください。',
-    502 || 503 || 504 => 'サーバーが動いていないか、起動中です（${res.statusCode}）。時間をおいて、もう一度お試しください。',
+    502 ||
+    503 ||
+    504 => 'サーバーが動いていないか、起動中です（${res.statusCode}）。時間をおいて、もう一度お試しください。',
     _ => '通信に失敗しました（${res.statusCode}）',
   };
 }
