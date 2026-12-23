@@ -102,6 +102,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// 宣言できることを読めなかった時刻とエリア（読めていれば null）。
   (DateTime, String)? _choicesFailed;
 
+  /// 宣言できることを読めなかった理由（利用者に見せてよい文章。分からなければ空）。
+  String _choicesError = '';
+
   /// 読めなかったとき、自動で読み直すまでの間（数秒ごとの更新のたびに読み直すと、表示がちらつく）。
   static const _choicesRetry = Duration(seconds: 30);
 
@@ -268,6 +271,7 @@ class _AdventurePageState extends State<AdventurePage>
       });
     } catch (e) {
       _choicesFailed = (DateTime.now(), status.area.name);
+      _choicesError = e is ApiException ? e.message : '';
       debugPrint('adventure choices error: $e');
     } finally {
       _loadingChoices = false;
@@ -1282,7 +1286,12 @@ class _AdventurePageState extends State<AdventurePage>
     final choices = _choices;
     if (!mounted) return null;
     if (choices == null) {
-      _notice('宣言できることを読み込めませんでした。少し待ってから、もう一度お試しください。');
+      _notice(
+        [
+          '宣言できることを読み込めませんでした。少し待ってから、もう一度お試しください。',
+          if (_choicesError.isNotEmpty) '理由：$_choicesError',
+        ].join('\n'),
+      );
       return null;
     }
     return _asChoices(choices);
@@ -1574,7 +1583,7 @@ class _AdventurePageState extends State<AdventurePage>
                   if (c.kind == 'recipe') c,
               ],
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
-              message: _choices?.message ?? '',
+              message: _choices?.message ?? _choicesError,
               loaded: _choices != null,
               loading: _loadingChoices,
               busy: busy,
@@ -1711,7 +1720,12 @@ class _DeclarationCard extends StatelessWidget {
         ),
     ];
     final note = !loaded
-        ? (loading ? '読み込んでいます…' : '読み込めませんでした。右上から読み直せます。')
+        ? (loading
+              ? '読み込んでいます…'
+              : [
+                  '読み込めませんでした。右上から読み直せます。',
+                  if (message.isNotEmpty) '理由：$message',
+                ].join('\n'))
         : message.isNotEmpty
         ? message
         : groups.isEmpty
