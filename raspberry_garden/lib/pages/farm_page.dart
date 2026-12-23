@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
+import '../models/character_growth.dart';
+import '../models/farm_record.dart';
 import '../models/farm_status.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
@@ -8,6 +12,8 @@ import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/adventure/log_slide_page.dart';
 import '../widgets/battle/battle_controls.dart';
+import '../widgets/character/sheet_parts.dart';
+import '../widgets/farm/farm_record_card.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
@@ -33,6 +39,11 @@ class FarmPage extends StatefulWidget {
 
 class _FarmPageState extends State<FarmPage> {
   FarmStatus? _status;
+
+  /// 自分の農地。未ログイン・読めなかったときは null（[_ownError] に理由）。
+  OwnFarms? _own;
+  String _ownError = '';
+  bool _leasing = false;
   String? _error;
   bool _loading = false;
 
@@ -61,8 +72,19 @@ class _FarmPageState extends State<FarmPage> {
       _error = null;
     });
     try {
-      final status = await widget.session.farm.status();
+      final (status, _) = await (widget.session.farm.status(), _loadOwn()).wait;
       if (mounted) setState(() => _status = status);
+    } on ParallelWaitError<
+      (FarmStatus?, void),
+      (AsyncError?, AsyncError?)
+    > catch (e) {
+      final error = e.errors.$1?.error;
+      debugPrint('farm load error: $error');
+      if (mounted) {
+        setState(
+          () => _error = error is ApiException ? error.message : '通信できませんでした',
+        );
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -71,6 +93,70 @@ class _FarmPageState extends State<FarmPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// 自分の農地を読む。読めなくても、農地の説明は見せる。
+  Future<void> _loadOwn() async {
+    OwnFarms? own;
+    var error = '';
+    try {
+      own = await widget.session.farm.mine(me: widget.session.userId);
+      error = own.message;
+    } on ApiException catch (e) {
+      error = e.statusCode == 409 ? 'ログインすると、自分の農地が見られます。' : e.message;
+    } catch (e) {
+      debugPrint('own farm load error: $e');
+      error = '自分の農地を読めませんでした。';
+    }
+    if (!mounted) return;
+    setState(() {
+      _own = own;
+      _ownError = error;
+    });
+  }
+
+  /// 納屋を借りる。元に戻せないので確かめてから送り、結果を必ず窓で見せる。
+  Future<void> _lease(
+    FarmArea farm,
+    ({String name, String condition}) lease,
+  ) async {
+    if (_leasing) return;
+    final old = _own?.of(farm.name)?.record.barn ?? '';
+    final ok = await confirmAction(
+      context,
+      title: '借地契約',
+      body: [
+        '${farm.name}の《${lease.name}》を借ります。',
+        if (lease.condition.isNotEmpty) '条件：${lease.condition}',
+        if (old.isNotEmpty) '今の《$old》は破棄され、元に戻せません。',
+      ].join('\n'),
+      action: '契約する',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _leasing = true);
+    CharacterRunResult result;
+    try {
+      result = await widget.session.farm.lease(
+        appUserId: widget.session.userId,
+        farm: farm.name,
+        barn: lease.name,
+      );
+    } on ApiException catch (e) {
+      result = CharacterRunResult(ok: false, message: e.message);
+    } catch (e) {
+      debugPrint('farm lease error: $e');
+      result = const CharacterRunResult(ok: false, message: '送信できませんでした。');
+    }
+    if (!mounted) return;
+    setState(() => _leasing = false);
+    await showRunResult(
+      context,
+      title: '借地契約',
+      ok: result.ok,
+      message: result.message,
+      record: result.record,
+    );
+    if (mounted) await _loadOwn();
   }
 
   @override
@@ -178,6 +264,7 @@ class _FarmPageState extends State<FarmPage> {
     final season = farm.season;
     final climates = farm.categories.where((c) => c != '農地エリア');
     final notices = _notices(status);
+    final own = _own?.of(farm.name);
     // 冒険の画面と同じ並び：エリアの絵・情報・説明・施設
     return RefreshIndicator(
       color: AppColors.raspberry,
@@ -204,6 +291,13 @@ class _FarmPageState extends State<FarmPage> {
           if (notices.isNotEmpty) ...[
             const SizedBox(height: 10),
             InfoCard(text: notices.join('\n')),
+          ],
+          if (own != null) ...[
+            const SizedBox(height: 14),
+            FarmRecordCard(record: own.record, title: '自分の農地'),
+          ] else if (_ownError.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            InfoCard(text: _ownError),
           ],
           if (season != null) ...[
             const SizedBox(height: 14),
@@ -240,7 +334,12 @@ class _FarmPageState extends State<FarmPage> {
           ],
           if (farm.leases.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _LeaseCard(leases: farm.leases),
+            _LeaseCard(
+              leases: farm.leases,
+              refusals: own?.refusals ?? const {},
+              busy: _leasing,
+              onLease: (l) => _lease(farm, l),
+            ),
           ],
         ],
       ),
@@ -320,9 +419,19 @@ class _FarmPicker extends StatelessWidget {
 
 /// 借地契約の納屋と、得るための条件。冒険の画面の施設と同じ枠で並べる。
 class _LeaseCard extends StatelessWidget {
-  const _LeaseCard({required this.leases});
+  const _LeaseCard({
+    required this.leases,
+    required this.refusals,
+    required this.busy,
+    required this.onLease,
+  });
 
   final List<({String name, String condition})> leases;
+
+  /// 納屋ごとの、借りられない理由（借りられるなら空。自分の農地を読めていないときは何も無い）。
+  final Map<String, String> refusals;
+  final bool busy;
+  final ValueChanged<({String name, String condition})> onLease;
 
   @override
   Widget build(BuildContext context) => AreaCard(
@@ -347,6 +456,28 @@ class _LeaseCard extends StatelessWidget {
                       color: AppColors.inkSoft,
                     ),
                   ),
+                ),
+              if (refusals[l.name] case final refusal?)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: refusal.isEmpty
+                      ? TextButton(
+                          onPressed: busy ? null : () => onLease(l),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.raspberry,
+                          ),
+                          child: const Text('契約する'),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(left: 36, top: 2),
+                          child: Text(
+                            refusal,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.raspberry,
+                            ),
+                          ),
+                        ),
                 ),
             ],
           ),

@@ -172,20 +172,6 @@ class CharacterApi {
     return FarmRecords.fromJson(data);
   }
 
-  /// 農地1か所の記録を書き直す。サーバーが ?set farm で記録し、その表示を返す。
-  Future<CharacterRunResult> saveFarmRecord({
-    required String appUserId,
-    required FarmRecord record,
-  }) async {
-    final data =
-        await _api.post('/api/character/farm', {
-              'appUserId': appUserId,
-              'text': record.toText(),
-            })
-            as Map<String, dynamic>;
-    return CharacterRunResult.fromJson(data);
-  }
-
   /// 装備の設定（?set eqppage など）を送る。結果の案内はいつものチャットに出る。
   Future<void> command({
     required String message,

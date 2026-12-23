@@ -6,13 +6,13 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/character/character_login_form.dart';
-import '../widgets/character/farm_record_sheet.dart';
+import '../widgets/farm/farm_record_card.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
 /// キャラクター記録の「農地記録」。農地ごとに、納屋・設置アイテム・敷地・栽培スペース・養牧スペースを見せる。
-/// 鉛筆を押すと、その農地の記録を書き直せる。
+/// 記録は農地の画面での行動でサーバーが付けるもので、ここでは見るだけ（自由に書き換えられない）。
 class FarmRecordPage extends StatefulWidget {
   const FarmRecordPage({
     super.key,
@@ -82,16 +82,6 @@ class _FarmRecordPageState extends State<FarmRecordPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Future<void> _edit(FarmRecord record) async {
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => FarmRecordSheet(session: widget.session, record: record),
-    );
-    if (saved == true && mounted) await _load();
   }
 
   @override
@@ -168,147 +158,10 @@ class _FarmRecordPageState extends State<FarmRecordPage> {
           ),
           for (final farm in records.farms) ...[
             const SizedBox(height: 12),
-            _FarmCard(record: farm, onEdit: () => _edit(farm)),
+            FarmRecordCard(record: farm),
           ],
         ],
       ),
     );
-  }
-}
-
-/// 農地1か所の記録。まだ何も書いていない農地は、見出しと案内だけにする。
-class _FarmCard extends StatelessWidget {
-  const _FarmCard({required this.record, required this.onEdit});
-
-  final FarmRecord record;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) => AreaCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionTitle(
-          icon: Icons.grass_rounded,
-          title: record.name,
-          trailing: IconButton(
-            tooltip: '${record.name}の記録を書く',
-            visualDensity: VisualDensity.compact,
-            onPressed: onEdit,
-            icon: Icon(
-              Icons.edit_rounded,
-              size: 18,
-              color: AppColors.raspberry,
-            ),
-          ),
-        ),
-        if (record.isEmpty)
-          Text(
-            'まだ記録がありません',
-            style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5),
-          )
-        else ...[
-          _row('納屋', record.barn),
-          _row('設置アイテム', record.placed),
-          _row('敷地', record.lot, gauge: true),
-          _row('栽培スペース', record.crop, gauge: true, contents: record.crops),
-          _row(
-            '養牧スペース',
-            record.pasture,
-            gauge: true,
-            contents: record.livestock,
-          ),
-        ],
-      ],
-    ),
-  );
-
-  Widget _row(
-    String label,
-    String value, {
-    bool gauge = false,
-    String contents = '',
-  }) {
-    final ratio = gauge ? _ratio(value) : null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 96,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: AppColors.raspberry,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  value.isEmpty ? '—' : value,
-                  style: TextStyle(
-                    color: value.isEmpty ? AppColors.inkSoft : AppColors.ink,
-                    fontSize: 13.5,
-                    fontWeight: gauge ? FontWeight.bold : FontWeight.normal,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (ratio != null) ...[
-            const SizedBox(height: 5),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 5,
-                color: AppColors.raspberry,
-                backgroundColor: AppColors.blush,
-              ),
-            ),
-          ],
-          if (contents.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final item in contents.split('\n'))
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.blush),
-                    ),
-                    child: Text(
-                      item,
-                      style: TextStyle(color: AppColors.ink, fontSize: 12.5),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// 「2/6」の割合。書かれていない・全体が0のときは null（棒を出さない）。
-  static double? _ratio(String space) {
-    final parts = space.split('/').map(int.tryParse).toList();
-    if (parts case [final used?, final total?] when total > 0) {
-      return (used / total).clamp(0, 1).toDouble();
-    }
-    return null;
   }
 }

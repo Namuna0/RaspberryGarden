@@ -50,18 +50,6 @@ class FarmRecord {
     pasture,
     livestock,
   ].every((v) => v.isEmpty);
-
-  /// サーバーへ送る、農地記録の文章（チャットの ?set farm と同じ書き方）。
-  String toText() {
-    String space(String used, String contents) =>
-        contents.isEmpty ? used : '$used\n$contents';
-    return '●$name\n'
-        '【納屋】$barn\n'
-        '【設置アイテム】$placed\n'
-        '【敷地】$lot\n'
-        '【栽培スペース】${space(crop, crops)}\n'
-        '【養牧スペース】${space(pasture, livestock)}';
-  }
 }
 
 /// キャラクターの農地記録。[message] は、まだ使えないときの案内（ふだんは空）。
@@ -80,4 +68,42 @@ class FarmRecords {
   final String name;
   final String message;
   final List<FarmRecord> farms;
+}
+
+/// 農地の画面で使う、自分の農地1か所（今の記録と、借地契約の納屋を借りられない理由）。
+class OwnFarm {
+  const OwnFarm({required this.record, this.refusals = const {}});
+
+  factory OwnFarm.fromJson(Map<String, dynamic> json) => OwnFarm(
+    record: FarmRecord.fromJson(json['record'] as Map<String, dynamic>),
+    refusals: {
+      for (final l in json['leases'] as List? ?? const [])
+        if (l is Map<String, dynamic>)
+          l['name'].toString(): l['refusal']?.toString() ?? '',
+    },
+  );
+
+  final FarmRecord record;
+
+  /// 納屋の名前ごとの、借りられない理由（借りられるなら空）。サーバーが条件を確かめたもの。
+  final Map<String, String> refusals;
+}
+
+/// 自分の農地。[message] は、まだ使えないときの案内（ふだんは空）。
+class OwnFarms {
+  const OwnFarms({this.message = '', this.farms = const []});
+
+  factory OwnFarms.fromJson(Map<String, dynamic> json) => OwnFarms(
+    message: json['message']?.toString() ?? '',
+    farms: [
+      for (final f in json['farms'] as List? ?? const [])
+        if (f is Map<String, dynamic>) OwnFarm.fromJson(f),
+    ],
+  );
+
+  final String message;
+  final List<OwnFarm> farms;
+
+  OwnFarm? of(String farm) =>
+      farms.where((f) => f.record.name == farm).firstOrNull;
 }

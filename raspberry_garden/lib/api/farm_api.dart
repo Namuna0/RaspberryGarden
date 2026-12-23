@@ -1,3 +1,5 @@
+import '../models/character_growth.dart';
+import '../models/farm_record.dart';
 import '../models/farm_status.dart';
 import 'adventure_api.dart';
 import 'api_client.dart';
@@ -10,6 +12,25 @@ class FarmApi {
 
   Future<FarmStatus> status() async =>
       FarmStatus.fromJson(await _api.get('/api/farm') as Map<String, dynamic>);
+
+  /// 自分の農地の記録と、納屋を借りられるか。
+  Future<OwnFarms> mine({required String me}) async => OwnFarms.fromJson(
+    await _api.get('/api/farm/mine', query: {'me': me}) as Map<String, dynamic>,
+  );
+
+  /// 借地契約の納屋を借りる。条件の確認・支払い・記録はサーバーが行い、その表示を返す。
+  Future<CharacterRunResult> lease({
+    required String appUserId,
+    required String farm,
+    required String barn,
+  }) async => CharacterRunResult.fromJson(
+    await _api.post('/api/farm/lease', {
+          'appUserId': appUserId,
+          'farm': farm,
+          'barn': barn,
+        })
+        as Map<String, dynamic>,
+  );
 
   /// 農地 [farm] のスレッドの最近の発言（古い順）。
   Future<AdventureLog> log({required String me, required String farm}) async =>

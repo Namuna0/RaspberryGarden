@@ -33,6 +33,9 @@ Widget _page(Object? Function() body, {int status = 200}) => MaterialApp(
         baseUrl: 'https://example.test',
         apiKey: 'KEY',
         httpClient: MockClient((req) async {
+          if (req.url.path == '/api/farm/mine') {
+            return http.Response.bytes(utf8.encode('{"message":""}'), 409);
+          }
           expect('${req.method} ${req.url.path}', 'GET /api/farm');
           return http.Response.bytes(
             utf8.encode(jsonEncode(body())),
@@ -195,5 +198,84 @@ void main() {
     await tester.pumpWidget(_page(() => {'message': 'だめ'}, status: 500));
     await tester.pumpAndSettle();
     expect(find.text('読み直す'), findsOneWidget);
+  });
+
+  testWidgets('条件を満たす納屋だけ契約でき、確かめてから送って結果を窓で見せる', (tester) async {
+    Map<String, Object?>? posted;
+    var barn = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FarmPage(
+          session: AppSession(
+            api: ApiClient(
+              baseUrl: 'https://example.test',
+              apiKey: 'KEY',
+              httpClient: MockClient((req) async {
+                if (req.url.path == '/api/farm/lease') {
+                  posted = jsonDecode(req.body) as Map<String, Object?>;
+                  barn = '簡素な掘立小屋';
+                }
+                return http.Response.bytes(
+                  utf8.encode(
+                    jsonEncode(switch (req.url.path) {
+                      '/api/farm' => {
+                        'announcedAt': null,
+                        'farms': [_farm],
+                      },
+                      '/api/farm/mine' => {
+                        'name': 'ゾルファ',
+                        'message': '',
+                        'farms': [
+                          {
+                            'record': {'name': 'ロロギナ農場', 'barn': barn},
+                            'leases': [
+                              {
+                                'name': '簡素な掘立小屋',
+                                'refusal': barn.isEmpty ? '' : '契約中です。',
+                              },
+                              {
+                                'name': '石囲いの放牧小屋',
+                                'refusal': '契約の条件が登録されていないため、契約できません。',
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      _ => {'ok': true, 'message': '', 'record': '?coin -12'},
+                    }),
+                  ),
+                  200,
+                );
+              }),
+            ),
+            userId: 'U1',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('自分の農地'), 200, scrollable: list);
+    expect(find.text('まだ記録がありません'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('条件が登録されていない'),
+      200,
+      scrollable: list,
+    );
+    expect(find.text('契約する'), findsOneWidget);
+    await tester.tap(find.text('契約する'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('条件：12ジルダ'), findsOneWidget);
+    expect(posted, isNull);
+    await tester.tap(find.text('契約する').last);
+    await tester.pumpAndSettle();
+    expect(posted, {'appUserId': 'U1', 'farm': 'ロロギナ農場', 'barn': '簡素な掘立小屋'});
+    expect(find.text('借地契約：できました'), findsOneWidget);
+    expect(find.text('?coin -12'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    expect(find.text('契約中です。'), findsOneWidget);
+    expect(find.text('契約する'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -8,7 +8,6 @@ import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/farm_record_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
-import 'package:raspberry_garden/widgets/character/farm_record_sheet.dart';
 
 const _farm = {
   'name': 'ロロギナ農場',
@@ -69,65 +68,9 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
+    // 記録は農地での行動で付くもの。ここでは自由に書き換えられない
+    expect(find.byType(IconButton), findsNothing);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('書き直して送り、結果を窓で見せる。断られたら書いた内容を残す', (tester) async {
-    final posted = <Map<String, dynamic>>[];
-    var ok = false;
-    var reads = 0;
-    await tester.pumpWidget(
-      _page((req) {
-        expect(req.url.path, '/api/character/farm');
-        if (req.method == 'GET') {
-          reads++;
-          return _json({
-            'name': 'ゾルファ',
-            'farms': [_farm],
-          });
-        }
-        posted.add(jsonDecode(req.body) as Map<String, dynamic>);
-        return _json({
-          'ok': ok,
-          'message': ok ? '' : '敷地の数が正しくありません。',
-          'record': ok ? '●ロロギナ農場' : '',
-        });
-      }),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('ロロギナ農場の記録を書く'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('farm-record-敷地')), '9/2');
-    Future<void> save() async {
-      await tester.ensureVisible(find.text('記録する'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('記録する'));
-      await tester.pumpAndSettle();
-    }
-
-    await save();
-    expect(find.text('農地記録：できませんでした'), findsOneWidget);
-    expect(find.text('敷地の数が正しくありません。'), findsOneWidget);
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
-    expect(find.byType(FarmRecordSheet), findsOneWidget);
-    expect(find.text('9/2'), findsOneWidget);
-    expect(reads, 1);
-
-    ok = true;
-    await tester.enterText(find.byKey(const ValueKey('farm-record-敷地')), '1/2');
-    await save();
-    expect(find.text('農地記録：できました'), findsOneWidget);
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
-    expect(find.byType(FarmRecordSheet), findsNothing);
-    expect(reads, 2);
-    expect(posted.last, {
-      'appUserId': 'U1',
-      'text':
-          '●ロロギナ農場\n【納屋】簡素な掘立小屋\n【設置アイテム】《プランター》\n【敷地】1/2\n'
-          '【栽培スペース】6/6\nミステリーパンプキンの種×3\nソワンカの種×3\n【養牧スペース】',
-    });
   });
 
   testWidgets('表がまだ無いときは案内を出し、未ログインならログインの入力を出す', (tester) async {
