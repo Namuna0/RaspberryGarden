@@ -11,6 +11,7 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
+import '../widgets/adventure/food_set_sheet.dart';
 import '../widgets/battle/battle_controls.dart';
 import 'battle_page.dart';
 import '../widgets/battle/battle_field.dart';
@@ -540,7 +541,13 @@ class _AdventurePageState extends State<AdventurePage>
   /// 採取は、先に続けて宣言する回数（今日の残り回数まで）を選んでもらい、確認のあと、その回数だけ続けて宣言する。
   /// 途中で宣言できなくなったら（回数を使い切った・ジルダが足りないなど）そこで止め、結果はまとめて窓で見せる。
   /// 宣言の一覧で選んだものを宣言する。レシピ書の入口なら、そのレシピ書を開いたところから始める。
+  /// 「セット効果」なら、内容の一覧を開いて選んだものを宣言する。
   Future<void> _chooseDeclaration(String value) async {
+    if (value == _foodSetValue) {
+      final set = await showFoodSets(context, _choices?.foodSets ?? const []);
+      if (set != null && mounted) await _declare(set.label);
+      return;
+    }
     final book = readRecipeBookValue(value);
     return book == null ? _declare(value) : _declare(book.$1, book: book.$2);
   }
@@ -654,7 +661,8 @@ class _AdventurePageState extends State<AdventurePage>
         if (text == null || !mounted) return;
         preview = text;
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
-        if (!quick) {
+        // （食事セット効果は1日に1回なので、聞かない）
+        if (!quick && info.kind != 'mealSet') {
           final need = AdventureNeed(
             kind: 'craftCount',
             title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
@@ -1636,6 +1644,7 @@ class _AdventurePageState extends State<AdventurePage>
                     in _choices?.choices ?? const <AdventureDeclaration>[])
                   if (c.kind == 'recipe') c,
               ],
+              foodSets: _choices?.foodSets.isNotEmpty ?? false,
               message: _choices?.message ?? '',
               loaded: _choices != null,
               loading: _loadingChoices,
@@ -1685,12 +1694,17 @@ class _AdventurePageState extends State<AdventurePage>
     return [
       for (final (i, c) in choices.choices.indexed)
         // 移動は、施設の行き先から宣言する
+        // 食事セット効果は、「セット効果」の入口から宣言する
         if (!covered.contains(c.label) &&
+            c.kind != 'mealSet' &&
             !(c.area && c.label.startsWith('移動・')))
           all[i],
     ];
   }
 }
+
+/// 宣言できることの一覧の「セット効果」の値（内容の一覧を開く）。
+const _foodSetValue = '\u0000foodSets';
 
 /// 宣言できること（施設のボタンで扱わないもの。おもに自分のスキル）。押すと ?dec 行動名 を送る。
 class _DeclarationCard extends StatelessWidget {
@@ -1699,6 +1713,7 @@ class _DeclarationCard extends StatelessWidget {
     required this.choices,
     this.items = const {},
     this.recipes = const [],
+    this.foodSets = false,
     required this.message,
     required this.loaded,
     required this.loading,
@@ -1715,6 +1730,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// レシピを使う製作（レシピ書ごとに入口を出す）。
   final List<AdventureDeclaration> recipes;
+
+  /// 食事の「セット効果」の入口を出すか。
+  final bool foodSets;
   final String message;
   final bool loaded;
   final bool loading;
@@ -1755,6 +1773,12 @@ class _DeclarationCard extends StatelessWidget {
                       : '《$b》',
                 ),
           ],
+        ),
+      if (foodSets)
+        const AdventureChoiceGroup(
+          kind: AdventureChoiceKind.foodSet,
+          title: '食事',
+          choices: [AdventureChoice(value: _foodSetValue, title: 'セット効果')],
         ),
     ];
     final note = !loaded
@@ -2347,6 +2371,11 @@ class _PartyCard extends StatelessWidget {
         const Color(0xFFB07A52),
         Icons.menu_book_rounded,
         'レシピ書を開いて、作るものを選ぶ',
+      ),
+      AdventureChoiceKind.foodSet => (
+        foodSetColor,
+        Icons.bakery_dining_rounded,
+        '持っている食べ物をまとめて食べる（1日1回）',
       ),
     };
 

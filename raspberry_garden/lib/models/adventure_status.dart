@@ -346,6 +346,38 @@ class AdventureDestination {
   final String value;
 }
 
+/// レシピ不要の食事セット効果1つ（持っている食べ物をまとめて食べる）。
+class FoodSet {
+  const FoodSet({
+    required this.label,
+    required this.name,
+    this.requirement = '',
+    this.effect = '',
+    this.reason = '',
+  });
+
+  factory FoodSet.fromJson(Map<String, dynamic> json) => FoodSet(
+    label: json['label']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    requirement: json['requirement']?.toString() ?? '',
+    effect: json['effect']?.toString() ?? '',
+    reason: json['reason']?.toString() ?? '',
+  );
+
+  /// 宣言する行動の名前。
+  final String label;
+  final String name;
+
+  /// 必要な食べ物の種類と、合計グレード。
+  final String requirement;
+  final String effect;
+
+  /// 今は選べない理由。選べるなら空。
+  final String reason;
+
+  bool get available => reason.isEmpty;
+}
+
 /// 宣言できる手段のまとまり（宿泊・お店・進行・移動・採取・捕獲・スキル）。
 enum AdventureChoiceKind {
   lodging,
@@ -357,6 +389,7 @@ enum AdventureChoiceKind {
   skill,
   item,
   recipe,
+  foodSet,
 }
 
 /// 宣言できる手段の1つ。value は ?s に渡す番号。

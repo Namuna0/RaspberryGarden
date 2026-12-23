@@ -34,6 +34,10 @@ class AdventureApi {
         for (final c in data['choices'] as List<dynamic>? ?? [])
           AdventureDeclaration.fromJson(c as Map<String, dynamic>),
       ],
+      foodSets: [
+        for (final s in data['foodSets'] as List<dynamic>? ?? [])
+          if (s is Map<String, dynamic>) FoodSet.fromJson(s),
+      ],
     );
   }
 
@@ -99,12 +103,14 @@ class AdventureLog {
 
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
 /// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
+/// foodSets はレシピ不要の食事セット効果の全部（今は選べないものも、理由つきで入る）。
 /// gatherLeft は今日の採取の残り回数（サーバーが数えていなければ null）。gatherLimit は1日の採取回数の上限。
 class AdventureChoices {
   const AdventureChoices({
     required this.choices,
     this.message = '',
     this.unavailable = const {},
+    this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
   });
@@ -112,6 +118,7 @@ class AdventureChoices {
   final List<AdventureDeclaration> choices;
   final String message;
   final Map<String, String> unavailable;
+  final List<FoodSet> foodSets;
   final int? gatherLeft;
   final int gatherLimit;
 }
