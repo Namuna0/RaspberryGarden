@@ -6,6 +6,7 @@ import '../api/character_api.dart';
 import '../api/character_creation_api.dart';
 import '../api/chat_api.dart';
 import '../api/database_api.dart';
+import '../api/farm_api.dart';
 
 /// アプリ全体で共有する接続先と利用者（この端末の ID）。起動時に一度だけ作る。
 class AppSession {
@@ -16,6 +17,7 @@ class AppSession {
         character = CharacterApi(api),
         adventure = AdventureApi(api),
         areaMap = AreaMapApi(api),
+        farm = FarmApi(api),
         creation = CharacterCreationApi(api);
 
   final ApiClient api;
@@ -29,5 +31,6 @@ class AppSession {
   final CharacterApi character;
   final AdventureApi adventure;
   final AreaMapApi areaMap;
+  final FarmApi farm;
   final CharacterCreationApi creation;
 }

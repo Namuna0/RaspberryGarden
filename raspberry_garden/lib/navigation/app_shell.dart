@@ -10,6 +10,7 @@ import '../pages/character_creation_page.dart';
 import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
+import '../pages/farm_page.dart';
 import '../pages/home_page.dart';
 import '../pages/placeholder_page.dart';
 import '../pages/rules_page.dart';
@@ -181,9 +182,9 @@ class _AppShellState extends State<AppShell>
         onOpenMenu: _open,
         subHeader: _statusTabs(section),
       ),
-      AppSection.farm => PlaceholderPage(
-        title: section.label,
-        icon: section.icon,
+      AppSection.farm => FarmPage(
+        session: session,
+        active: active,
         onOpenMenu: _open,
       ),
       AppSection.rules => RulesPage(onOpenMenu: _open),

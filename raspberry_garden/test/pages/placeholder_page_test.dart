@@ -33,7 +33,6 @@ void main() {
     AppSection.achievement,
     AppSection.farmRecord,
     AppSection.housingRecord,
-    AppSection.farm,
   ]) {
     testWidgets('${section.label}：仮の画面で、見出しと準備中を出す', (tester) async {
       var menu = 0;
