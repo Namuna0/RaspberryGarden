@@ -9,6 +9,7 @@ import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
+import 'package:raspberry_garden/widgets/adventure/area_parts.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/widgets/data/data_card.dart';
 import 'package:raspberry_garden/session/app_session.dart';

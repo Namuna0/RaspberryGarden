@@ -11,10 +11,10 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
+import '../widgets/adventure/area_parts.dart';
 import '../widgets/adventure/food_set_sheet.dart';
 import '../widgets/battle/battle_controls.dart';
 import 'battle_page.dart';
-import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
@@ -1527,11 +1527,11 @@ class _AdventurePageState extends State<AdventurePage>
       return ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
-          _Card(
+          AreaCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionTitle(
+                const SectionTitle(
                   icon: Icons.favorite_rounded,
                   title: '冒険に出かけましょう',
                 ),
@@ -1573,18 +1573,27 @@ class _AdventurePageState extends State<AdventurePage>
         padding: const EdgeInsets.only(bottom: 20),
         children: [
           // ログを出しているあいだも、エリアの絵は残す（上半分はこの絵から始まる）
-          AreaHero(area: area, character: status.name),
+          AreaHero(
+            name: area.name,
+            region: area.region,
+            mark: area.name.isEmpty
+                ? null
+                : area.town
+                ? (icon: Icons.storefront_rounded, label: '町', filled: true)
+                : (icon: Icons.forest_rounded, label: 'フィールド', filled: false),
+            note: status.name.isEmpty ? '' : '✿ ${status.name} が滞在中',
+          ),
           if (_error != null) ...[
             const SizedBox(height: 10),
             _ErrorCard(message: _error!, onRetry: _refresh),
           ],
           if (area.rules.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _AreaRulesCard(rules: area.rules),
+            AreaRulesCard(rules: area.rules),
           ],
           if (area.flavor.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _FlavorCard(text: area.flavor),
+            AreaFlavorCard(text: area.flavor),
           ],
           // 戦闘・宣言の途中など、今の状態の知らせ
           if (status.battle) ...[
@@ -1790,11 +1799,11 @@ class _DeclarationCard extends StatelessWidget {
         : groups.isEmpty
         ? '今宣言できるスキルはありません。'
         : '';
-    return _Card(
+    return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(
+          SectionTitle(
             icon: Icons.auto_awesome_rounded,
             title: '宣言できること',
             trailing: loading || busy
@@ -1886,11 +1895,11 @@ class _CommonShopCard extends StatelessWidget {
   final void Function(AdventureFacility facility, String action) onInfo;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(icon: Icons.storefront_rounded, title: '共通商店'),
+        const SectionTitle(icon: Icons.storefront_rounded, title: '共通商店'),
         const SizedBox(height: 4),
         Text(
           '町エリアなら何処でも利用できるお店です。',
@@ -1911,240 +1920,6 @@ class _CommonShopCard extends StatelessWidget {
           ],
       ],
     ),
-  );
-}
-
-/// エリアの大きな絵。地方と「町」の印、エリアの名前を重ねる。
-class AreaHero extends StatelessWidget {
-  const AreaHero({super.key, required this.area, this.character = ''});
-
-  final AdventureArea area;
-  final String character;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = area.name.isEmpty ? '現在地が未登録です' : area.name;
-    return Container(
-      height: 232,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.raspberry.withValues(alpha: 0.22),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            AreaPicture(area: area.name),
-            // 下に向かって、ローズ色にとける
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, 0.45, 1],
-                  colors: [
-                    Colors.white.withValues(alpha: 0.05),
-                    AppColors.raspberry.withValues(alpha: 0.10),
-                    AppColors.ink.withValues(alpha: 0.78),
-                  ],
-                ),
-              ),
-            ),
-            const Positioned(top: 18, right: 22, child: _Sparkle(size: 18)),
-            const Positioned(top: 46, right: 52, child: _Sparkle(size: 11)),
-            const Positioned(top: 30, right: 82, child: _Sparkle(size: 8)),
-            Positioned(
-              top: 14,
-              left: 14,
-              right: 100,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (area.region.isNotEmpty)
-                    _HeroChip(icon: Icons.place_rounded, label: area.region),
-                  if (area.name.isNotEmpty)
-                    area.town
-                        ? const _HeroChip(
-                            icon: Icons.storefront_rounded,
-                            label: '町',
-                            filled: true,
-                          )
-                        : const _HeroChip(
-                            icon: Icons.forest_rounded,
-                            label: 'フィールド',
-                          ),
-                ],
-              ),
-            ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      height: 1.25,
-                      shadows: [
-                        Shadow(color: Color(0x996B3449), blurRadius: 10),
-                      ],
-                    ),
-                  ),
-                  if (character.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '✿ $character が滞在中',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        shadows: const [
-                          Shadow(color: Color(0x996B3449), blurRadius: 6),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Sparkle extends StatelessWidget {
-  const _Sparkle({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Icon(
-    Icons.auto_awesome,
-    size: size,
-    color: Colors.white.withValues(alpha: 0.9),
-    shadows: [
-      Shadow(
-        color: AppColors.raspberryLight.withValues(alpha: 0.9),
-        blurRadius: 8,
-      ),
-    ],
-  );
-}
-
-class _HeroChip extends StatelessWidget {
-  const _HeroChip({
-    required this.icon,
-    required this.label,
-    this.filled = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = filled ? AppColors.onAccent : AppColors.raspberry;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        gradient: filled ? AppColors.gradient : null,
-        color: filled ? null : Colors.white.withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white, width: 1.2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: filled ? AppColors.onAccent : AppColors.ink,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-    decoration: descriptionCard(radius: 24),
-    child: child,
-  );
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.title,
-    this.color,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-
-  /// 印の色（無ければ、スキンのボタンの色）。
-  final Color? color;
-  Color get _color => color ?? AppColors.raspberry;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: _color.withValues(alpha: 0.16),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, size: 17, color: _color),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: AppColors.ink,
-          ),
-        ),
-      ),
-      ?trailing,
-    ],
   );
 }
 
@@ -2233,11 +2008,11 @@ class _PartyCard extends StatelessWidget {
         : party.members.isEmpty
         ? 'パーティーを結成する'
         : 'パーティーに参加する';
-    return _Card(
+    return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(
+          SectionTitle(
             icon: Icons.groups_rounded,
             title: 'パーティー',
             trailing: Text(
@@ -2415,11 +2190,11 @@ class _ChoiceMenu extends StatelessWidget {
       for (final g in all)
         if (isShop(g)) g,
     ];
-    return _Card(
+    return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(
+          SectionTitle(
             icon: Icons.auto_awesome_rounded,
             title: 'なにをしますか？',
             trailing: busy
@@ -2638,7 +2413,7 @@ class _WaitingCard extends StatelessWidget {
   final bool blocking;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2692,11 +2467,11 @@ class _BattleBanner extends StatelessWidget {
   final VoidCallback? onOpen;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(
+        SectionTitle(
           icon: Icons.shield_rounded,
           title: '戦闘が始まっています',
           color: AppColors.danger,
@@ -2711,69 +2486,6 @@ class _BattleBanner extends StatelessWidget {
           label: '戦場を開く',
           icon: Icons.shield_rounded,
           onPressed: onOpen,
-        ),
-      ],
-    ),
-  );
-}
-
-/// エリア全体のルール（エリア効果・治安レベル・環境効果など）。
-class _AreaRulesCard extends StatelessWidget {
-  const _AreaRulesCard({required this.rules});
-
-  final List<({String name, String text})> rules;
-
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _SectionTitle(icon: Icons.info_rounded, title: 'エリアの情報'),
-        for (final rule in rules) ...[
-          const SizedBox(height: 10),
-          if (rule.name.isNotEmpty)
-            Text(
-              '【${rule.name}】',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.raspberry,
-              ),
-            ),
-          if (rule.text.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 6, top: 2),
-              child: Text(
-                rule.text,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.ink,
-                  height: 1.6,
-                ),
-              ),
-            ),
-        ],
-      ],
-    ),
-  );
-}
-
-/// エリアの説明の文章。
-class _FlavorCard extends StatelessWidget {
-  const _FlavorCard({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _SectionTitle(icon: Icons.menu_book_rounded, title: 'このエリアについて'),
-        const SizedBox(height: 10),
-        Text(
-          text,
-          style: TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.75),
         ),
       ],
     ),
@@ -2861,11 +2573,11 @@ class _FacilityList extends StatelessWidget {
   final void Function(AdventureFacility facility, String action) onInfo;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(
+        SectionTitle(
           icon: town ? Icons.storefront_rounded : Icons.signpost_rounded,
           title: town ? '町の施設' : 'エリアの見どころ',
           trailing: busy
@@ -2903,65 +2615,30 @@ class _FacilityTile extends StatelessWidget {
   final ValueChanged<String> onInfo;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: AppColors.blush),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget build(BuildContext context) => AreaTile(
+    icon: facilityIcon(facility.name),
+    title: facility.name,
+    children: [
+      if (facility.actions.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                gradient: AppColors.gradient,
-                shape: BoxShape.circle,
+            for (final a in facility.actions)
+              _FacilityActionButton(
+                action: a,
+                service: facility.serviceOf(a),
+                declarable: facility.declares(a),
+                // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
+                onTap: facility.declares(a)
+                    ? (onDeclare == null ? null : () => onDeclare!(a))
+                    : () => onInfo(a),
               ),
-              child: Icon(
-                facilityIcon(facility.name),
-                size: 15,
-                color: AppColors.onAccent,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                facility.name,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink,
-                ),
-              ),
-            ),
           ],
         ),
-        if (facility.actions.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final a in facility.actions)
-                _FacilityActionButton(
-                  action: a,
-                  service: facility.serviceOf(a),
-                  declarable: facility.declares(a),
-                  // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
-                  onTap: facility.declares(a)
-                      ? (onDeclare == null ? null : () => onDeclare!(a))
-                      : () => onInfo(a),
-                ),
-            ],
-          ),
-        ],
       ],
-    ),
+    ],
   );
 }
 
@@ -3073,7 +2750,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(icon: icon, title: title, color: color),
+          SectionTitle(icon: icon, title: title, color: color),
           const SizedBox(height: 8),
           Flexible(
             child: ListView(
@@ -3146,7 +2823,7 @@ class _ActionInfoSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SectionTitle(
+            SectionTitle(
               icon: facilityActionIcon(action),
               title: '$facility：$action',
             ),
@@ -3325,7 +3002,7 @@ class _ErrorCard extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Row(
       children: [
         Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),

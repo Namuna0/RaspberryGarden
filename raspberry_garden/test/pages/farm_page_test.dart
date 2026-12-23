@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/farm_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/adventure/area_parts.dart';
 
 const _farm = {
   'region': 'マーゼランド王国',
@@ -45,9 +46,7 @@ Widget _page(Object? Function() body, {int status = 200}) => MaterialApp(
 );
 
 void main() {
-  testWidgets('Bot が発表した季節と天候を出し、開くと借地契約・エリア効果を出す（狭い画面でもはみ出さない）', (
-    tester,
-  ) async {
+  testWidgets('Bot が発表した季節と天候を出し、農地を選んで見る（狭い画面でもはみ出さない）', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -65,16 +64,29 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('春'), findsNWidgets(2));
-    expect(find.textContaining('《遅霜》　出目 7\n収穫の発動ロール-5減少。'), findsOneWidget);
-    expect(find.textContaining('なにもなし　出目 88'), findsOneWidget);
+    // 冒険の画面と同じ、エリアの絵から始まる。時刻は出さない
+    expect(find.byType(AreaHero), findsOneWidget);
+    expect(find.text('《遅霜》（出目7）\n収穫の発動ロール-5減少。'), findsOneWidget);
     expect(find.textContaining('前回の結果'), findsNothing);
-    expect(find.text('借地契約'), findsNothing);
+    expect(find.textContaining(':00'), findsNothing);
+    expect(find.text('温暖湿潤気候'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('石囲いの放牧小屋'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('借地契約'), findsOneWidget);
+    expect(find.text('12ジルダ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('ロロギナ農場'));
+    // ほかの農地を選ぶ
+    await tester.drag(find.byType(ListView), const Offset(0, 2000));
     await tester.pumpAndSettle();
-    expect(find.text('・《簡素な掘立小屋》：12ジルダ\n・《石囲いの放牧小屋》'), findsOneWidget);
-    expect(find.text('エリア効果'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('farm-豊禾庄')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AreaHero>(find.byType(AreaHero)).name, '豊禾庄');
+    expect(find.text('なにもなし（出目88）'), findsOneWidget);
+    expect(find.text('借地契約'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

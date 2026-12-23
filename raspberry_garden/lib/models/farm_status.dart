@@ -2,7 +2,7 @@
 class FarmStatus {
   const FarmStatus({
     required this.farms,
-    this.announcedAt,
+    this.hasAnnouncement = true,
     this.current = false,
     this.hasAreaData = true,
   });
@@ -12,17 +12,15 @@ class FarmStatus {
       for (final f in json['farms'] as List<dynamic>? ?? [])
         FarmArea.fromJson(f as Map<String, dynamic>),
     ],
-    announcedAt: DateTime.tryParse(
-      json['announcedAt']?.toString() ?? '',
-    )?.toLocal(),
+    hasAnnouncement: json['announcedAt'] != null,
     current: json['current'] == true,
     hasAreaData: json['hasAreaData'] != false,
   );
 
   final List<FarmArea> farms;
 
-  /// 季節ロールの最後の発表の時刻（この端末の時刻）。まだ無ければ null。
-  final DateTime? announcedAt;
+  /// 季節ロールの発表が1回でもあるか。
+  final bool hasAnnouncement;
 
   /// 最後の発表が、今日のものか。
   final bool current;
@@ -87,11 +85,4 @@ class FarmArea {
   /// 天候の名前。「なにもなし」は空。
   final String weather;
   final String effect;
-
-  /// 開いて見る説明があるか。
-  bool get hasDetails =>
-      categories.isNotEmpty ||
-      leases.isNotEmpty ||
-      areaEffect.isNotEmpty ||
-      flavor.isNotEmpty;
 }
