@@ -120,4 +120,65 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('メニューからログアウトすると、前の画面を残さずホームのログインの欄に戻る', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var loggedIn = true;
+    final posts = <String>[];
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async {
+          if (req.method == 'POST') {
+            posts.add(req.url.path);
+            loggedIn = false;
+          }
+          final body = req.url.path == '/api/character/current'
+              ? {'loggedIn': loggedIn, 'name': loggedIn ? 'ゾルファ' : null}
+              : {'name': 'ゾルファ', 'text': 'レベル'};
+          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+        }),
+      ),
+      userId: 'U1',
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> tapLogout() async {
+      await tester.tap(find.byTooltip('メニュー').first);
+      await settle();
+      await tester.ensureVisible(find.text('ログアウト'));
+      await settle();
+      await tester.tap(find.text('ログアウト'));
+      await settle();
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(session: session, initial: AppSection.status),
+      ),
+    );
+    await settle();
+    await tapLogout();
+    expect(find.textContaining('「ゾルファ」からログアウトしますか'), findsOneWidget);
+    await tester.tap(find.text('ログアウトする'));
+    await settle();
+    expect(posts, ['/api/character/logout']);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(StatusTabs, skipOffstage: false), findsNothing);
+    expect(find.text('ログイン'), findsWidgets);
+
+    // もうログアウトしているときは、そう知らせるだけ
+    await tester.pump(const Duration(seconds: 5));
+    await settle();
+    await tapLogout();
+    expect(find.text('ログインしていません。'), findsOneWidget);
+    expect(posts, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
 }

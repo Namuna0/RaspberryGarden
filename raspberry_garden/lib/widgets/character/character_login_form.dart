@@ -15,9 +15,13 @@ class CharacterLoginForm extends StatefulWidget {
     required this.session,
     required this.onLoggedIn,
     this.currentName = '',
+    this.onLoggedOut,
   });
 
   final AppSession session;
+
+  /// ログアウトしたとき。渡されていて、ログイン中なら、ログアウトのボタンを出す。
+  final VoidCallback? onLoggedOut;
 
   /// 今のキャラクターの名前（未ログインなら空）。
   final String currentName;
@@ -152,6 +156,23 @@ class _CharacterLoginFormState extends State<CharacterLoginForm> {
               label: const Text('今のキャラクターのパスワードを設定'),
             ),
           ),
+        if (current.isNotEmpty && widget.onLoggedOut != null)
+          Center(
+            child: TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final done = await confirmLogout(
+                        context,
+                        widget.session,
+                        current,
+                      );
+                      if (done && mounted) widget.onLoggedOut!();
+                    },
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('ログアウト'),
+            ),
+          ),
       ],
     );
   }
@@ -196,7 +217,40 @@ class CharacterLoginCard extends StatelessWidget {
   );
 }
 
-/// キャラクターを切り替える窓を開く。ログインできたら、その名前を返す（閉じただけなら null）。
+/// 確かめてから、この端末をログアウトする。できたら true（できなければ理由を窓で見せる）。
+Future<bool> confirmLogout(
+  BuildContext context,
+  AppSession session,
+  String name,
+) async {
+  final ok = await confirmAction(
+    context,
+    title: 'ログアウト',
+    body:
+        '「$name」からログアウトしますか？\n'
+        'キャラクターの記録は消えません。キャラクター名（設定していればパスワードも）を入れると、またログインできます。',
+    action: 'ログアウトする',
+  );
+  if (!ok) return false;
+  try {
+    await session.character.logout(appUserId: session.userId);
+    return true;
+  } catch (e) {
+    debugPrint('logout error: $e');
+    if (context.mounted) {
+      await showRunResult(
+        context,
+        title: 'ログアウト',
+        ok: false,
+        message: failureText('ログアウトできませんでした', e),
+        record: '',
+      );
+    }
+    return false;
+  }
+}
+
+/// キャラクターを切り替える窓を開く。ログインできたら、その名前を返す（閉じただけなら null、ログアウトしたら空）。
 Future<String?> openLoginSheet(
   BuildContext context,
   AppSession session, {
@@ -212,6 +266,7 @@ Future<String?> openLoginSheet(
         session: session,
         currentName: currentName,
         onLoggedIn: (name) => Navigator.of(sheetContext).pop(name),
+        onLoggedOut: () => Navigator.of(sheetContext).pop(''),
       ),
     ),
   );

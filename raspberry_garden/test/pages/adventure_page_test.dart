@@ -9,6 +9,7 @@ import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
+import 'package:raspberry_garden/widgets/adventure/area_parts.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/widgets/data/data_card.dart';
 import 'package:raspberry_garden/session/app_session.dart';
@@ -135,6 +136,7 @@ Map<String, Object?> _oneShot(
 class _Server {
   Map<String, Object?> adventure = _adventure();
   List<Map<String, Object?>> choices = _choices();
+  List<Map<String, Object?>>? foodSets;
 
   /// 今日の採取の残り回数（null なら数えていない）。
   int? gatherLeft;
@@ -188,6 +190,7 @@ class _Server {
             }
             return _json({
               'choices': choices,
+              'foodSets': ?foodSets,
               'message': choicesMessage,
               'gatherLeft': gatherLeft,
               'gatherLimit': 5,
@@ -626,6 +629,107 @@ void main() {
     await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);
     expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('食事のセット効果は、内容の一覧から選び、食べ物を選んで確認してから1回宣言する', (tester) async {
+    const label = '食事セット効果・質素な食事';
+    final server = _Server()
+      ..choices = [
+        {..._oneShot(label), 'recipe': true, 'kind': 'mealSet'},
+        _oneShot('《ヒール》', area: false),
+      ]
+      ..foodSets = [
+        {
+          'label': label,
+          'name': '質素な食事',
+          'requirement': '〈メインディッシュ〉+〈飲み物〉、合計グレード☆5以上',
+          'effect': '経験値+4, 決意+4',
+          'reason': null,
+        },
+        {
+          'label': '食事セット効果・富豪の食事',
+          'name': '富豪の食事',
+          'requirement': '合計グレード☆15',
+          'effect': '経験値+7, 決意+7',
+          'reason': '合計グレードが足りません。',
+        },
+      ];
+    Map<String, Object?> dish(String category, List<String> names) => {
+      'status': 'need',
+      'need': {
+        'kind': 'dish',
+        'category': category,
+        'title': '〈$category〉を選択してください。',
+        'choices': [
+          for (final n in names) {'value': '$category・$n', 'label': n},
+        ],
+      },
+    };
+    server.onDeclare = (body) => switch ((body['dishes'] as List?)?.length) {
+      null || 0 => dish('メインディッシュ', ['焼き鳥☆2', '鹿のソテー☆4']),
+      1 => dish('飲み物', ['みかんジュース☆3']),
+      _ when body['preview'] == true => {
+        'status': 'confirm',
+        'once': true,
+        'message': '【使う食べ物】《鹿のソテー》×1, 《みかんジュース》×1',
+      },
+      _ => {
+        'status': 'done',
+        'log': ['ゾルファ：食事セット効果《質素な食事》'],
+      },
+    };
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 一覧には入口だけを出し、セット効果の1つずつは並べない
+    expect(find.text(label), findsNothing);
+    await tester.tap(find.text('セット効果'));
+    await _settle(tester, 10);
+    expect(find.text('《質素な食事》'), findsOneWidget);
+    expect(find.textContaining('経験値+7, 決意+7'), findsOneWidget);
+    expect(find.text('合計グレードが足りません。'), findsOneWidget);
+    // 今は選べないものは、押しても何も起きない
+    await tester.tap(find.text('《富豪の食事》'));
+    await _settle(tester, 10);
+    expect(server.declares, isEmpty);
+    expect(find.text('《質素な食事》'), findsOneWidget);
+
+    await tester.tap(find.text('《質素な食事》'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('鹿のソテー☆4'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('みかんジュース☆3'));
+    await _settle(tester, 10);
+    // 1日に1回なので、続ける回数は聞かない
+    expect(find.textContaining('回数を選択してください'), findsNothing);
+    expect(find.textContaining('《鹿のソテー》×1'), findsOneWidget);
+    expect(server.declares.every((d) => d['preview'] == true), isTrue);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    final declared = server.declares.where((d) => d['preview'] != true);
+    expect(declared.single['label'], label);
+    expect(declared.single['dishes'], ['メインディッシュ・鹿のソテー☆4', '飲み物・みかんジュース☆3']);
+    expect(find.textContaining('食事セット効果《質素な食事》'), findsWidgets);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('食事のセット効果が届かなければ、入口を出さない', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('宣言できること'), 200);
+    expect(find.text('セット効果'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

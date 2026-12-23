@@ -1,5 +1,6 @@
 import '../models/character.dart';
 import '../models/character_growth.dart';
+import '../models/farm_record.dart';
 import '../models/pending_gain.dart';
 import 'api_client.dart';
 
@@ -39,6 +40,11 @@ class CharacterApi {
             })
             as Map<String, dynamic>;
     return data['name']?.toString() ?? name;
+  }
+
+  /// この端末をログアウトする。キャラクターのデータは変わらない。
+  Future<void> logout({required String appUserId}) async {
+    await _api.post('/api/character/logout', {'appUserId': appUserId});
   }
 
   /// ログイン中のキャラクターに、もうパスワードがあるか。
@@ -161,6 +167,14 @@ class CharacterApi {
             })
             as Map<String, dynamic>;
     return CharacterRunResult.fromJson(data);
+  }
+
+  /// 農地記録（農地ごとの納屋・設置アイテム・敷地・栽培スペース・養牧スペース）。
+  Future<FarmRecords> farmRecords({required String me}) async {
+    final data =
+        await _api.get('/api/character/farm', query: {'me': me})
+            as Map<String, dynamic>;
+    return FarmRecords.fromJson(data);
   }
 
   /// 装備の設定（?set eqppage など）を送る。結果の案内はいつものチャットに出る。

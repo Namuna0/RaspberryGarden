@@ -34,6 +34,10 @@ class AdventureApi {
         for (final c in data['choices'] as List<dynamic>? ?? [])
           AdventureDeclaration.fromJson(c as Map<String, dynamic>),
       ],
+      foodSets: [
+        for (final s in data['foodSets'] as List<dynamic>? ?? [])
+          if (s is Map<String, dynamic>) FoodSet.fromJson(s),
+      ],
     );
   }
 
@@ -79,13 +83,7 @@ class AdventureApi {
     final data =
         await _api.get('/api/adventure/log', query: {'me': me})
             as Map<String, dynamic>;
-    return AdventureLog(
-      channel: data['channel']?.toString() ?? '',
-      messages: [
-        for (final m in data['messages'] as List<dynamic>? ?? [])
-          DiscordMessage.fromJson(m as Map<String, dynamic>),
-      ],
-    );
+    return AdventureLog.fromJson(data);
   }
 }
 
@@ -93,18 +91,28 @@ class AdventureApi {
 class AdventureLog {
   const AdventureLog({required this.channel, required this.messages});
 
+  factory AdventureLog.fromJson(Map<String, dynamic> data) => AdventureLog(
+    channel: data['channel']?.toString() ?? '',
+    messages: [
+      for (final m in data['messages'] as List<dynamic>? ?? [])
+        DiscordMessage.fromJson(m as Map<String, dynamic>),
+    ],
+  );
+
   final String channel;
   final List<DiscordMessage> messages;
 }
 
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
 /// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
+/// foodSets はレシピ不要の食事セット効果の全部（今は選べないものも、理由つきで入る）。
 /// gatherLeft は今日の採取の残り回数（サーバーが数えていなければ null）。gatherLimit は1日の採取回数の上限。
 class AdventureChoices {
   const AdventureChoices({
     required this.choices,
     this.message = '',
     this.unavailable = const {},
+    this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
   });
@@ -112,6 +120,7 @@ class AdventureChoices {
   final List<AdventureDeclaration> choices;
   final String message;
   final Map<String, String> unavailable;
+  final List<FoodSet> foodSets;
   final int? gatherLeft;
   final int gatherLimit;
 }
@@ -352,6 +361,7 @@ class AdventureDeclareOutcome {
     this.log = const [],
     this.records = const [],
     this.resultId = '',
+    this.once = false,
     this.need,
   });
 
@@ -366,6 +376,7 @@ class AdventureDeclareOutcome {
           for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
         ],
         resultId: json['resultId']?.toString() ?? '',
+        once: json['once'] == true,
         need: json['need'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
             : null,
@@ -380,6 +391,9 @@ class AdventureDeclareOutcome {
 
   /// 結果の番号（冒険の状態の result.id と同じ。同じ結果を2回見せないために使う）。
   final String resultId;
+
+  /// 1日に1回までの宣言か（食事セット効果）。続ける回数を聞かない。
+  final bool once;
   final AdventureNeed? need;
 
   /// 処理済みの結果（結果の窓に出す）。

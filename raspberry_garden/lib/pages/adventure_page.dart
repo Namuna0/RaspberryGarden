@@ -11,9 +11,11 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
+import '../widgets/adventure/area_parts.dart';
+import '../widgets/adventure/food_set_sheet.dart';
+import '../widgets/adventure/log_slide_page.dart';
 import '../widgets/battle/battle_controls.dart';
 import 'battle_page.dart';
-import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
@@ -21,7 +23,6 @@ import '../widgets/character/character_login_form.dart';
 import '../widgets/creation/creation_parts.dart';
 import '../widgets/area_mini_map.dart';
 import '../models/area_map.dart';
-import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 冒険の画面。今いるエリアの絵と説明・施設を見せ、戦闘の外でできること（宿泊・お買い物・進行・採取・スキルなど）を宣言する。
@@ -58,7 +59,7 @@ class _SheetShown {
 }
 
 class _AdventurePageState extends State<AdventurePage>
-    with SingleTickerProviderStateMixin, PromptSheetHost, GainFiling {
+    with PromptSheetHost, GainFiling {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -70,9 +71,6 @@ class _AdventurePageState extends State<AdventurePage>
 
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// 左端のなぞりを受ける帯の幅。
-  static const double _edgeWidth = 24;
-
   Timer? _timer;
   bool _refreshing = false;
 
@@ -81,17 +79,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// ログの画面を出しているか。
   bool _logMode = false;
 
-  /// ログの画面が左から滑り出る動き（メニューと同じ速さ）。0 で隠れ、1 で出ている。
-  late final AnimationController _logSlide = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 250),
-  );
-
   /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
   bool _shopOpen = false;
 
-  /// 今のなぞりで、もう切り替えたか（1 回のなぞりで何度も切り替えない）。
-  bool _edgeSwiped = false;
   AdventureStatus? _status;
   String? _error;
   bool _needsLogin = false;
@@ -190,7 +180,6 @@ class _AdventurePageState extends State<AdventurePage>
   void dispose() {
     _timer?.cancel();
     _sheet.dispose();
-    _logSlide.dispose();
     super.dispose();
   }
 
@@ -540,7 +529,13 @@ class _AdventurePageState extends State<AdventurePage>
   /// 採取は、先に続けて宣言する回数（今日の残り回数まで）を選んでもらい、確認のあと、その回数だけ続けて宣言する。
   /// 途中で宣言できなくなったら（回数を使い切った・ジルダが足りないなど）そこで止め、結果はまとめて窓で見せる。
   /// 宣言の一覧で選んだものを宣言する。レシピ書の入口なら、そのレシピ書を開いたところから始める。
+  /// 「セット効果」なら、内容の一覧を開いて選んだものを宣言する。
   Future<void> _chooseDeclaration(String value) async {
+    if (value == _foodSetValue) {
+      final set = await showFoodSets(context, _choices?.foodSets ?? const []);
+      if (set != null && mounted) await _declare(set.label);
+      return;
+    }
     final book = readRecipeBookValue(value);
     return book == null ? _declare(value) : _declare(book.$1, book: book.$2);
   }
@@ -650,11 +645,12 @@ class _AdventurePageState extends State<AdventurePage>
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
       var preview = info.preview;
       if (info.recipe) {
-        final text = await _previewDeclaration(request);
-        if (text == null || !mounted) return;
-        preview = text;
+        final confirm = await _previewDeclaration(request);
+        if (confirm == null || !mounted) return;
+        preview = confirm.message;
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
-        if (!quick) {
+        // （食事セット効果は、レシピ書のものも1日に1回なので、聞かない）
+        if (!quick && !confirm.once) {
           final need = AdventureNeed(
             kind: 'craftCount',
             title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
@@ -862,7 +858,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// 製作の入力（レシピ・素材・使用方法など）をサーバーに聞きながら集め、確認に出す文章を返す。
   /// まだ何も振らず、何も記録しない。やめた・宣言できないときは null。
   /// 完成品に名前を付けるものなど、手元で済ませられないものは、Bot の案内に答えながら宣言する。
-  Future<String?> _previewDeclaration(AdventureDeclareRequest request) async {
+  Future<AdventureDeclareOutcome?> _previewDeclaration(
+    AdventureDeclareRequest request,
+  ) async {
     var fallback = false;
     request.preview = true;
     try {
@@ -871,7 +869,7 @@ class _AdventurePageState extends State<AdventurePage>
         if (!mounted) return null;
         switch (outcome.status) {
           case 'confirm':
-            return outcome.message;
+            return outcome;
           case 'need':
             final need = outcome.need;
             if (need == null) {
@@ -1135,7 +1133,7 @@ class _AdventurePageState extends State<AdventurePage>
             ? null
             : widget.session.areaMap.map(
                 me: widget.session.userId,
-                areas: [for (final d in destinations) d.name],
+                areas: {for (final d in destinations) d.name}.toList(),
               ),
         // 戦闘中・ほかの方の宣言中は移動できない
         canTravel:
@@ -1177,7 +1175,9 @@ class _AdventurePageState extends State<AdventurePage>
         area: _status?.area.name,
       );
       if (choice != null) {
-        await _declare(choice.value);
+        // 払う通貨を選べる行き先は、選んだほう
+        final picked = choices.any((c) => c.value == destination.value);
+        await _declare(picked ? destination.value : choice.value);
         return;
       }
       // 宣言できない行き先へは移動しない（手動の ?set area も送らない）。理由（ジルダが足りない・進行ロールがまだなど）を見せる
@@ -1323,7 +1323,6 @@ class _AdventurePageState extends State<AdventurePage>
     if (_logMode == on || !_canShowLog) return;
     if (!on) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _logMode = on);
-    on ? _logSlide.forward() : _logSlide.reverse();
   }
 
   void _openLog() => _setLogMode(true);
@@ -1345,166 +1344,97 @@ class _AdventurePageState extends State<AdventurePage>
       );
     }
     final logMode = _logMode && _canShowLog;
-    return Stack(
-      children: [
-        GardenPage(
-          header: PageHeader(
-            title: logMode ? '冒険ログ' : '冒険',
-            icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
-            onMenu: widget.onOpenMenu,
-          ),
-          // ログの画面は、下半分に左から滑り出る（メニューと同じ動き）。冒険の画面は上半分に縮める。
-          // ログは置いたままにして、閉じても入力や読んでいた位置が残るようにする。
-          // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
-          body: LayoutBuilder(
-            builder: (context, box) {
-              final typing =
-                  logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
-              final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
-              return AnimatedBuilder(
-                animation: _logSlide,
-                builder: (context, _) {
-                  final slide = Curves.easeOutCubic.transform(_logSlide.value);
-                  final shown = _canShowLog && _logSlide.value > 0;
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      if (!typing)
-                        Positioned(
-                          key: const ValueKey('adventure-body'),
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          bottom: _canShowLog ? logHeight * slide : 0,
-                          child: _body(),
-                        ),
-                      if (_canShowLog)
-                        Positioned(
-                          key: const ValueKey('adventure-log'),
-                          bottom: 0,
-                          left: -box.maxWidth * (1 - slide),
-                          width: box.maxWidth,
-                          height: logHeight,
-                          child: Offstage(
-                            offstage: !shown,
-                            child: GestureDetector(
-                              // ログを左へなぞると、メニューと同じように滑って閉じる
-                              onHorizontalDragUpdate: (d) {
-                                if (d.delta.dx < -2) _setLogMode(false);
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: AdventureLogPanel(
-                                  active: widget.active && logMode,
-                                  load: () => widget.session.adventure.log(
-                                    me: widget.session.userId,
-                                  ),
-                                  send: (message) =>
-                                      widget.session.adventure.send(
-                                        message: message,
-                                        appUserId: widget.session.userId,
-                                      ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              );
-            },
-          ),
-          footer: [
-            // 採取は何度も続けることが多いので、終わったら同じ採取をすぐ宣言できるボタンを出しておく
-            if (_gatherAgainLabel case final gather? when !_needsLogin) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: BattlePillButton(
-                      label: _processing
-                          ? '処理中…'
-                          : '続けて採取する（${gatheringTitle(gather)}）',
-                      style: 'success',
-                      onTap: _processing || _declaring ? null : _gatherAgain,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '続けての採取をやめる',
-                    onPressed: () => setState(() => _repeatGather = null),
-                    icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
-                  ),
-                ],
+    return LogSlidePage(
+      name: 'adventure',
+      logMode: _logMode,
+      onLogMode: _setLogMode,
+      header: PageHeader(
+        title: logMode ? '冒険ログ' : '冒険',
+        icon: logMode ? Icons.receipt_long_rounded : Icons.explore_rounded,
+        onMenu: widget.onOpenMenu,
+      ),
+      body: _body(),
+      log: _canShowLog
+          ? AdventureLogPanel(
+              active: widget.active && logMode,
+              load: () =>
+                  widget.session.adventure.log(me: widget.session.userId),
+              send: (message) => widget.session.adventure.send(
+                message: message,
+                appUserId: widget.session.userId,
               ),
-              const SizedBox(height: 4),
+            )
+          : null,
+      footer: [
+        // 採取は何度も続けることが多いので、終わったら同じ採取をすぐ宣言できるボタンを出しておく
+        if (_gatherAgainLabel case final gather? when !_needsLogin) ...[
+          Row(
+            children: [
+              Expanded(
+                child: BattlePillButton(
+                  label: _processing
+                      ? '処理中…'
+                      : '続けて採取する（${gatheringTitle(gather)}）',
+                  style: 'success',
+                  onTap: _processing || _declaring ? null : _gatherAgain,
+                ),
+              ),
+              IconButton(
+                tooltip: '続けての採取をやめる',
+                onPressed: () => setState(() => _repeatGather = null),
+                icon: Icon(Icons.close_rounded, color: AppColors.inkSoft),
+              ),
             ],
-            // 記録待ちの入手があれば、記録先を選ぶ窓をいつでも開ける
-            if (status != null &&
-                !_needsLogin &&
-                !status.battle &&
-                status.gains.isNotEmpty &&
-                localPrompt == null) ...[
-              BattlePillButton(
-                label: _processing
-                    ? '処理中…'
-                    : '入手を記録する（${status.gains.length}種類）',
-                style: _processing ? 'secondary' : 'primary',
-                onTap: _processing || _showingResult ? null : _openGains,
-              ),
-              const SizedBox(height: 4),
-            ],
-            // 宣言の続き（確認・判定など）が届いていれば、バトルと同じように画面の下に出し続ける（探さずに開ける）
-            if (_sheetPrompt case final pending? when !_needsLogin) ...[
-              BattlePillButton(
-                label: _processing ? '処理中…' : '続きを開く（${pending.heading}）',
-                style: _processing ? 'secondary' : 'primary',
-                onTap: _processing ? null : _openSheet,
-              ),
-              const SizedBox(height: 4),
-            ],
-            if (status != null && !_needsLogin)
-              Row(
-                children: [
-                  if (logMode)
-                    TextButton.icon(
-                      onPressed: () => _setLogMode(false),
-                      icon: const Icon(Icons.explore_rounded, size: 18),
-                      label: const Text('冒険へ'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.raspberry,
-                      ),
-                    )
-                  else
-                    BattleLogButton(onTap: _openLog),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      status.channel.isEmpty ? '' : '#${status.channel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-        // メニュー（右端）と反対の左端を右へなぞると、ログの画面が左から滑り出る
-        Positioned(
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: _edgeWidth,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (_) => _edgeSwiped = false,
-            onHorizontalDragUpdate: (d) {
-              if (_edgeSwiped || d.delta.dx <= 2) return;
-              _edgeSwiped = true;
-              _setLogMode(true);
-            },
           ),
-        ),
+          const SizedBox(height: 4),
+        ],
+        // 記録待ちの入手があれば、記録先を選ぶ窓をいつでも開ける
+        if (status != null &&
+            !_needsLogin &&
+            !status.battle &&
+            status.gains.isNotEmpty &&
+            localPrompt == null) ...[
+          BattlePillButton(
+            label: _processing ? '処理中…' : '入手を記録する（${status.gains.length}種類）',
+            style: _processing ? 'secondary' : 'primary',
+            onTap: _processing || _showingResult ? null : _openGains,
+          ),
+          const SizedBox(height: 4),
+        ],
+        // 宣言の続き（確認・判定など）が届いていれば、バトルと同じように画面の下に出し続ける（探さずに開ける）
+        if (_sheetPrompt case final pending? when !_needsLogin) ...[
+          BattlePillButton(
+            label: _processing ? '処理中…' : '続きを開く（${pending.heading}）',
+            style: _processing ? 'secondary' : 'primary',
+            onTap: _processing ? null : _openSheet,
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (status != null && !_needsLogin)
+          Row(
+            children: [
+              if (logMode)
+                TextButton.icon(
+                  onPressed: () => _setLogMode(false),
+                  icon: const Icon(Icons.explore_rounded, size: 18),
+                  label: const Text('冒険へ'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.raspberry,
+                  ),
+                )
+              else
+                BattleLogButton(onTap: _openLog),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  status.channel.isEmpty ? '' : '#${status.channel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -1515,11 +1445,11 @@ class _AdventurePageState extends State<AdventurePage>
       return ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
-          _Card(
+          AreaCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionTitle(
+                const SectionTitle(
                   icon: Icons.favorite_rounded,
                   title: '冒険に出かけましょう',
                 ),
@@ -1561,18 +1491,27 @@ class _AdventurePageState extends State<AdventurePage>
         padding: const EdgeInsets.only(bottom: 20),
         children: [
           // ログを出しているあいだも、エリアの絵は残す（上半分はこの絵から始まる）
-          AreaHero(area: area, character: status.name),
+          AreaHero(
+            name: area.name,
+            region: area.region,
+            mark: area.name.isEmpty
+                ? null
+                : area.town
+                ? (icon: Icons.storefront_rounded, label: '町', filled: true)
+                : (icon: Icons.forest_rounded, label: 'フィールド', filled: false),
+            note: status.name.isEmpty ? '' : '✿ ${status.name} が滞在中',
+          ),
           if (_error != null) ...[
             const SizedBox(height: 10),
             _ErrorCard(message: _error!, onRetry: _refresh),
           ],
           if (area.rules.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _AreaRulesCard(rules: area.rules),
+            AreaRulesCard(rules: area.rules),
           ],
           if (area.flavor.isNotEmpty) ...[
             const SizedBox(height: 14),
-            _FlavorCard(text: area.flavor),
+            AreaFlavorCard(text: area.flavor),
           ],
           // 戦闘・宣言の途中など、今の状態の知らせ
           if (status.battle) ...[
@@ -1634,6 +1573,7 @@ class _AdventurePageState extends State<AdventurePage>
                     in _choices?.choices ?? const <AdventureDeclaration>[])
                   if (c.kind == 'recipe') c,
               ],
+              foodSets: _choices?.foodSets.isNotEmpty ?? false,
               message: _choices?.message ?? '',
               loaded: _choices != null,
               loading: _loadingChoices,
@@ -1683,12 +1623,17 @@ class _AdventurePageState extends State<AdventurePage>
     return [
       for (final (i, c) in choices.choices.indexed)
         // 移動は、施設の行き先から宣言する
+        // 食事セット効果は、「セット効果」の入口から宣言する
         if (!covered.contains(c.label) &&
+            c.kind != 'mealSet' &&
             !(c.area && c.label.startsWith('移動・')))
           all[i],
     ];
   }
 }
+
+/// 宣言できることの一覧の「セット効果」の値（内容の一覧を開く）。
+const _foodSetValue = '\u0000foodSets';
 
 /// 宣言できること（施設のボタンで扱わないもの。おもに自分のスキル）。押すと ?dec 行動名 を送る。
 class _DeclarationCard extends StatelessWidget {
@@ -1697,6 +1642,7 @@ class _DeclarationCard extends StatelessWidget {
     required this.choices,
     this.items = const {},
     this.recipes = const [],
+    this.foodSets = false,
     required this.message,
     required this.loaded,
     required this.loading,
@@ -1713,6 +1659,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// レシピを使う製作（レシピ書ごとに入口を出す）。
   final List<AdventureDeclaration> recipes;
+
+  /// 食事の「セット効果」の入口を出すか。
+  final bool foodSets;
   final String message;
   final bool loaded;
   final bool loading;
@@ -1754,6 +1703,12 @@ class _DeclarationCard extends StatelessWidget {
                 ),
           ],
         ),
+      if (foodSets)
+        const AdventureChoiceGroup(
+          kind: AdventureChoiceKind.foodSet,
+          title: '食事',
+          choices: [AdventureChoice(value: _foodSetValue, title: 'セット効果')],
+        ),
     ];
     final note = !loaded
         ? (loading ? '読み込んでいます…' : '読み込めませんでした。右上から読み直せます。')
@@ -1762,11 +1717,11 @@ class _DeclarationCard extends StatelessWidget {
         : groups.isEmpty
         ? '今宣言できるスキルはありません。'
         : '';
-    return _Card(
+    return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(
+          SectionTitle(
             icon: Icons.auto_awesome_rounded,
             title: '宣言できること',
             trailing: loading || busy
@@ -1858,11 +1813,11 @@ class _CommonShopCard extends StatelessWidget {
   final void Function(AdventureFacility facility, String action) onInfo;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(icon: Icons.storefront_rounded, title: '共通商店'),
+        const SectionTitle(icon: Icons.storefront_rounded, title: '共通商店'),
         const SizedBox(height: 4),
         Text(
           '町エリアなら何処でも利用できるお店です。',
@@ -1883,240 +1838,6 @@ class _CommonShopCard extends StatelessWidget {
           ],
       ],
     ),
-  );
-}
-
-/// エリアの大きな絵。地方と「町」の印、エリアの名前を重ねる。
-class AreaHero extends StatelessWidget {
-  const AreaHero({super.key, required this.area, this.character = ''});
-
-  final AdventureArea area;
-  final String character;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = area.name.isEmpty ? '現在地が未登録です' : area.name;
-    return Container(
-      height: 232,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.raspberry.withValues(alpha: 0.22),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            AreaPicture(area: area.name),
-            // 下に向かって、ローズ色にとける
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, 0.45, 1],
-                  colors: [
-                    Colors.white.withValues(alpha: 0.05),
-                    AppColors.raspberry.withValues(alpha: 0.10),
-                    AppColors.ink.withValues(alpha: 0.78),
-                  ],
-                ),
-              ),
-            ),
-            const Positioned(top: 18, right: 22, child: _Sparkle(size: 18)),
-            const Positioned(top: 46, right: 52, child: _Sparkle(size: 11)),
-            const Positioned(top: 30, right: 82, child: _Sparkle(size: 8)),
-            Positioned(
-              top: 14,
-              left: 14,
-              right: 100,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (area.region.isNotEmpty)
-                    _HeroChip(icon: Icons.place_rounded, label: area.region),
-                  if (area.name.isNotEmpty)
-                    area.town
-                        ? const _HeroChip(
-                            icon: Icons.storefront_rounded,
-                            label: '町',
-                            filled: true,
-                          )
-                        : const _HeroChip(
-                            icon: Icons.forest_rounded,
-                            label: 'フィールド',
-                          ),
-                ],
-              ),
-            ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      height: 1.25,
-                      shadows: [
-                        Shadow(color: Color(0x996B3449), blurRadius: 10),
-                      ],
-                    ),
-                  ),
-                  if (character.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '✿ $character が滞在中',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        shadows: const [
-                          Shadow(color: Color(0x996B3449), blurRadius: 6),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Sparkle extends StatelessWidget {
-  const _Sparkle({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Icon(
-    Icons.auto_awesome,
-    size: size,
-    color: Colors.white.withValues(alpha: 0.9),
-    shadows: [
-      Shadow(
-        color: AppColors.raspberryLight.withValues(alpha: 0.9),
-        blurRadius: 8,
-      ),
-    ],
-  );
-}
-
-class _HeroChip extends StatelessWidget {
-  const _HeroChip({
-    required this.icon,
-    required this.label,
-    this.filled = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = filled ? AppColors.onAccent : AppColors.raspberry;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        gradient: filled ? AppColors.gradient : null,
-        color: filled ? null : Colors.white.withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white, width: 1.2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: filled ? AppColors.onAccent : AppColors.ink,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-    decoration: descriptionCard(radius: 24),
-    child: child,
-  );
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.title,
-    this.color,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-
-  /// 印の色（無ければ、スキンのボタンの色）。
-  final Color? color;
-  Color get _color => color ?? AppColors.raspberry;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: _color.withValues(alpha: 0.16),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, size: 17, color: _color),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: AppColors.ink,
-          ),
-        ),
-      ),
-      ?trailing,
-    ],
   );
 }
 
@@ -2205,11 +1926,11 @@ class _PartyCard extends StatelessWidget {
         : party.members.isEmpty
         ? 'パーティーを結成する'
         : 'パーティーに参加する';
-    return _Card(
+    return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(
+          SectionTitle(
             icon: Icons.groups_rounded,
             title: 'パーティー',
             trailing: Text(
@@ -2346,6 +2067,11 @@ class _PartyCard extends StatelessWidget {
         Icons.menu_book_rounded,
         'レシピ書を開いて、作るものを選ぶ',
       ),
+      AdventureChoiceKind.foodSet => (
+        foodSetColor,
+        Icons.bakery_dining_rounded,
+        '持っている食べ物をまとめて食べる（1日1回）',
+      ),
     };
 
 /// 宣言できる手段の一覧。種類（と施設）ごとにまとめて並べる。
@@ -2382,11 +2108,11 @@ class _ChoiceMenu extends StatelessWidget {
       for (final g in all)
         if (isShop(g)) g,
     ];
-    return _Card(
+    return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(
+          SectionTitle(
             icon: Icons.auto_awesome_rounded,
             title: 'なにをしますか？',
             trailing: busy
@@ -2605,7 +2331,7 @@ class _WaitingCard extends StatelessWidget {
   final bool blocking;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2659,11 +2385,11 @@ class _BattleBanner extends StatelessWidget {
   final VoidCallback? onOpen;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(
+        SectionTitle(
           icon: Icons.shield_rounded,
           title: '戦闘が始まっています',
           color: AppColors.danger,
@@ -2678,69 +2404,6 @@ class _BattleBanner extends StatelessWidget {
           label: '戦場を開く',
           icon: Icons.shield_rounded,
           onPressed: onOpen,
-        ),
-      ],
-    ),
-  );
-}
-
-/// エリア全体のルール（エリア効果・治安レベル・環境効果など）。
-class _AreaRulesCard extends StatelessWidget {
-  const _AreaRulesCard({required this.rules});
-
-  final List<({String name, String text})> rules;
-
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _SectionTitle(icon: Icons.info_rounded, title: 'エリアの情報'),
-        for (final rule in rules) ...[
-          const SizedBox(height: 10),
-          if (rule.name.isNotEmpty)
-            Text(
-              '【${rule.name}】',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.raspberry,
-              ),
-            ),
-          if (rule.text.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 6, top: 2),
-              child: Text(
-                rule.text,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.ink,
-                  height: 1.6,
-                ),
-              ),
-            ),
-        ],
-      ],
-    ),
-  );
-}
-
-/// エリアの説明の文章。
-class _FlavorCard extends StatelessWidget {
-  const _FlavorCard({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _SectionTitle(icon: Icons.menu_book_rounded, title: 'このエリアについて'),
-        const SizedBox(height: 10),
-        Text(
-          text,
-          style: TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.75),
         ),
       ],
     ),
@@ -2828,11 +2491,11 @@ class _FacilityList extends StatelessWidget {
   final void Function(AdventureFacility facility, String action) onInfo;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(
+        SectionTitle(
           icon: town ? Icons.storefront_rounded : Icons.signpost_rounded,
           title: town ? '町の施設' : 'エリアの見どころ',
           trailing: busy
@@ -2870,65 +2533,30 @@ class _FacilityTile extends StatelessWidget {
   final ValueChanged<String> onInfo;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: AppColors.blush),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget build(BuildContext context) => AreaTile(
+    icon: facilityIcon(facility.name),
+    title: facility.name,
+    children: [
+      if (facility.actions.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                gradient: AppColors.gradient,
-                shape: BoxShape.circle,
+            for (final a in facility.actions)
+              _FacilityActionButton(
+                action: a,
+                service: facility.serviceOf(a),
+                declarable: facility.declares(a),
+                // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
+                onTap: facility.declares(a)
+                    ? (onDeclare == null ? null : () => onDeclare!(a))
+                    : () => onInfo(a),
               ),
-              child: Icon(
-                facilityIcon(facility.name),
-                size: 15,
-                color: AppColors.onAccent,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                facility.name,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink,
-                ),
-              ),
-            ),
           ],
         ),
-        if (facility.actions.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final a in facility.actions)
-                _FacilityActionButton(
-                  action: a,
-                  service: facility.serviceOf(a),
-                  declarable: facility.declares(a),
-                  // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
-                  onTap: facility.declares(a)
-                      ? (onDeclare == null ? null : () => onDeclare!(a))
-                      : () => onInfo(a),
-                ),
-            ],
-          ),
-        ],
       ],
-    ),
+    ],
   );
 }
 
@@ -3040,7 +2668,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionTitle(icon: icon, title: title, color: color),
+          SectionTitle(icon: icon, title: title, color: color),
           const SizedBox(height: 8),
           Flexible(
             child: ListView(
@@ -3113,7 +2741,7 @@ class _ActionInfoSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SectionTitle(
+            SectionTitle(
               icon: facilityActionIcon(action),
               title: '$facility：$action',
             ),
@@ -3202,7 +2830,7 @@ class _ActionInfoSheet extends StatelessWidget {
       if (status == null) return const SizedBox.shrink();
       final mini = AreaMiniMap(
         status: status,
-        areas: [for (final d in destinations) d.name],
+        areas: {for (final d in destinations) d.name}.toList(),
         onTapArea: canTravel
             ? (area) => onChoose(destinations.firstWhere((d) => d.name == area))
             : null,
@@ -3292,7 +2920,7 @@ class _ErrorCard extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => _Card(
+  Widget build(BuildContext context) => AreaCard(
     child: Row(
       children: [
         Icon(Icons.cloud_off_rounded, color: AppColors.inkSoft),

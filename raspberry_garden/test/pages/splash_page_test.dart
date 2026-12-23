@@ -21,7 +21,8 @@ class _Routes extends NavigatorObserver {
 }
 
 AppSession _session() {
-  SharedPreferences.setMockInitialValues({});
+  // β版の合言葉を、もう入れた端末（合言葉を外したあとは、無くてよい）
+  SharedPreferences.setMockInitialValues({'beta_gate_password': 'むに'});
   return AppSession(
     api: ApiClient(
       baseUrl: 'https://example.test',
@@ -53,6 +54,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 370));
     await tester.pump();
     expect(routes.replacements, 1);
+    await tester.pump();
     expect(find.byType(AppShell), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);

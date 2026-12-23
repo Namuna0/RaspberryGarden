@@ -1,6 +1,12 @@
 import '../utils/discord_text.dart';
 import 'pending_gain.dart';
 
+/// 料金の通貨の名前（正規表現）。決まった通貨のほか、カタカナ・漢字の名前なら何でも通貨として読む（Bot の UnitPattern と同じ）。
+const feeUnitPattern =
+    '(?:ジルダ|フィファナ|莱銭|穂銭|'
+    '(?!レベル|ターン|ポイント|ダメージ|スタック|時間|分間|日間|週間|年間|回目|個分|人分)'
+    '[ァ-ヶー一-龥々]{2,})';
+
 /// 戦況（/api/battle/status）。戦闘が無いときは inCombat が false。
 class BattleStatus {
   const BattleStatus({
@@ -322,7 +328,9 @@ class BattlePrompt {
   /// 宣言の確認の見出し。購入・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
   /// 文章の1行目（「キャラクター名：行動の名前」）の名前の頭で見分ける。
   static final _facilityLabel = RegExp(
-    r'・.+（(\d+(ジルダ|フィファナ|莱銭|穂銭)|《[^《》]+》×\d+)）$',
+    r'・.+（(\d+'
+    '$feeUnitPattern'
+    r'|《[^《》]+》×\d+)）$',
   );
 
   static String declarationHeading(String text) {

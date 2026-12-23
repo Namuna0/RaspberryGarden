@@ -12,9 +12,11 @@ class SideMenu extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onClose,
+    this.onLogout,
   });
 
   static const double width = 292;
+  final VoidCallback? onLogout;
   final Animation<double> animation;
   final AppSection selected;
   final ValueChanged<AppSection> onSelect;
@@ -32,7 +34,12 @@ class SideMenu extends StatelessWidget {
         onHorizontalDragUpdate: (d) {
           if (d.delta.dx > 2) onClose();
         },
-        child: _Panel(selected: selected, onSelect: onSelect, onClose: onClose),
+        child: _Panel(
+          selected: selected,
+          onSelect: onSelect,
+          onClose: onClose,
+          onLogout: onLogout,
+        ),
       ),
       builder: (context, panel) {
         if (animation.value == 0) return const SizedBox.shrink();
@@ -66,8 +73,10 @@ class _Panel extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onClose,
+    required this.onLogout,
   });
 
+  final VoidCallback? onLogout;
   final AppSection selected;
   final ValueChanged<AppSection> onSelect;
   final VoidCallback onClose;
@@ -158,7 +167,20 @@ class _Panel extends StatelessWidget {
                 const SizedBox(height: 8),
                 const GardenDivider(),
                 const SizedBox(height: 10),
-                const SkinSwitcher(),
+                Row(
+                  children: [
+                    if (onLogout != null)
+                      TextButton.icon(
+                        onPressed: onLogout,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.inkSoft,
+                        ),
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: const Text('ログアウト'),
+                      ),
+                    const Expanded(child: SkinSwitcher()),
+                  ],
+                ),
               ],
             ),
           ),

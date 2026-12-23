@@ -274,11 +274,14 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     if (name != null) _onLoggedIn(name);
   }
 
-  /// ログインできたら、そのキャラクターの今のページから読み直す。
+  /// ログインできたら、そのキャラクターの今のページから読み直す。ログアウトしたら（空）、ログインの欄に戻る。
   void _onLoggedIn(String name) {
     if (!mounted) return;
     setState(() => _viewPage = null);
-    _showSnack('「$name」でログインしました。', duration: const Duration(seconds: 2));
+    _showSnack(
+      name.isEmpty ? 'ログアウトしました。' : '「$name」でログインしました。',
+      duration: const Duration(seconds: 2),
+    );
     _load();
   }
 
@@ -466,6 +469,15 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     widget.editor?.open(context, actions, tap);
   }
 
+  /// 見出しの右に出す、アプリだけの情報（チャットの ?show eqp には無い）。
+  /// 上にまとめず、変えるときに見る場所（防御点は「装備」、装備スキルの数は「装備スキル」）に付ける。
+  Map<String, Widget> _besideHeadings(CharacterText? result) => {
+    if (result?.defense case final defense?)
+      '装備': DefenseBadge(defense: defense),
+    if (result case CharacterText(:final text, skillLimit: final limit?))
+      '装備スキル': SkillLimitBadge(count: equippedSkillCount(text), limit: limit),
+  };
+
   Widget _content() {
     if (_needsLogin) {
       return CharacterLoginCard(
@@ -504,41 +516,15 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
         for (final s in widget.sections) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    s.label,
-                    style: TextStyle(
-                      color: AppColors.raspberry,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                // 防御点はアプリにだけ出す（チャットの ?show eqp には無い）
-                if (_results[s.path]?.defense case final defense?)
-                  DefenseBadge(defense: defense),
-                // 装備スキルの数と上限もアプリにだけ出す
-                if (_results[s.path] case CharacterText(
-                  :final text,
-                  skillLimit: final limit?,
-                )) ...[
-                  const SizedBox(width: 6),
-                  SkillLimitBadge(
-                    count: equippedSkillCount(text),
-                    limit: limit,
-                  ),
-                ],
-              ],
+            child: Text(
+              s.label,
+              style: TextStyle(
+                color: AppColors.raspberry,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-          // 所持品の枠（サイズごとに持てる数）もアプリにだけ出す
-          if (_results[s.path]?.carry case final carry?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: CarryUsageRow(carry: carry),
-            ),
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
@@ -553,6 +539,11 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                     text: _results[s.path]?.text ?? '',
                     canTap: widget.editor?.canTap,
                     onTap: widget.editor == null ? null : _onTap,
+                    beside: _besideHeadings(_results[s.path]),
+                    below: {
+                      if (_results[s.path]?.carry case final carry?)
+                        '所持品': CarryUsageRow(carry: carry),
+                    },
                   ),
           ),
         ],
@@ -625,7 +616,7 @@ class _PageChooser extends StatelessWidget {
   }
 }
 
-/// 装備の画面の見出しの横に出す、装備スキルの数と装備できる数（上限を超えていれば赤）。
+/// 「装備スキル」の見出しの右に出す、装備スキルの数と装備できる数（上限を超えていれば赤）。
 class SkillLimitBadge extends StatelessWidget {
   const SkillLimitBadge({super.key, required this.count, required this.limit});
 
@@ -648,7 +639,8 @@ class SkillLimitBadge extends StatelessWidget {
           Icon(Icons.auto_awesome_outlined, size: 14, color: color),
           const SizedBox(width: 4),
           Text(
-            '装備スキル $count/$limit',
+            '$count/$limit',
+            semanticsLabel: '装備スキル $count個 上限$limit個',
             style: TextStyle(
               color: color,
               fontSize: 12,
@@ -661,7 +653,7 @@ class SkillLimitBadge extends StatelessWidget {
   }
 }
 
-/// 装備の画面の見出しの横に出す防御点。
+/// 「装備」の見出しの右に出す防御点。
 class DefenseBadge extends StatelessWidget {
   const DefenseBadge({super.key, required this.defense});
 
@@ -695,7 +687,7 @@ class DefenseBadge extends StatelessWidget {
   }
 }
 
-/// 装備の画面に出す、所持品の枠の使い方（サイズごとの「持っている数/持てる数」）。
+/// 「所持品」の見出しの下に出す、所持品の枠の使い方（サイズごとの「持っている数/持てる数」）。
 /// 持てる数を超えているサイズは、色を変えて知らせる。
 class CarryUsageRow extends StatelessWidget {
   const CarryUsageRow({super.key, required this.carry});
