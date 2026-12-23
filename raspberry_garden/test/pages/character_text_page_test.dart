@@ -225,7 +225,7 @@ void main() {
     expect(find.byType(SkillLimitBadge), findsNothing);
   });
 
-  testWidgets('所持品の枠は「所持品」のすぐ下に出し、狭い画面でもはみ出さない', (tester) async {
+  testWidgets('所持品の枠も同じ札で「所持品」の見出しの横に出し、狭い画面でもはみ出さない', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -239,8 +239,8 @@ void main() {
         'skillLimit': 12,
         'carry': {
           'slots': [
-            for (final size in ['XS', 'S', 'M', 'L', 'XL'])
-              {'size': size, 'used': 10, 'limit': 12},
+            for (final size in ['小', '中', '大', '特大'])
+              {'size': size, 'used': size == '中' ? 13 : 10, 'limit': 12},
           ],
           'unknown': 2,
         },
@@ -256,9 +256,13 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    final row = tester.getRect(find.byType(CarryUsageRow));
-    expect(row.top, greaterThan(tester.getRect(find.text('所持品')).bottom));
-    expect(row.bottom, lessThan(tester.getRect(find.textContaining('薬草')).top));
+    final badge = tester.getRect(find.byType(CarryUsageBadge));
+    final heading = tester.getRect(find.text('所持品'));
+    expect(badge.center.dy, closeTo(heading.center.dy, 2));
+    expect(badge.left, greaterThan(heading.right));
+    // 右の端は、ほかの札とそろう
+    final right = tester.getRect(find.byType(SkillLimitBadge)).right;
+    expect(badge.right, closeTo(right, 1));
     expect(
       tester.getCenter(find.byType(DefenseBadge)).dy,
       lessThan(tester.getCenter(find.byType(SkillLimitBadge)).dy),

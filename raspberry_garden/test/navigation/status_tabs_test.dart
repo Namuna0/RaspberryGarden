@@ -56,14 +56,10 @@ void main() {
     expect(carry.slots[3].over, isFalse);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: CarryUsageRow(carry: carry)),
+        home: Scaffold(body: CarryUsageBadge(carry: carry)),
       ),
     );
-    expect(find.text('所持品の枠'), findsOneWidget);
-    expect(find.text('小 3/10'), findsOneWidget);
-    expect(find.text('中 6/5'), findsOneWidget);
-    expect(find.text('大 0/3'), findsOneWidget);
-    expect(find.text('特大 1/1'), findsOneWidget);
-    expect(find.text('サイズ不明 2'), findsOneWidget);
+    expect(find.text('小 3/10  中 6/5  大 0/3  特大 1/1  不明 2'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('サイズ中 6個 上限5個')), findsOneWidget);
   });
 }

@@ -470,12 +470,13 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   }
 
   /// 見出しの右に出す、アプリだけの情報（チャットの ?show eqp には無い）。
-  /// 上にまとめず、変えるときに見る場所（防御点は「装備」、装備スキルの数は「装備スキル」）に付ける。
+  /// 上にまとめず、変えるときに見る場所（防御点は「装備」、装備スキルの数は「装備スキル」、枠は「所持品」）に付ける。
   Map<String, Widget> _besideHeadings(CharacterText? result) => {
     if (result?.defense case final defense?)
       '装備': DefenseBadge(defense: defense),
     if (result case CharacterText(:final text, skillLimit: final limit?))
       '装備スキル': SkillLimitBadge(count: equippedSkillCount(text), limit: limit),
+    if (result?.carry case final carry?) '所持品': CarryUsageBadge(carry: carry),
   };
 
   Widget _content() {
@@ -540,10 +541,6 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                     canTap: widget.editor?.canTap,
                     onTap: widget.editor == null ? null : _onTap,
                     beside: _besideHeadings(_results[s.path]),
-                    below: {
-                      if (_results[s.path]?.carry case final carry?)
-                        '所持品': CarryUsageRow(carry: carry),
-                    },
                   ),
           ),
         ],
@@ -616,6 +613,57 @@ class _PageChooser extends StatelessWidget {
   }
 }
 
+/// 装備の文章の見出しの右に出す札。防御点・装備スキル・所持品の枠を、同じ見た目にする。
+class _HeadingBadge extends StatelessWidget {
+  const _HeadingBadge({
+    required this.icon,
+    required this.text,
+    required this.label,
+    this.over = false,
+  });
+
+  final IconData icon;
+  final InlineSpan text;
+
+  /// 読み上げる文。
+  final String label;
+
+  /// 上限を超えているか（赤くする）。
+  final bool over;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = over ? AppColors.danger : AppColors.raspberry;
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text.rich(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 「装備スキル」の見出しの右に出す、装備スキルの数と装備できる数（上限を超えていれば赤）。
 class SkillLimitBadge extends StatelessWidget {
   const SkillLimitBadge({super.key, required this.count, required this.limit});
@@ -624,33 +672,12 @@ class SkillLimitBadge extends StatelessWidget {
   final int limit;
 
   @override
-  Widget build(BuildContext context) {
-    final color = count > limit ? AppColors.danger : AppColors.raspberry;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.auto_awesome_outlined, size: 14, color: color),
-          const SizedBox(width: 4),
-          Text(
-            '$count/$limit',
-            semanticsLabel: '装備スキル $count個 上限$limit個',
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _HeadingBadge(
+    icon: Icons.auto_awesome_outlined,
+    text: TextSpan(text: '$count/$limit'),
+    label: '装備スキル $count個 上限$limit個',
+    over: count > limit,
+  );
 }
 
 /// 「装備」の見出しの右に出す防御点。
@@ -660,90 +687,43 @@ class DefenseBadge extends StatelessWidget {
   final double defense;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.raspberry.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.raspberry.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.shield_outlined, size: 14, color: AppColors.raspberry),
-          const SizedBox(width: 4),
-          Text(
-            '防御点 ${formatNumber(defense)}',
-            style: TextStyle(
-              color: AppColors.raspberry,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _HeadingBadge(
+    icon: Icons.shield_outlined,
+    text: TextSpan(text: '防御点 ${formatNumber(defense)}'),
+    label: '防御点 ${formatNumber(defense)}',
+  );
 }
 
-/// 「所持品」の見出しの下に出す、所持品の枠の使い方（サイズごとの「持っている数/持てる数」）。
-/// 持てる数を超えているサイズは、色を変えて知らせる。
-class CarryUsageRow extends StatelessWidget {
-  const CarryUsageRow({super.key, required this.carry});
+/// 「所持品」の見出しの右に出す、所持品の枠の使い方（サイズごとの「持っている数/持てる数」）。
+/// 持てる数を超えていれば赤くし、超えていないサイズは薄くして、どれが超えているか分かるようにする。
+class CarryUsageBadge extends StatelessWidget {
+  const CarryUsageBadge({super.key, required this.carry});
 
   final CarryUsage carry;
 
   @override
   Widget build(BuildContext context) {
-    Widget chip(String text, {bool over = false}) {
-      final color = over ? Colors.red.shade700 : AppColors.raspberry;
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: color,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      );
-    }
-
-    return Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.backpack_outlined, size: 14, color: AppColors.raspberry),
-            const SizedBox(width: 4),
-            Text(
-              '所持品の枠',
-              style: TextStyle(
-                color: AppColors.raspberry,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
+    final over = carry.slots.any((s) => s.over);
+    final calm = over ? TextStyle(color: AppColors.inkSoft) : null;
+    return _HeadingBadge(
+      icon: Icons.backpack_outlined,
+      over: over,
+      label: [
+        '所持品の枠',
+        for (final s in carry.slots) 'サイズ${s.size} ${s.used}個 上限${s.limit}個',
+        if (carry.unknown > 0) 'サイズ不明 ${carry.unknown}個',
+      ].join('、'),
+      text: TextSpan(
+        children: [
+          for (final (i, s) in carry.slots.indexed)
+            TextSpan(
+              text: '${i > 0 ? '  ' : ''}${s.size} ${s.used}/${s.limit}',
+              style: s.over ? null : calm,
             ),
-          ],
-        ),
-        for (final s in carry.slots)
-          Semantics(
-            label: 'サイズ${s.size} ${s.used}個 上限${s.limit}個',
-            excludeSemantics: true,
-            child: chip('${s.size} ${s.used}/${s.limit}', over: s.over),
-          ),
-        if (carry.unknown > 0) chip('サイズ不明 ${carry.unknown}'),
-      ],
+          if (carry.unknown > 0)
+            TextSpan(text: '  不明 ${carry.unknown}', style: calm),
+        ],
+      ),
     );
   }
 }

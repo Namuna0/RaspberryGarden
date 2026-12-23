@@ -31,16 +31,12 @@ class CharacterTextView extends StatelessWidget {
     this.canTap,
     this.onTap,
     this.beside = const {},
-    this.below = const {},
   });
 
   final String text;
 
   /// ●見出し（名前）の右に添えるもの。文章に無い、アプリだけの情報（防御点など）を、関わる見出しに付ける。
   final Map<String, Widget> beside;
-
-  /// ●見出し（名前）のすぐ下に添えるもの（所持品の枠など、横に並びきらないもの）。
-  final Map<String, Widget> below;
   final bool Function(CharacterTap tap)? canTap;
   final ValueChanged<CharacterTap>? onTap;
 
@@ -79,11 +75,6 @@ class CharacterTextView extends StatelessWidget {
             beside: beside[heading],
           ),
         );
-        if (below[heading] case final note?) {
-          children.add(
-            Padding(padding: const EdgeInsets.only(bottom: 6), child: note),
-          );
-        }
       } else if (line.startsWith('✥')) {
         children.add(_Chip(line.substring(1)));
       } else if (line.startsWith('――')) {
@@ -278,8 +269,25 @@ class _Heading extends StatelessWidget {
               ),
             ),
           const SizedBox(width: 8),
-          Expanded(child: Divider(color: AppColors.blush, thickness: 1.2)),
-          if (beside case final note?) ...[const SizedBox(width: 8), note],
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  Expanded(
+                    child: Divider(color: AppColors.blush, thickness: 1.2),
+                  ),
+                  if (beside case final note?) ...[
+                    const SizedBox(width: 8),
+                    // 狭い画面では、はみ出さないように縮める
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth - 8),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: note),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
