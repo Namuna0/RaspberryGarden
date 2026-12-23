@@ -1,5 +1,6 @@
 import '../models/character.dart';
 import '../models/character_growth.dart';
+import '../models/farm_record.dart';
 import '../models/pending_gain.dart';
 import 'api_client.dart';
 
@@ -158,6 +159,28 @@ class CharacterApi {
               'appUserId': appUserId,
               'name': name,
               'add': add,
+            })
+            as Map<String, dynamic>;
+    return CharacterRunResult.fromJson(data);
+  }
+
+  /// 農地記録（農地ごとの納屋・設置アイテム・敷地・栽培スペース・養牧スペース）。
+  Future<FarmRecords> farmRecords({required String me}) async {
+    final data =
+        await _api.get('/api/character/farm', query: {'me': me})
+            as Map<String, dynamic>;
+    return FarmRecords.fromJson(data);
+  }
+
+  /// 農地1か所の記録を書き直す。サーバーが ?set farm で記録し、その表示を返す。
+  Future<CharacterRunResult> saveFarmRecord({
+    required String appUserId,
+    required FarmRecord record,
+  }) async {
+    final data =
+        await _api.post('/api/character/farm', {
+              'appUserId': appUserId,
+              'text': record.toText(),
             })
             as Map<String, dynamic>;
     return CharacterRunResult.fromJson(data);

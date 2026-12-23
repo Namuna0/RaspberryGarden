@@ -11,6 +11,7 @@ import '../pages/character_text_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/database_page.dart';
 import '../pages/farm_page.dart';
+import '../pages/farm_record_page.dart';
 import '../pages/home_page.dart';
 import '../pages/placeholder_page.dart';
 import '../pages/rules_page.dart';
@@ -173,14 +174,20 @@ class _AppShellState extends State<AppShell>
         onOpenMenu: _open,
       ),
       // 中身は今後決める（仮の画面）。記録の画面はステータスの仲間
-      AppSection.achievement ||
-      AppSection.farmRecord ||
-      AppSection.housingRecord => PlaceholderPage(
+      AppSection.achievement || AppSection.housingRecord => PlaceholderPage(
         title: AppSection.status.label,
         icon: AppSection.status.icon,
         name: section.label,
         onOpenMenu: _open,
         subHeader: _statusTabs(section),
+      ),
+      AppSection.farmRecord => FarmRecordPage(
+        session: session,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
+        active: active,
+        onOpenMenu: _open,
       ),
       AppSection.farm => FarmPage(
         session: session,
