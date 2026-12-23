@@ -42,6 +42,11 @@ class CharacterApi {
     return data['name']?.toString() ?? name;
   }
 
+  /// この端末をログアウトする。キャラクターのデータは変わらない。
+  Future<void> logout({required String appUserId}) async {
+    await _api.post('/api/character/logout', {'appUserId': appUserId});
+  }
+
   /// ログイン中のキャラクターに、もうパスワードがあるか。
   Future<bool> hasPassword({required String me}) async {
     final data =

@@ -326,11 +326,15 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                 onRemove: () => _change(() => _draft.lifePaths.remove(name)),
               ),
             if (_draft.lifePaths.any(
-              (n) => data.lifePath(n)?.restricted == true,
+              (n) => data.lifePath(n)?.unselectable == true,
             ))
               const _RestrictedNote(
-                '※ 習得条件のある（通常は選べない）ライフパスがあります。「詳しく見る」で条件を確かめてください。',
-              ),
+                '※ 通常は選べないライフパスがあります。このままでは登録できないので、外してください。',
+              )
+            else if (_draft.lifePaths.any(
+              (n) => data.lifePath(n)?.restricted == true,
+            ))
+              const _RestrictedNote('※ 習得条件のあるライフパスがあります。「詳しく見る」で条件を確かめてください。'),
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
@@ -485,10 +489,12 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                     ].where((s) => s.isNotEmpty).join('　'),
                     onDetail: () => _showDetail(race.name),
                   ),
-                  if (race.restricted)
+                  if (race.unselectable)
                     const _RestrictedNote(
-                      '※ 通常は選べない（習得条件のある）種族です。「詳しく見る」で条件を確かめてください。',
-                    ),
+                      '※ 通常は選べない種族です。このままでは登録できないので、選び直してください。',
+                    )
+                  else if (race.restricted)
+                    const _RestrictedNote('※ 習得条件のある種族です。「詳しく見る」で条件を確かめてください。'),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(

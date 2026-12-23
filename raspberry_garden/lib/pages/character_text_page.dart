@@ -274,11 +274,14 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     if (name != null) _onLoggedIn(name);
   }
 
-  /// ログインできたら、そのキャラクターの今のページから読み直す。
+  /// ログインできたら、そのキャラクターの今のページから読み直す。ログアウトしたら（空）、ログインの欄に戻る。
   void _onLoggedIn(String name) {
     if (!mounted) return;
     setState(() => _viewPage = null);
-    _showSnack('「$name」でログインしました。', duration: const Duration(seconds: 2));
+    _showSnack(
+      name.isEmpty ? 'ログアウトしました。' : '「$name」でログインしました。',
+      duration: const Duration(seconds: 2),
+    );
     _load();
   }
 

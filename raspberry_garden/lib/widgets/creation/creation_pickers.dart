@@ -151,7 +151,12 @@ class _RacePickerSheetState extends State<RacePickerSheet> {
                 _PickerTile(
                   title: race.name,
                   sub: race.bonusSummary,
-                  badge: race.restricted ? '条件あり' : null,
+                  badge: race.unselectable
+                      ? '選択不可'
+                      : race.restricted
+                      ? '条件あり'
+                      : null,
+                  locked: race.unselectable,
                   selected: race.name == widget.selected,
                   onTap: () => widget.onChoose(race),
                   onDetail: () => widget.onDetail(race.name),
@@ -253,8 +258,14 @@ class _LifePathPickerSheetState extends State<LifePathPickerSheet> {
                 _PickerTile(
                   title: l.name,
                   sub: l.bonusSummary,
-                  badge: l.restricted ? '条件あり' : null,
+                  badge: l.unselectable
+                      ? '選択不可'
+                      : l.restricted
+                      ? '条件あり'
+                      : null,
                   selected: _picked.contains(l.name),
+                  // 前に選んだ作りかけに入っていたら、外すことはできる
+                  locked: l.unselectable && !_picked.contains(l.name),
                   enabled:
                       _picked.contains(l.name) ||
                       _picked.length < creationMaxLifePaths,
@@ -356,8 +367,11 @@ class _PickerTile extends StatelessWidget {
     required this.onDetail,
     this.badge,
     this.enabled = true,
+    this.locked = false,
   });
 
+  /// 通常は選べない（灰色にして、押せなくする。詳しくは見られる）。
+  final bool locked;
   final String title;
   final String sub;
   final bool selected;
@@ -366,36 +380,48 @@ class _PickerTile extends StatelessWidget {
   final String? badge;
   final bool enabled;
 
+  static const _lockedFill = Color(0xFFD9D6D8);
+  static const _lockedEdge = Color(0xFFC4C0C3);
+  static const _lockedText = Color(0xFF6F6A6D);
+
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       child: Opacity(
-        opacity: enabled ? 1 : 0.5,
+        opacity: enabled || locked ? 1 : 0.5,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: enabled ? onTap : null,
+            onTap: enabled && !locked ? onTap : null,
             child: Ink(
               padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
               decoration: BoxDecoration(
-                color: selected
+                color: locked
+                    ? _lockedFill
+                    : selected
                     ? AppColors.blush.withValues(alpha: 0.75)
                     : Colors.white.withValues(alpha: 0.8),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: selected ? AppColors.raspberry : AppColors.blush,
+                  color: locked
+                      ? _lockedEdge
+                      : selected
+                      ? AppColors.raspberry
+                      : AppColors.blush,
                   width: 1.5,
                 ),
               ),
               child: Row(
                 children: [
                   Icon(
-                    selected
+                    locked
+                        ? Icons.lock_rounded
+                        : selected
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
-                    color: AppColors.raspberry,
+                    color: locked ? _lockedText : AppColors.raspberry,
                     size: 20,
                   ),
                   const SizedBox(width: 10),
@@ -409,7 +435,7 @@ class _PickerTile extends StatelessWidget {
                               child: Text(
                                 title,
                                 style: TextStyle(
-                                  color: AppColors.ink,
+                                  color: locked ? _lockedText : AppColors.ink,
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -443,7 +469,7 @@ class _PickerTile extends StatelessWidget {
                           Text(
                             sub,
                             style: TextStyle(
-                              color: AppColors.inkSoft,
+                              color: locked ? _lockedText : AppColors.inkSoft,
                               fontSize: 12,
                             ),
                           ),

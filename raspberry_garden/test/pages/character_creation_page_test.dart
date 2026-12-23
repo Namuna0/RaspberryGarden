@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/models/character_creation.dart';
 import 'package:raspberry_garden/pages/character_creation_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/creation/creation_pickers.dart';
@@ -318,7 +319,7 @@ void main() {
     await _settle(tester);
     expect(find.text('お淑やか'), findsOneWidget);
     expect(find.text('生命-5 精神+5 魅力+5 敏捷-5 幸運+5\nMP最大値+10'), findsOneWidget);
-    expect(find.textContaining('習得条件のある（通常は選べない）ライフパス'), findsOneWidget);
+    expect(find.textContaining('習得条件のあるライフパス'), findsOneWidget);
 
     // バースプレイスも窓から選ぶ（条件のあるものは分けて並ぶ）。選ぶと効果が出る
     await _tapVisible(tester, find.text('バースプレイスを選ぶ'));
@@ -364,6 +365,55 @@ void main() {
     expect(draft['lifePaths'], ['お淑やか']);
     expect(draft['birthPlace'], 'マーゼランド王国');
     expect(draft['raceSkills'], ['ハイランダー']);
+  });
+
+  testWidgets('通常選択不可の種族とライフパスは灰色で押せない。前に選んだものは外せる', (tester) async {
+    final chosen = <String>[];
+    List<String>? done;
+    Future<void> show(Widget sheet) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: sheet)));
+      await tester.pumpAndSettle();
+    }
+
+    await show(
+      RacePickerSheet(
+        races: const [
+          CreationRace(name: 'エルフ', restricted: true),
+          CreationRace(name: '古代神', restricted: true, unselectable: true),
+        ],
+        selected: null,
+        onChoose: (r) => chosen.add(r.name),
+        onDetail: (n) => chosen.add('詳しく $n'),
+      ),
+    );
+    expect(find.text('選択不可'), findsOneWidget);
+    expect(find.text('条件あり'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+    await tester.tap(find.text('古代神'));
+    await tester.tap(find.text('エルフ'));
+    await tester.tap(find.byTooltip('《古代神》を詳しく見る'));
+    expect(chosen, ['エルフ', '詳しく 古代神']);
+
+    await show(
+      LifePathPickerSheet(
+        lifePaths: const [
+          CreationLifePath(name: '勤勉'),
+          CreationLifePath(name: '王家', restricted: true, unselectable: true),
+          CreationLifePath(name: '聖女', restricted: true, unselectable: true),
+        ],
+        selected: const ['聖女'],
+        onDone: (l) => done = [...l],
+        onDetail: (_) {},
+      ),
+    );
+    await tester.tap(find.text('王家'));
+    await tester.tap(find.text('聖女'));
+    await tester.tap(find.text('勤勉'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聖女'));
+    await tester.tap(find.text('決める'));
+    expect(done, ['勤勉']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('クラス：一般とランク1のクラスを2つまで、設定クラスとスキルを選ぶ', (tester) async {

@@ -109,6 +109,7 @@ class CreationRace {
     this.traitChoices = 0,
     this.prohibited = const [],
     this.restricted = false,
+    this.unselectable = false,
   });
 
   factory CreationRace.fromJson(Map<String, dynamic> json) => CreationRace(
@@ -121,6 +122,7 @@ class CreationRace {
     traitChoices: (json['traitChoices'] as num?)?.toInt() ?? 0,
     prohibited: _strings(json['prohibited']),
     restricted: json['restricted'] == true,
+    unselectable: json['unselectable'] == true,
   );
 
   final String name;
@@ -142,8 +144,11 @@ class CreationRace {
   /// 選べない特性（共通の種族の特性のうち、この種族では選べないもの）。
   final List<String> prohibited;
 
-  /// 通常は選べない（習得条件のある）種族。
+  /// 習得条件のある種族。
   final bool restricted;
+
+  /// 「通常選択不可」と書かれている種族（一覧で選べない）。
+  final bool unselectable;
 
   /// 一覧の分け方（人間・獣人・魔法生物・精神体・非生物・神族・その他）。
   String get group {
@@ -396,6 +401,7 @@ class CreationLifePath {
     this.group = '',
     this.ability = const {},
     this.restricted = false,
+    this.unselectable = false,
     this.effects = const [],
     this.applied = const CreationEffects(),
     this.skillChoices = const [],
@@ -407,6 +413,7 @@ class CreationLifePath {
         group: json['group']?.toString() ?? '',
         ability: _bonuses(json['ability']),
         restricted: json['restricted'] == true,
+        unselectable: json['unselectable'] == true,
         effects: _strings(json['effects']).toList(),
         applied: CreationEffects.fromJson(json['applied']),
         skillChoices: [
@@ -424,8 +431,11 @@ class CreationLifePath {
   /// そのうち、作成のときに自動で反映するもの。
   final CreationEffects applied;
 
-  /// 習得条件のあるライフパス（《お淑やか》の「通常選択不可」など）。
+  /// 習得条件のあるライフパス。
   final bool restricted;
+
+  /// 「通常選択不可」と書かれているライフパス（一覧で選べない）。
+  final bool unselectable;
 
   final String name;
 

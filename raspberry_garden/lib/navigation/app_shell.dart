@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../api/api_client.dart';
 import '../pages/activity_page.dart';
 import '../pages/admin_page.dart';
 import '../pages/adventure_page.dart';
@@ -18,6 +19,7 @@ import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
+import '../widgets/character/character_login_form.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'side_menu.dart';
@@ -59,6 +61,9 @@ class _AppShellState extends State<AppShell>
   /// 一度でも開いた画面。開くまでは作らない（起動時に全画面のデータや大きな地図を読まない）。
   late final _visited = <AppSection>{widget.initial};
 
+  /// ログアウトするたびに増やし、前のキャラクターの内容が残らないよう、全部の画面を作り直す。
+  int _generation = 0;
+
   /// アプリが前に出ているか。裏に回ったら、どの画面も読み直しを止める（通信と電池を使わない）。
   bool _foreground = appInForeground(SchedulerBinding.instance.lifecycleState);
 
@@ -88,6 +93,35 @@ class _AppShellState extends State<AppShell>
 
   void _goHome() => _show(AppSection.home);
 
+  /// メニューの「ログアウト」。誰でログインしているかを確かめてから行い、ホームに戻る。
+  Future<void> _logout() async {
+    _close();
+    void notice(String text) => ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(text)));
+    final session = widget.session;
+    final String name;
+    try {
+      final current = await session.character.current(me: session.userId);
+      if (!mounted) return;
+      if (!current.loggedIn) return notice('ログインしていません。');
+      name = current.name ?? '';
+    } catch (e) {
+      debugPrint('logout check error: $e');
+      if (mounted) notice(failureText('ログアウトできませんでした', e));
+      return;
+    }
+    if (!await confirmLogout(context, session, name) || !mounted) return;
+    setState(() {
+      _generation++;
+      _section = AppSection.home;
+      _visited
+        ..clear()
+        ..add(AppSection.home);
+    });
+    notice('ログアウトしました。');
+  }
+
   void _show(AppSection section) {
     _close();
     setState(() {
@@ -106,6 +140,7 @@ class _AppShellState extends State<AppShell>
           HomeLink(
             onHome: _goHome,
             child: IndexedStack(
+              key: ValueKey(_generation),
               index: _section.index,
               children: [
                 for (final section in AppSection.values)
@@ -132,6 +167,7 @@ class _AppShellState extends State<AppShell>
             selected: _section,
             onSelect: _show,
             onClose: _close,
+            onLogout: _logout,
           ),
         ],
       ),
@@ -149,7 +185,7 @@ class _AppShellState extends State<AppShell>
       AppSection.home => HomePage(
         session: session,
         active: active,
-        intro: widget.intro,
+        intro: widget.intro && _generation == 0,
         onOpenMenu: _open,
         onOpen: _show,
       ),

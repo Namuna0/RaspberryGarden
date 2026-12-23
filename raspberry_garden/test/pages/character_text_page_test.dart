@@ -456,6 +456,54 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('名前の窓からログアウトでき、ログインの欄に戻る（できなければ理由を出す）', (tester) async {
+    var loggedIn = true;
+    var fail = true;
+    final posts = <String>[];
+    final session = _session((req) async {
+      if (req.method == 'POST') {
+        posts.add('${req.url.path} ${req.body}');
+        if (fail) return _json({'message': 'だめ'}, 500);
+        loggedIn = false;
+        return _json({'loggedIn': false, 'name': 'ゾルファ'});
+      }
+      return loggedIn
+          ? _json({'name': 'ゾルファ', 'text': '✥ページ1', 'page': 1})
+          : _json({'message': 'ログインしてください。'}, 409);
+    });
+    await tester.pumpWidget(_page(session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ゾルファ'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('ログアウト'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('記録は消えません'), findsOneWidget);
+    await tester.tap(find.text('やめる'));
+    await tester.pumpAndSettle();
+    expect(posts, isEmpty);
+
+    await tester.tap(find.text('ログアウト'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ログアウトする'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ログアウトできませんでした'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+
+    fail = false;
+    await tester.tap(find.text('ログアウト'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ログアウトする'));
+    await tester.pumpAndSettle();
+    expect(posts.last, '/api/character/logout {"appUserId":"U1"}');
+    expect(find.text('キャラクターを切り替え'), findsNothing);
+    expect(find.text('ゾルファ'), findsNothing);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('ログインに失敗したら、理由を出して、入力はそのまま残す', (tester) async {
     final session = _session((req) async {
       if (req.url.path == '/api/character/login') {
