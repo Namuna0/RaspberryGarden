@@ -152,7 +152,7 @@ void main() {
     });
   }
 
-  testWidgets('装備の画面は、Bot が答えた防御点を見出しの横に出す（答えが無ければ出さない）', (tester) async {
+  testWidgets('装備の画面は、Bot が答えた防御点を「装備」の見出しの横に出す（答えが無ければ出さない）', (tester) async {
     final session = _session(
       (req) async => _json({
         'name': 'ゾルファ',
@@ -186,7 +186,9 @@ void main() {
     expect(find.textContaining('防御点'), findsNothing);
   });
 
-  testWidgets('装備の画面は、装備スキルの数と装備できる数を見出しの横に出す（超えていれば知らせる色）', (tester) async {
+  testWidgets('装備の画面は、装備スキルの数と装備できる数を「装備スキル」の見出しの横に出す（超えていれば知らせる色）', (
+    tester,
+  ) async {
     final session = _session(
       (req) async => _json({
         'name': 'ゾルファ',
@@ -206,13 +208,62 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('装備スキル 3/12'), findsOneWidget);
+    final badge = find.byType(SkillLimitBadge);
+    expect(
+      find.descendant(of: badge, matching: find.text('3/12')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getCenter(badge).dy,
+      closeTo(tester.getCenter(find.text('装備スキル')).dy, 2),
+    );
 
     final plain = _session((req) async => _text(1));
     await tester.pumpWidget(_page(plain));
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('装備スキル 3/'), findsNothing);
+    expect(find.byType(SkillLimitBadge), findsNothing);
+  });
+
+  testWidgets('所持品の枠は「所持品」のすぐ下に出し、狭い画面でもはみ出さない', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final session = _session(
+      (req) async => _json({
+        'name': 'ゾルファ',
+        'text': '✥ページ1\n●装備\n【胴体】鎧\n●装備スキル\n斬撃\n●所持品\n薬草×3\n●メモ',
+        'page': 1,
+        'currentPage': 1,
+        'defense': 1234.5,
+        'skillLimit': 12,
+        'carry': {
+          'slots': [
+            for (final size in ['XS', 'S', 'M', 'L', 'XL'])
+              {'size': size, 'used': 10, 'limit': 12},
+          ],
+          'unknown': 2,
+        },
+      }),
+    );
+    await tester.pumpWidget(
+      _page(
+        session,
+        title: '装備',
+        path: '/api/character/equipment',
+        pageCommand: '?set eqppage',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final row = tester.getRect(find.byType(CarryUsageRow));
+    expect(row.top, greaterThan(tester.getRect(find.text('所持品')).bottom));
+    expect(row.bottom, lessThan(tester.getRect(find.textContaining('薬草')).top));
+    expect(
+      tester.getCenter(find.byType(DefenseBadge)).dy,
+      lessThan(tester.getCenter(find.byType(SkillLimitBadge)).dy),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   test('装備スキルの数は、名前として読めるものだけ数える', () {
