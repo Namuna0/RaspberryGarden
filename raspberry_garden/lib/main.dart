@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 
 import 'api/api_client.dart';
@@ -38,6 +40,10 @@ class RaspberryGardenApp extends StatelessWidget {
         title: 'Raspberry Garden',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        // PC でも、マウスでつかんで（スマホと同じように）スクロールできるようにする
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          dragDevices: PointerDeviceKind.values.toSet(),
+        ),
         // どの画面でも、触った瞬間、そこに波紋を広げる（窓や下からの窓の上にも出る）
         builder: (context, child) =>
             RippleTrail(child: child ?? const SizedBox.shrink()),

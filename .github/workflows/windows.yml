@@ -1,0 +1,85 @@
+# Windows 版のビルド。できた zip は、この実行のページの Artifacts からダウンロードできる。
+# APP_API_KEY は、リポジトリの Settings → Secrets and variables → Actions に入れておくとビルドに使う。
+# 入れていなければ、アプリの初期値のままビルドする。
+name: Windows Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/serene-hamilton-ntzc2w]
+    paths:
+      - raspberry_garden/**
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+    working-directory: raspberry_garden
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Flutter を用意する
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git flutter
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
+
+      - name: ビルドする
+        env:
+          APP_API_KEY: ${{ secrets.APP_API_KEY }}
+        run: |
+          flutter pub get
+          if ($LASTEXITCODE) { exit 1 }
+          $options = @('--release')
+          if ($env:APP_API_KEY) { $options += "--dart-define=APP_API_KEY=$env:APP_API_KEY" }
+          else { Write-Host '::notice::APP_API_KEY が無いため、アプリの初期値でビルドします。' }
+          flutter build windows @options
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: 必要な DLL を同梱して、1つのフォルダにまとめる
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'build\RaspberryGarden'
+          Copy-Item build\windows\x64\runner\Release $out -Recurse
+          # Visual C++ のランタイムが入っていない PC でも動くようにする
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $crt.FullName $dll) $out }
+          Get-ChildItem $out
+
+      - name: 起動して落ちないことを確かめる
+        run: |
+          $app = Start-Process build\RaspberryGarden\raspberry_garden.exe -PassThru
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$PWD\build\screenshot.png")
+          if ($app.HasExited) { Write-Host "::error::起動してすぐ終了しました（$($app.ExitCode)）"; exit 1 }
+          Stop-Process -Id $app.Id
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RaspberryGarden-windows
+          path: raspberry_garden/build/RaspberryGarden
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: raspberry_garden/build/screenshot.png
+          if-no-files-found: ignore
