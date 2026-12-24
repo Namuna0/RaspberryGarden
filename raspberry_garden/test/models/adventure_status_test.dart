@@ -33,6 +33,33 @@ void main() {
     expect(group.choices.single.title, '夢・見る人');
   });
 
+  test('クエストの納品と特別報酬は、まとまりを分けて出し、達成したクエストの特別報酬を選べる', () {
+    const choices = [
+      BattleChoice(value: '1', label: 'クエスト納品・夢・見る人'),
+      BattleChoice(value: '2', label: 'クエスト報酬・夢・見る人・《堕落の種》×1獲得'),
+      BattleChoice(value: '3', label: 'クエスト報酬・別の依頼・何もなし。'),
+    ];
+    expect(
+      [for (final g in groupAdventureChoices(choices)) (g.kind, g.title)],
+      [
+        (AdventureChoiceKind.quest, 'クエスト納品'),
+        (AdventureChoiceKind.quest, 'クエスト報酬'),
+      ],
+    );
+    expect(
+      [
+        for (final c in questRewardsFor(choices, 'クエスト納品・夢・見る人'))
+          (c.value, c.title),
+      ],
+      [('2', '《堕落の種》×1獲得')],
+    );
+    expect(questRewardsFor(choices, '進行・探索'), isEmpty);
+    expect(
+      blockedDeliveries(const {'クエスト納品・夢・見る人': '足りません', '購入・市場・薬': '料金'}),
+      [('夢・見る人', '足りません')],
+    );
+  });
+
   test('施設ごとに名前の違う行動も、Bot が送る中身の種類で宣言できる', () {
     final facility = AdventureFacility.fromJson({
       'name': '癒術師の家',

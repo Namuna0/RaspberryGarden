@@ -236,7 +236,7 @@ class _ActivityPageState extends State<ActivityPage> {
                 for (final q in _quests) _QuestTile(quest: q),
                 const SizedBox(height: 8),
                 Text(
-                  '放棄は、冒険ページの「宣言できること」から宣言できます',
+                  '納品と放棄は、冒険ページの「宣言できること」から宣言できます',
                   style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                 ),
               ],

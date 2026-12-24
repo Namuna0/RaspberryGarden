@@ -709,6 +709,22 @@ class _AdventurePageState extends State<AdventurePage>
           : AdventureResult.combine(results, stopped: stopped),
       reuse: quick,
     );
+    await _pickQuestReward(label);
+  }
+
+  /// 納品で「1つ選べる特別報酬」が出たら、続けて選んでもらう。閉じても、あとで「宣言できること」から選べる。
+  Future<void> _pickQuestReward(String delivered) async {
+    final choices = _choices;
+    if (!mounted || choices == null || (_status?.battle ?? false)) return;
+    final rewards = questRewardsFor(_asChoices(choices), delivered);
+    if (rewards.isEmpty) return;
+    final chosen = await _pickFacilityChoice(
+      delivered.substring(questDeliveryPrefix.length),
+      '特別報酬を1つ選択',
+      'quest',
+      rewards,
+    );
+    if (chosen != null && mounted) await _declare(chosen.value);
   }
 
   @override
@@ -1606,6 +1622,7 @@ class _AdventurePageState extends State<AdventurePage>
                   if (c.kind == 'recipe') c,
               ],
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
+              blocked: blockedDeliveries(_choices?.unavailable ?? const {}),
               message: _choices?.message ?? _choicesError,
               loaded: _choices != null,
               loading: _loadingChoices,
@@ -1675,6 +1692,7 @@ class _DeclarationCard extends StatelessWidget {
     this.items = const {},
     this.recipes = const [],
     this.foodSets = false,
+    this.blocked = const [],
     required this.message,
     required this.loaded,
     required this.loading,
@@ -1694,6 +1712,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// 食事の「セット効果」の入口を出すか。
   final bool foodSets;
+
+  /// 今は納品できない受注中のクエスト（名前と理由）。
+  final List<(String, String)> blocked;
   final String message;
   final bool loaded;
   final bool loading;
@@ -1800,10 +1821,54 @@ class _DeclarationCard extends StatelessWidget {
               onChoose: (value) => onChoose?.call(value),
             ),
           ],
+          if (blocked.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              '今は納品できないクエスト',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: AppColors.ink,
+              ),
+            ),
+            for (final (name, reason) in blocked)
+              _BlockedChoice(name: name, reason: reason),
+          ],
         ],
       ),
     );
   }
+}
+
+/// 今は宣言できないもの1つ（名前と理由）。押せない。
+class _BlockedChoice extends StatelessWidget {
+  const _BlockedChoice({required this.name, required this.reason});
+
+  final String name;
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.inkSoft,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          reason,
+          style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkSoft),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 共通商店を開く・閉じるボタン。
@@ -2734,31 +2799,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
                     ),
                   ),
                 for (final (name, reason) in blocked)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.inkSoft,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          reason,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.5,
-                            color: AppColors.inkSoft,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _BlockedChoice(name: name, reason: reason),
               ],
             ),
           ),
