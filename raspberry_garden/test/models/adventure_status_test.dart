@@ -25,6 +25,14 @@ void main() {
     expect(const AdventureFacility(name: '鍛冶屋').declares('修理'), isTrue);
   });
 
+  test('クエストの放棄は、名前に「・」があっても1つのまとまりに出す', () {
+    final group = groupAdventureChoices(const [
+      BattleChoice(value: '1', label: 'クエスト放棄・夢・見る人'),
+    ]).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.quest, 'クエスト放棄'));
+    expect(group.choices.single.title, '夢・見る人');
+  });
+
   test('施設ごとに名前の違う行動も、Bot が送る中身の種類で宣言できる', () {
     final facility = AdventureFacility.fromJson({
       'name': '癒術師の家',

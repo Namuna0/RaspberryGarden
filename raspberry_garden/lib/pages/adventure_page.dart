@@ -1223,7 +1223,22 @@ class _AdventurePageState extends State<AdventurePage>
         ...status.area.commonShop,
       ].where((f) => f.name == facility).firstOrNull;
       final service = place?.serviceOf(action) ?? '';
-      if (matches.isEmpty) {
+      // クエストは、今は受注できないものも理由をつけて一覧に出す
+      final blocked = [
+        if (service == 'quest')
+          for (final c in choicesForFacility(
+            [
+              for (final label in (_choices?.unavailable ?? const {}).keys)
+                BattleChoice(value: label, label: label),
+            ],
+            facility: facility,
+            action: action,
+            area: status.area.name,
+            facilities: [for (final f in status.area.facilities) f.name],
+          ))
+            (c.title, _choices?.unavailable[c.value] ?? ''),
+      ];
+      if (matches.isEmpty && blocked.isEmpty) {
         // 今は宣言できない理由（進行ロールがまだ、など）を窓で見せる。手動の入力（ログで宣言）は勧めない
         final detail = place?.detailOf(action)?.text ?? '';
         final progress = choices
@@ -1256,9 +1271,15 @@ class _AdventurePageState extends State<AdventurePage>
         return;
       }
       // 購入は、1品だけでも一覧で開く（品の詳細を見てから選べるように）
-      final chosen = matches.length == 1 && service != 'shop'
+      final chosen = matches.length == 1 && service != 'shop' && blocked.isEmpty
           ? matches.single
-          : await _pickFacilityChoice(facility, action, service, matches);
+          : await _pickFacilityChoice(
+              facility,
+              action,
+              service,
+              matches,
+              blocked: blocked,
+            );
       if (chosen == null || !mounted) return;
       await _declare(chosen.value);
     } finally {
@@ -1302,8 +1323,9 @@ class _AdventurePageState extends State<AdventurePage>
     String facility,
     String action,
     String service,
-    List<AdventureChoice> choices,
-  ) {
+    List<AdventureChoice> choices, {
+    List<(String, String)> blocked = const [],
+  }) {
     final (color, icon, _) = _kindStyle(_serviceKind(service));
     return showModalBottomSheet<AdventureChoice>(
       context: context,
@@ -1312,6 +1334,7 @@ class _AdventurePageState extends State<AdventurePage>
       builder: (sheetContext) => _FacilityChoiceSheet(
         title: '$facility・$action',
         choices: choices,
+        blocked: blocked,
         color: color,
         icon: icon,
         onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
@@ -2066,6 +2089,11 @@ class _PartyCard extends StatelessWidget {
         Icons.pets_rounded,
         'エネミーを捕まえる',
       ),
+      AdventureChoiceKind.quest => (
+        const Color(0xFFC58A2B),
+        Icons.assignment_rounded,
+        'クエスト',
+      ),
       AdventureChoiceKind.skill => (
         AppColors.raspberry,
         Icons.auto_awesome_rounded,
@@ -2470,6 +2498,7 @@ IconData facilityActionIcon(String action, [String service = '']) {
     'meal' => Icons.restaurant_rounded,
     'gathering' => Icons.eco_rounded,
     'travel' => Icons.map_rounded,
+    'quest' => Icons.assignment_rounded,
     _ => Icons.star_rounded,
   };
 }
@@ -2479,6 +2508,7 @@ AdventureChoiceKind _serviceKind(String service) => switch (service) {
   'recovery' => AdventureChoiceKind.lodging,
   'shop' || 'repair' || 'treatment' || 'meal' => AdventureChoiceKind.shop,
   'gathering' => AdventureChoiceKind.gathering,
+  'quest' => AdventureChoiceKind.quest,
   _ => AdventureChoiceKind.skill,
 };
 
@@ -2659,10 +2689,14 @@ class _FacilityChoiceSheet extends StatelessWidget {
     required this.icon,
     required this.onChoose,
     this.onInfo,
+    this.blocked = const [],
   });
 
   final String title;
   final List<AdventureChoice> choices;
+
+  /// 今は選べないもの（名前と理由）。選べるもののあとに並べる。
+  final List<(String, String)> blocked;
   final Color color;
   final IconData icon;
   final ValueChanged<AdventureChoice> onChoose;
@@ -2697,6 +2731,32 @@ class _FacilityChoiceSheet extends StatelessWidget {
                       icon: icon,
                       onTap: () => onChoose(c),
                       onInfo: onInfo == null ? null : () => onInfo!(c),
+                    ),
+                  ),
+                for (final (name, reason) in blocked)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.inkSoft,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          reason,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: AppColors.inkSoft,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],

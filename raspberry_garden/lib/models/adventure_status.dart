@@ -326,7 +326,7 @@ class AdventureActionDetail {
   final String name;
   final String text;
 
-  /// 中身の種類（recovery・treatment・repair・shop・meal・gathering・travel）。宣言の一覧に出ない行動は空。
+  /// 中身の種類（recovery・treatment・repair・shop・meal・gathering・travel・quest）。宣言の一覧に出ない行動は空。
   final String kind;
   final List<AdventureDestination> destinations;
 }
@@ -386,6 +386,7 @@ enum AdventureChoiceKind {
   travel,
   gathering,
   capture,
+  quest,
   skill,
   item,
   recipe,
@@ -505,6 +506,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(
       '特殊行動' when parts.length >= 2 => (
         AdventureChoiceKind.gathering,
         '特殊行動',
+        parts.sublist(1).join('・'),
+      ),
+      // 受注は施設のボタンから宣言する。放棄は、どこに居ても宣言できる
+      'クエスト放棄' when parts.length >= 2 => (
+        AdventureChoiceKind.quest,
+        'クエスト放棄',
         parts.sublist(1).join('・'),
       ),
       _ when label.startsWith('採取') => (

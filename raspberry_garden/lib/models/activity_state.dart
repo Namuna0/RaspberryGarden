@@ -34,6 +34,35 @@ class ActivityState {
   final String lastTown;
 }
 
+/// 受注中のクエスト1つ。
+class AcceptedQuest {
+  const AcceptedQuest({
+    required this.name,
+    this.place = '',
+    this.acceptedAt = '',
+    this.text = '',
+  });
+
+  factory AcceptedQuest.fromJson(Map<String, dynamic> json) => AcceptedQuest(
+    name: json['name']?.toString() ?? '',
+    place: [
+      for (final key in const ['area', 'facility'])
+        if ((json[key]?.toString() ?? '').isNotEmpty) json[key].toString(),
+    ].join('・'),
+    acceptedAt: json['acceptedAt']?.toString() ?? '',
+    text: json['text']?.toString() ?? '',
+  );
+
+  final String name;
+
+  /// 受注した場所（エリア・施設）。
+  final String place;
+  final String acceptedAt;
+
+  /// 依頼内容・報酬など。クエストのデータが無ければ空。
+  final String text;
+}
+
 /// 特殊ステートの文章の、今日の残り回数（宿・クエスト・採取。無いものは飛ばす）。
 List<ActivityCount> readActivityCounts(String stateText) => [
   for (final (label, short) in const [
