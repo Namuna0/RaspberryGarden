@@ -110,6 +110,8 @@ class CreationRace {
     this.prohibited = const [],
     this.restricted = false,
     this.unselectable = false,
+    this.fixedTraits = const [],
+    this.settings = const [],
   });
 
   factory CreationRace.fromJson(Map<String, dynamic> json) => CreationRace(
@@ -123,6 +125,8 @@ class CreationRace {
     prohibited: _strings(json['prohibited']),
     restricted: json['restricted'] == true,
     unselectable: json['unselectable'] == true,
+    fixedTraits: _strings(json['fixedTraits']),
+    settings: _strings(json['settings']),
   );
 
   final String name;
@@ -149,6 +153,21 @@ class CreationRace {
 
   /// 「通常選択不可」と書かれている種族（一覧で選べない）。
   final bool unselectable;
+
+  /// traits から選ぶ分とは別に、必ず習得する特性。
+  final List<String> fixedTraits;
+
+  /// 設定の制限（「性別女性固定」など）。
+  final List<String> settings;
+
+  /// 設定の制限で決まっている性別（無ければ null）。
+  String? get fixedGender {
+    for (final s in settings) {
+      final m = RegExp(r'^性別(.+)固定$').firstMatch(s);
+      if (m != null) return m.group(1);
+    }
+    return null;
+  }
 
   /// 一覧の分け方（人間・獣人・魔法生物・精神体・非生物・神族・その他）。
   String get group {
@@ -864,6 +883,7 @@ class CreationSheet {
 
   /// 種族の特性（選ばずに習得するもの）。
   List<String> get fixedTraits => [
+    ...?race?.fixedTraits,
     ...?race?.traits.where((_) => (race?.traitChoices ?? 0) == 0),
   ];
 
@@ -1269,6 +1289,13 @@ class CreationSheet {
         blocking: true,
         detail: '空白は使えません（?set sta で登録します）',
       ),
+      if (r?.fixedGender case final fixed?)
+        CreationCheck(
+          '種族の性別',
+          draft.gender.trim() == fixed,
+          blocking: true,
+          detail: '${r!.name}の性別は「$fixed」に決まっています',
+        ),
       CreationCheck(
         'クラス',
         draft.extraClasses.length <= creationMaxExtraClasses &&

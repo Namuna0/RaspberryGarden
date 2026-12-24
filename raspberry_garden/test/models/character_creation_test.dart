@@ -490,6 +490,32 @@ void main() {
     expect(sheet.traits, ['水棲', 'フロムウタレア']);
   });
 
+  test('必ず持つ特性と選ぶ特性を分け、決まっている性別を確かめる', () {
+    final race = CreationRace.fromJson(const {
+      'name': '試しの種族',
+      'kinds': ['非生物'],
+      'fixedTraits': ['リビングデッド'],
+      'traits': ['グリムリーパー', 'リッチ'],
+      'traitChoices': 1,
+      'settings': ['性別女性固定'],
+    });
+    expect(race.fixedGender, '女性');
+    final data = CreationData(races: [race]);
+    final draft = CharacterDraft()..chooseRace(race);
+    draft.chosenTraits.add('リッチ');
+    final sheet = CreationSheet(draft, data);
+    expect(sheet.fixedTraits, ['リビングデッド']);
+    expect(sheet.traits, ['リビングデッド', 'リッチ']);
+    bool genderOk() => CreationSheet(
+      draft,
+      data,
+    ).checks.firstWhere((c) => c.label == '種族の性別').ok;
+    draft.gender = '男性';
+    expect(genderOk(), isFalse);
+    draft.gender = '女性';
+    expect(genderOk(), isTrue);
+  });
+
   test('能力値・属性値はダイスで決め、入れ替えだけできる', () {
     final draft = CharacterDraft();
     expect(draft.abilitiesRolled, isFalse);
