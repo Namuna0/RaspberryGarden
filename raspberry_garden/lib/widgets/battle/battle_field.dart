@@ -8,11 +8,12 @@ import 'battle_events.dart';
 import 'battle_floats.dart';
 import 'battle_unit.dart';
 
-/// 戦場の背景の絵（エリアの絵が無いときと、読み込んでいる間に出す）。
+/// 戦場の背景の絵（エリアの絵が無いときに出す。戦場では、読み込んでいる間も出す）。
 const battleFieldImage = 'assets/images/battle_field.webp';
 
 /// エリアの背景の絵の置き場所（「エリア名.jpg」）。
-const areaImageBase = 'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/area/';
+const areaImageBase =
+    'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/area/';
 
 /// エリアの背景の絵の URL（試す順）。層のあるエリア（「ザナツダンジョン-旧市街-」など）は、
 /// その名前の絵が無ければ、層を除いた名前（「ザナツダンジョン」）の絵を使う。
@@ -80,7 +81,9 @@ class BattleField extends StatelessWidget {
         final unit = ((inner - 16) / 3).clamp(88.0, 116.0).toDouble();
         return Container(
           // 半透明の戦場絵の下だけ、従来どおり背景の線画を薄める。
-          decoration: glassCard(radius: 24).copyWith(color: AppColors.wallpaperTint),
+          decoration: glassCard(
+            radius: 24,
+          ).copyWith(color: AppColors.wallpaperTint),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [
@@ -246,12 +249,14 @@ class BattleBackdrop extends StatelessWidget {
   }
 }
 
-/// エリアの絵（透かさずそのまま）。読み込んでいる間と、絵が無いときは戦場の絵を出す。
+/// エリアの絵（透かさずそのまま）。絵が無いときは戦場の絵を出す。
+/// 読み込んでいる間は [loading] を出す（指定が無ければ戦場の絵）。
 /// 戦場の背景と、冒険の画面の大きな絵で使う。
 class AreaPicture extends StatelessWidget {
-  const AreaPicture({super.key, required this.area});
+  const AreaPicture({super.key, required this.area, this.loading});
 
   final String area;
+  final Widget? loading;
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +276,7 @@ class AreaPicture extends StatelessWidget {
         // Web 版では、絵の置き場所が CORS を許していないと読めない。そのときはブラウザの画像として出す
         webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
         frameBuilder: (context, child, frame, synchronous) =>
-            frame == null && !synchronous ? fallback : child,
+            frame == null && !synchronous ? loading ?? fallback : child,
         errorBuilder: (context, error, stackTrace) => otherwise,
       );
     }
