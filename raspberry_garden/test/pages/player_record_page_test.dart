@@ -6,7 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/session/app_session.dart';
-import 'package:raspberry_garden/widgets/character/player_record_dialog.dart';
+import 'package:raspberry_garden/pages/player_record_page.dart';
+import 'package:raspberry_garden/widgets/character/character_login_form.dart';
 
 http.Response _json(Object? data, [int status = 200]) => http.Response.bytes(
   utf8.encode(jsonEncode(data)),
@@ -14,8 +15,8 @@ http.Response _json(Object? data, [int status = 200]) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
-Widget _dialog(http.Response Function(http.Request) respond) => MaterialApp(
-  home: PlayerRecordDialog(
+Widget _page(http.Response Function(http.Request) respond) => MaterialApp(
+  home: PlayerRecordPage(
     session: AppSession(
       api: ApiClient(
         baseUrl: 'https://example.test',
@@ -43,7 +44,7 @@ void main() {
   testWidgets('ユーザー名を決めると、今のキャラクターが入った記録になる', (tester) async {
     Object? sent;
     await tester.pumpWidget(
-      _dialog((req) {
+      _page((req) {
         if (req.method == 'GET') {
           return _json({'name': '', 'character': 'ルミネギリア'});
         }
@@ -60,17 +61,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent, {'appUserId': 'U1', 'name': 'Lack Black'});
     expect(find.text('ユーザー名を「Lack Black」に決めました。'), findsOneWidget);
-    expect(find.text('【プレイヤー名】Lack Black'), findsOneWidget);
-    expect(find.text('【キャラクター1】ルミネギリア'), findsOneWidget);
-    expect(find.text('【キャラクター2】（空き）'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    for (final text in [
+      'Lack Black',
+      'キャラクター1',
+      'ルミネギリア',
+      'ログイン中',
+      'キャラクター3',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.text('（空き）'), findsNWidgets(2));
     expect(find.text('七色の精霊×1'), findsOneWidget);
   });
 
   testWidgets('キャラクターの追加：パスワードが要ると言われたら、欄を出す', (tester) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final bodies = <Map<String, dynamic>>[];
     const ticket = 'キャラクター枠拡張チケット';
     await tester.pumpWidget(
-      _dialog((req) {
+      _page((req) {
         if (req.method == 'GET') {
           return _json(
             _record([('A', ''), ('B', ''), ('C', ''), ('', ticket)]),
@@ -96,6 +109,8 @@ void main() {
     await tester.tap(find.text('登録する'));
     await tester.pumpAndSettle();
     expect(find.text('パスワードを入力してください。'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('player-character-password')),
       'himitsu1',
@@ -104,9 +119,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(bodies.map((b) => b['password']), [null, 'himitsu1']);
     expect(find.text('「ユリアン」を登録しました。'), findsOneWidget);
-    expect(find.text('【キャラクター4/$ticket】ユリアン'), findsOneWidget);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    expect(find.text('キャラクター4/$ticket'), findsOneWidget);
+    expect(find.text('ユリアン'), findsOneWidget);
     // 空きが無くなったら、追加の欄は出さない
     expect(find.text('登録する'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('未ログインなら、ログインの入力を出す', (tester) async {
+    await tester.pumpWidget(
+      _page((_) => _json({'message': 'ログインしてください。'}, 409)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CharacterLoginCard), findsOneWidget);
   });
 }

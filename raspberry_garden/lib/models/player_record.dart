@@ -45,9 +45,4 @@ class PlayerRecord {
 
   bool get registered => name.isNotEmpty;
   bool get hasRoom => slots.any((s) => s.character.isEmpty);
-
-  /// 「七色の精霊×1, …」。無ければ「なし」。
-  String get itemsText => items.isEmpty
-      ? 'なし'
-      : [for (final i in items) '${i.name}×${i.count}'].join(', ');
 }

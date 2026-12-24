@@ -5,7 +5,6 @@ import '../../models/character_creation.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
 import '../battle/battle_controls.dart';
-import 'player_record_dialog.dart';
 import 'sheet_parts.dart';
 
 /// ログインの入力（キャラクター名を入れて、この端末のキャラクターにする）。チャットは使わない。
@@ -140,17 +139,6 @@ class _CharacterLoginFormState extends State<CharacterLoginForm> {
           style: 'primary',
           onTap: _busy ? null : _login,
         ),
-        // ログイン中なら、プレイヤー記録（ユーザー名とキャラクターの枠）を見られる
-        if (current.isNotEmpty)
-          Center(
-            child: TextButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => showPlayerRecord(context, widget.session),
-              icon: const Icon(Icons.auto_stories_rounded, size: 18),
-              label: const Text('プレイヤー記録'),
-            ),
-          ),
         // ログイン中なら、今のキャラクターのパスワードを決められる
         if (current.isNotEmpty)
           Center(

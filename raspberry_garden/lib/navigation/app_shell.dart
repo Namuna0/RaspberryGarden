@@ -16,6 +16,7 @@ import '../pages/farm_page.dart';
 import '../pages/farm_record_page.dart';
 import '../pages/home_page.dart';
 import '../pages/placeholder_page.dart';
+import '../pages/player_record_page.dart';
 import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
@@ -206,6 +207,11 @@ class _AppShellState extends State<AppShell>
         onOpenMenu: _open,
       ),
       AppSection.activity => ActivityPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      AppSection.playerRecord => PlayerRecordPage(
         session: session,
         active: active,
         onOpenMenu: _open,

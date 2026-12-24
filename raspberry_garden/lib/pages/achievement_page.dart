@@ -7,7 +7,6 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/character/character_login_form.dart';
-import '../widgets/character/player_record_dialog.dart';
 import '../widgets/character/sheet_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
@@ -125,12 +124,6 @@ class _AchievementPageState extends State<AchievementPage> {
     if (mounted) await _load();
   }
 
-  /// プレイヤー記録の窓。ユーザー名を決めたかもしれないので、閉じたら読み直す。
-  Future<void> _openPlayer() async {
-    await showPlayerRecord(context, widget.session);
-    if (mounted) await _load();
-  }
-
   @override
   Widget build(BuildContext context) => GardenPage(
     header: withSubHeader(
@@ -177,7 +170,7 @@ class _AchievementPageState extends State<AchievementPage> {
     // 件数が多いので、見えている行だけを組み立てる
     final rows = <Widget Function()>[
       if (all.message.isNotEmpty) () => InfoCard(text: all.message),
-      () => _Summary(all: all, onPlayer: _openPlayer),
+      () => _Summary(all: all),
       if (ready.isNotEmpty) ...[
         () => const _Heading(text: '受け取れるアチーブメント'),
         for (final a in ready) () => _row(a),
@@ -221,10 +214,9 @@ class _AchievementPageState extends State<AchievementPage> {
 
 /// 達成した数と、報酬を受け取るキャラクター。
 class _Summary extends StatelessWidget {
-  const _Summary({required this.all, required this.onPlayer});
+  const _Summary({required this.all});
 
   final Achievements all;
-  final VoidCallback onPlayer;
 
   @override
   Widget build(BuildContext context) {
@@ -250,11 +242,6 @@ class _Summary extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-              ),
-              TextButton.icon(
-                onPressed: onPlayer,
-                icon: const Icon(Icons.auto_stories_rounded, size: 18),
-                label: const Text('プレイヤー記録'),
               ),
             ],
           ),

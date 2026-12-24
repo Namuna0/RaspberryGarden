@@ -6,6 +6,7 @@ enum AppSection {
   home('ホーム', Icons.home_rounded),
   chat('チャット', Icons.chat_bubble_rounded),
   search('データ検索', Icons.auto_stories_rounded),
+  playerRecord('プレイヤー記録', Icons.history_edu_rounded),
   status('キャラクター記録', Icons.person_rounded),
   inventory('所有品', Icons.inventory_2_rounded),
   equipment('装備', Icons.checkroom_rounded),
