@@ -7,13 +7,14 @@ import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/character/character_login_form.dart';
+import '../widgets/character/player_record_dialog.dart';
 import '../widgets/character/sheet_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
 /// キャラクター記録の「アチーブメント」。達成したものを押すと、報酬をログイン中のキャラクターが受け取る。
-/// 達成と受け取りの記録は利用者に付くので、キャラクターを替えても続く。
+/// 達成と受け取りの記録はプレイヤー（ユーザー名）に付くので、キャラクターを替えても続く。
 class AchievementPage extends StatefulWidget {
   const AchievementPage({
     super.key,
@@ -124,6 +125,12 @@ class _AchievementPageState extends State<AchievementPage> {
     if (mounted) await _load();
   }
 
+  /// プレイヤー記録の窓。ユーザー名を決めたかもしれないので、閉じたら読み直す。
+  Future<void> _openPlayer() async {
+    await showPlayerRecord(context, widget.session);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) => GardenPage(
     header: withSubHeader(
@@ -170,7 +177,7 @@ class _AchievementPageState extends State<AchievementPage> {
     // 件数が多いので、見えている行だけを組み立てる
     final rows = <Widget Function()>[
       if (all.message.isNotEmpty) () => InfoCard(text: all.message),
-      () => _Summary(all: all),
+      () => _Summary(all: all, onPlayer: _openPlayer),
       if (ready.isNotEmpty) ...[
         () => const _Heading(text: '受け取れるアチーブメント'),
         for (final a in ready) () => _row(a),
@@ -214,9 +221,10 @@ class _AchievementPageState extends State<AchievementPage> {
 
 /// 達成した数と、報酬を受け取るキャラクター。
 class _Summary extends StatelessWidget {
-  const _Summary({required this.all});
+  const _Summary({required this.all, required this.onPlayer});
 
   final Achievements all;
+  final VoidCallback onPlayer;
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +251,11 @@ class _Summary extends StatelessWidget {
                   ),
                 ),
               ),
+              TextButton.icon(
+                onPressed: onPlayer,
+                icon: const Icon(Icons.auto_stories_rounded, size: 18),
+                label: const Text('プレイヤー記録'),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -257,7 +270,7 @@ class _Summary extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '記録は全てのキャラクターで共通です。報酬は、ログイン中の${all.name}が受け取ります。',
+            '記録は、プレイヤーの全てのキャラクターで共通です。報酬は、ログイン中の${all.name}が受け取ります。',
             style: TextStyle(
               color: AppColors.inkSoft,
               fontSize: 12.5,
