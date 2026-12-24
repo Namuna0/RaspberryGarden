@@ -495,6 +495,8 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                     )
                   else if (race.restricted)
                     const _RestrictedNote('※ 習得条件のある種族です。「詳しく見る」で条件を確かめてください。'),
+                  if (race.settings.isNotEmpty)
+                    _RestrictedNote('※ 設定の制限：${race.settings.join('、')}'),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
