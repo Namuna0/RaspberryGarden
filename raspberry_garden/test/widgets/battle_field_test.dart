@@ -346,7 +346,7 @@ void main() {
     );
   });
 
-  testWidgets('エリアの大きな絵は、読み込んでいる間は何も出さない', (tester) async {
+  testWidgets('エリアの大きな絵は、読み込んでいる間も、絵が無いときも、何も出さない', (tester) async {
     final fieldImage = find.byWidgetPredicate(
       (w) =>
           w is Image &&
@@ -360,9 +360,9 @@ void main() {
     );
     expect(find.text('エッカの森（中腹）'), findsOneWidget);
     expect(fieldImage, findsNothing);
-    // 読み込めなかったら、戦場の絵を出す
+    // テストでは通信できない（読み込みに失敗する）
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(fieldImage, findsOneWidget);
+    expect(fieldImage, findsNothing);
   });
 }

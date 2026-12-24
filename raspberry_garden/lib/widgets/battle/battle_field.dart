@@ -249,21 +249,20 @@ class BattleBackdrop extends StatelessWidget {
   }
 }
 
-/// エリアの絵（透かさずそのまま）。絵が無いときは戦場の絵を出す。
-/// 読み込んでいる間は [loading] を出す（指定が無ければ戦場の絵）。
+/// エリアの絵（透かさずそのまま）。読み込んでいる間と、絵が無いときは
+/// [placeholder] を出す（指定が無ければ戦場の絵）。
 /// 戦場の背景と、冒険の画面の大きな絵で使う。
 class AreaPicture extends StatelessWidget {
-  const AreaPicture({super.key, required this.area, this.loading});
+  const AreaPicture({super.key, required this.area, this.placeholder});
 
   final String area;
-  final Widget? loading;
+  final Widget? placeholder;
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Image(
-      image: AssetImage(battleFieldImage),
-      fit: BoxFit.cover,
-    );
+    final fallback =
+        placeholder ??
+        const Image(image: AssetImage(battleFieldImage), fit: BoxFit.cover);
     Widget picture = fallback;
     // 後ろの候補から順に、読めなかったときの代わりにする
     for (final url in areaImageUrls(area).reversed) {
@@ -276,7 +275,7 @@ class AreaPicture extends StatelessWidget {
         // Web 版では、絵の置き場所が CORS を許していないと読めない。そのときはブラウザの画像として出す
         webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
         frameBuilder: (context, child, frame, synchronous) =>
-            frame == null && !synchronous ? loading ?? fallback : child,
+            frame == null && !synchronous ? fallback : child,
         errorBuilder: (context, error, stackTrace) => otherwise,
       );
     }
