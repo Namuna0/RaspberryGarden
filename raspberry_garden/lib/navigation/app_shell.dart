@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../api/api_client.dart';
+import '../pages/achievement_page.dart';
 import '../pages/activity_page.dart';
 import '../pages/admin_page.dart';
 import '../pages/adventure_page.dart';
@@ -209,8 +210,16 @@ class _AppShellState extends State<AppShell>
         active: active,
         onOpenMenu: _open,
       ),
+      AppSection.achievement => AchievementPage(
+        session: session,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
+        active: active,
+        onOpenMenu: _open,
+      ),
       // 中身は今後決める（仮の画面）。記録の画面はステータスの仲間
-      AppSection.achievement || AppSection.housingRecord => PlaceholderPage(
+      AppSection.housingRecord => PlaceholderPage(
         title: AppSection.status.label,
         icon: AppSection.status.icon,
         name: section.label,

@@ -1,3 +1,4 @@
+import '../api/achievement_api.dart';
 import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../api/area_map_api.dart';
@@ -18,6 +19,7 @@ class AppSession {
         adventure = AdventureApi(api),
         areaMap = AreaMapApi(api),
         farm = FarmApi(api),
+        achievement = AchievementApi(api),
         creation = CharacterCreationApi(api);
 
   final ApiClient api;
@@ -32,5 +34,6 @@ class AppSession {
   final AdventureApi adventure;
   final AreaMapApi areaMap;
   final FarmApi farm;
+  final AchievementApi achievement;
   final CharacterCreationApi creation;
 }
