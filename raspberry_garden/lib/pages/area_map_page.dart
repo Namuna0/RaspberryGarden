@@ -12,7 +12,7 @@ import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 世界地図の絵。ピンの位置は幅・高さに対する割合で持つので、同じ縦横比の大きな絵に替えてもそのまま使える。
-const worldMapAsset = 'assets/images/world_map.jpg';
+const worldMapAsset = 'assets/images/world_map.webp';
 
 /// 世界地図の絵の縦横比（幅 ÷ 高さ）。
 const worldMapAspect = 2000 / 953;

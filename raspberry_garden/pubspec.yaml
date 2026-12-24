@@ -26,7 +26,6 @@ flutter:
   assets:
     - assets/images/
     - assets/rules/
-    - assets/icon/app_icon.png
   fonts:
     # Zen Maru Gothic（SIL Open Font License 1.1。assets/fonts/ZenMaruGothic-OFL.txt）
     - family: ZenMaruGothic
