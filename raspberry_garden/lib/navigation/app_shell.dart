@@ -49,8 +49,7 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell>
-    with SingleTickerProviderStateMixin {
+class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   /// 右端からこの幅の中で左へなぞると、メニューが開く。
   static const double _edgeWidth = 40;
 
@@ -58,6 +57,15 @@ class _AppShellState extends State<AppShell>
     vsync: this,
     duration: const Duration(milliseconds: 250),
   );
+
+  /// ページからページへ切り替える演出。半分のところで [_next] に替える。
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    duration: PageFade.duration,
+  )..addListener(_turnPage);
+
+  /// 演出の途中で、これから出すページ。無ければ null。
+  AppSection? _next;
 
   late AppSection _section = widget.initial;
 
@@ -87,6 +95,7 @@ class _AppShellState extends State<AppShell>
   void dispose() {
     _lifecycle.dispose();
     _menu.dispose();
+    _turn.dispose();
     super.dispose();
   }
 
@@ -115,6 +124,8 @@ class _AppShellState extends State<AppShell>
       return;
     }
     if (!await confirmLogout(context, session, name) || !mounted) return;
+    _next = null;
+    _turn.value = 0;
     setState(() {
       _generation++;
       _section = AppSection.home;
@@ -127,11 +138,41 @@ class _AppShellState extends State<AppShell>
 
   void _show(AppSection section) {
     _close();
-    setState(() {
-      _section = section;
-      _visited.add(section);
-    });
+    if (section == _section) {
+      // 替わる前に元のページを選び直したら、重ねかけた絵を消すだけ
+      if (_next != null) _turn.reverse();
+      _next = null;
+      return;
+    }
+    // ホームとの行き来、キャラクター記録の中の切り替え、「動きを減らす」設定のときは、すぐに替える
+    if (section == AppSection.home ||
+        _section == AppSection.home ||
+        section.menuSection == _section.menuSection ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _next = null;
+      _turn.value = 0;
+      _swap(section);
+      return;
+    }
+    final waiting = _next != null;
+    _next = section;
+    // 前の演出の消えかけなら、同じ濃さのところからもう一度重ねていく
+    if (!waiting || !_turn.isAnimating) {
+      _turn.forward(from: _turn.value > .5 ? 1 - _turn.value : _turn.value);
+    }
   }
+
+  void _turnPage() {
+    final next = _next;
+    if (next == null || _turn.value < .5) return;
+    _next = null;
+    _swap(next);
+  }
+
+  void _swap(AppSection section) => setState(() {
+    _section = section;
+    _visited.add(section);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -153,8 +194,7 @@ class _AppShellState extends State<AppShell>
               ],
             ),
           ),
-          // 画面を切り替えたら、背景の絵を重ねて透かしていく
-          PageFade(page: (_section, _generation)),
+          PageFade(turn: _turn),
           Positioned(
             top: 0,
             bottom: 0,
@@ -169,7 +209,7 @@ class _AppShellState extends State<AppShell>
           ),
           SideMenu(
             animation: _menu,
-            selected: _section,
+            selected: _next ?? _section,
             onSelect: _show,
             onClose: _close,
             onLogout: _logout,

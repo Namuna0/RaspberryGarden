@@ -2,62 +2,50 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// 画面を切り替えたときの演出。どの画面とも同じ背景の絵を新しい画面の上に重ね、透かして消していく。
-/// 重ねているあいだも、下の画面はそのまま押せる。
-class PageFade extends StatefulWidget {
-  const PageFade({super.key, required this.page});
+/// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの上に少しずつ重ね、
+/// 絵だけになったところ（[turn] が半分）でページを替え、透かして消していく。
+class PageFade extends StatelessWidget {
+  const PageFade({super.key, required this.turn});
 
-  /// 今の画面。変わるたびに演出を流す。
-  final Object page;
+  /// 0 と 1 で何も重ねず、0.5 で背景の絵だけになる。
+  final Animation<double> turn;
 
-  static const duration = Duration(milliseconds: 400);
+  /// 重ね始めてから、消えるまで。
+  static const duration = Duration(seconds: 2);
 
-  @override
-  State<PageFade> createState() => _PageFadeState();
-}
-
-class _PageFadeState extends State<PageFade>
-    with SingleTickerProviderStateMixin {
-  /// 0 で背景の絵だけ、1 で消えている。
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: PageFade.duration,
-    value: 1,
-  );
-
-  late final Animation<double> _opacity = ReverseAnimation(
-    CurvedAnimation(parent: _fade, curve: Curves.easeOut),
-  );
-
-  @override
-  void didUpdateWidget(covariant PageFade oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // 端末で「動きを減らす」にしている人には流さない
-    if (widget.page != oldWidget.page &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      _fade.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _fade.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: AnimatedBuilder(
-      animation: _fade,
-      // 消えたあとは何も描かない
-      builder: (context, _) => _fade.isCompleted
-          ? const SizedBox.shrink()
-          : Image.asset(
-              AppColors.wallpaper,
-              fit: BoxFit.cover,
-              opacity: _opacity,
-              excludeFromSemantics: true,
-            ),
+  static final _shape = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.0,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 1,
     ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: 0.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 1,
+    ),
+  ]);
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: turn,
+    builder: (context, _) => turn.value <= 0 || turn.value >= 1
+        ? const SizedBox.shrink()
+        // 前のページのうちは押せない（消えていくページを操作しないように）。替わったら押せる
+        : IgnorePointer(
+            ignoring: turn.value >= .5,
+            child: AbsorbPointer(
+              child: Image.asset(
+                AppColors.wallpaper,
+                fit: BoxFit.cover,
+                opacity: turn.drive(_shape),
+                excludeFromSemantics: true,
+              ),
+            ),
+          ),
   );
 }
