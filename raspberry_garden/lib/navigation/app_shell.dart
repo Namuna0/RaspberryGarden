@@ -24,6 +24,7 @@ import '../widgets/character/character_action_sheets.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
+import 'page_fade.dart';
 import 'side_menu.dart';
 import 'status_tabs.dart';
 
@@ -152,6 +153,8 @@ class _AppShellState extends State<AppShell>
               ],
             ),
           ),
+          // 画面を切り替えたら、背景の絵を重ねて透かしていく
+          PageFade(page: (_section, _generation)),
           Positioned(
             top: 0,
             bottom: 0,
