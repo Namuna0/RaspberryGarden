@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ void main() {
     WidgetTester tester,
     AppSection initial, {
     bool still = false,
+    Future<void> Function()? wait,
   }) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
@@ -31,12 +33,13 @@ void main() {
             api: ApiClient(
               baseUrl: 'https://example.test',
               apiKey: 'KEY',
-              httpClient: MockClient(
-                (_) async => http.Response.bytes(
-                  utf8.encode(jsonEncode({'loggedIn': false})),
-                  200,
-                ),
-              ),
+              httpClient: MockClient((_) async {
+                await wait?.call();
+                return http.Response.bytes(
+                  utf8.encode(jsonEncode({'message': 'ログインしてください。'})),
+                  409,
+                );
+              }),
             ),
             userId: 'U1',
           ),
@@ -66,43 +69,76 @@ void main() {
         : tester.widget<Image>(image).opacity!.value;
   }
 
-  testWidgets('ページからページは、背景を重ねてから替え、合計2秒で消える', (tester) async {
-    await open(tester, AppSection.rules);
-    select(tester, AppSection.housingRecord);
+  testWidgets('ページからページは、0.5秒で重ね、読み込みが終わってから0.5秒で開く', (tester) async {
+    final reply = Completer<void>();
+    await open(tester, AppSection.rules, wait: () => reply.future);
+    select(tester, AppSection.playerRecord);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 250));
     expect(shown(tester), AppSection.rules);
     expect(veil(tester), closeTo(.5, .05));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(shown(tester), AppSection.housingRecord);
-    expect(veil(tester), closeTo(1, .01));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump();
+    expect(shown(tester), AppSection.playerRecord);
+    // 返事が来るまでは、背景のまま待つ
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(veil(tester), 1);
+    reply.complete();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(veil(tester), 1);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     expect(veil(tester), closeTo(.5, .05));
-    await tester.pump(const Duration(milliseconds: 510));
+    await tester.pump(const Duration(milliseconds: 260));
     expect(veil(tester), isNull);
+    expect(find.text('ログイン'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('途中で別のページを選ぶと、最後に選んだページになる', (tester) async {
+  testWidgets('返事が来ないときは、10秒で読み込み中のまま開く', (tester) async {
+    final reply = Completer<void>();
+    await open(tester, AppSection.rules, wait: () => reply.future);
+    select(tester, AppSection.playerRecord);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 510));
+    await tester.pump(const Duration(seconds: 9));
+    expect(veil(tester), 1);
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 510));
+    expect(veil(tester), isNull);
+    reply.complete();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('途中で別のページを選ぶと最後のページに、元のページに戻すと替わらない', (tester) async {
     await open(tester, AppSection.rules);
     select(tester, AppSection.housingRecord);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 200));
     select(tester, AppSection.admin);
-    await tester.pump(const Duration(milliseconds: 610));
+    await tester.pump(const Duration(milliseconds: 310));
+    await tester.pump();
     expect(shown(tester), AppSection.admin);
-    // 消えかけのときは、同じ濃さから重ね直す
-    await tester.pump(const Duration(milliseconds: 500));
-    final before = veil(tester)!;
+    // 読み込みを待つあいだに選び直しても、そのページになる
+    select(tester, AppSection.housingRecord);
+    await tester.pump();
+    expect(shown(tester), AppSection.housingRecord);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(veil(tester), isNull);
+
     select(tester, AppSection.rules);
     await tester.pump();
-    expect(veil(tester), closeTo(before, .05));
-    // 替わる前に元のページへ戻すと、替わらずに消える
-    select(tester, AppSection.admin);
+    await tester.pump(const Duration(milliseconds: 200));
+    select(tester, AppSection.housingRecord);
     await tester.pump();
-    await tester.pump(PageFade.duration);
-    await tester.pump();
-    expect(shown(tester), AppSection.admin);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(tester), AppSection.housingRecord);
     expect(veil(tester), isNull);
     await tester.pumpWidget(const SizedBox());
   });

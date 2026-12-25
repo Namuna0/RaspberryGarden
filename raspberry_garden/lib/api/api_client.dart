@@ -50,6 +50,16 @@ class ApiClient {
 
   final http.Client _http;
 
+  /// 送った要求の通し番号と、まだ返事を待っているもの。
+  int _sent = 0;
+  final _waiting = <int>{};
+
+  /// 今までに送った要求の印。[busySince] に渡す。
+  int get mark => _sent;
+
+  /// [mark] のあとに送った要求の中に、まだ返事を待っているものがあるか。
+  bool busySince(int mark) => _waiting.any((id) => id > mark);
+
   /// [query] の値は文字列か、同じ名前で繰り返して送る文字列の並び。
   Uri _uri(String path, [Map<String, Object>? query]) {
     final uri = Uri.parse('$baseUrl$path');
@@ -96,6 +106,8 @@ class ApiClient {
     Future<http.Response> Function() request, [
     Duration? wait,
   ]) async {
+    final id = ++_sent;
+    _waiting.add(id);
     try {
       return await request().timeout(wait ?? timeout);
     } on TimeoutException {
@@ -106,6 +118,8 @@ class ApiClient {
     } catch (e) {
       debugPrint('api transport error: $e');
       throw const ApiException('サーバーに接続できませんでした。通信の状態を確かめてください。');
+    } finally {
+      _waiting.remove(id);
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -58,14 +60,24 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 250),
   );
 
-  /// ページからページへ切り替える演出。半分のところで [_next] に替える。
-  late final AnimationController _turn = AnimationController(
+  /// ページからページへ切り替える演出の、重ねる背景の濃さ。背景だけになったら [_next] に替える。
+  late final AnimationController _veil = AnimationController(
     vsync: this,
     duration: PageFade.duration,
-  )..addListener(_turnPage);
+  )..addStatusListener(_onVeil);
 
   /// 演出の途中で、これから出すページ。無ければ null。
   AppSection? _next;
+
+  /// 新しいページの読み込みが終わるのを、少しずつ間をあけて確かめる。待っていなければ null。
+  Timer? _loading;
+
+  /// 読み込みを確かめる間隔と、続けて何回静かなら終わったとみなすか（続けて読むページや、描き直しの分を待つ）。
+  static const _loadingCheck = Duration(milliseconds: 50);
+  static const _quietChecks = 3;
+
+  /// 読み込みを待つ上限。過ぎたら、読み込み中のまま開く。
+  static const _loadingLimit = Duration(seconds: 10);
 
   late AppSection _section = widget.initial;
 
@@ -95,7 +107,8 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   void dispose() {
     _lifecycle.dispose();
     _menu.dispose();
-    _turn.dispose();
+    _loading?.cancel();
+    _veil.dispose();
     super.dispose();
   }
 
@@ -124,8 +137,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       return;
     }
     if (!await confirmLogout(context, session, name) || !mounted) return;
-    _next = null;
-    _turn.value = 0;
+    _clearVeil();
     setState(() {
       _generation++;
       _section = AppSection.home;
@@ -140,8 +152,8 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     _close();
     if (section == _section) {
       // 替わる前に元のページを選び直したら、重ねかけた絵を消すだけ
-      if (_next != null) _turn.reverse();
-      _next = null;
+      if (_next != null) setState(() => _next = null);
+      if (_loading == null) _veil.reverse();
       return;
     }
     // ホームとの行き来、キャラクター記録の中の切り替え、「動きを減らす」設定のときは、すぐに替える
@@ -149,24 +161,53 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         _section == AppSection.home ||
         section.menuSection == _section.menuSection ||
         MediaQuery.disableAnimationsOf(context)) {
-      _next = null;
-      _turn.value = 0;
+      _clearVeil();
       _swap(section);
       return;
     }
-    final waiting = _next != null;
-    _next = section;
-    // 前の演出の消えかけなら、同じ濃さのところからもう一度重ねていく
-    if (!waiting || !_turn.isAnimating) {
-      _turn.forward(from: _turn.value > .5 ? 1 - _turn.value : _turn.value);
+    setState(() => _next = section);
+    if (_veil.isCompleted) {
+      _turnPage();
+    } else if (_veil.status != AnimationStatus.forward) {
+      _veil.forward();
     }
   }
 
+  void _clearVeil() {
+    _next = null;
+    _loading?.cancel();
+    _loading = null;
+    _veil.value = 0;
+  }
+
+  void _onVeil(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _turnPage();
+  }
+
+  /// 背景だけになったところでページを替え、読み込みが終わったら透かしていく。
   void _turnPage() {
     final next = _next;
-    if (next == null || _turn.value < .5) return;
+    if (next == null) return;
     _next = null;
+    final api = widget.session.api;
+    final images = PaintingBinding.instance.imageCache;
+    final mark = api.mark;
+    final before = images.pendingImageCount;
     _swap(next);
+    var checks = 0;
+    var quiet = 0;
+    _loading?.cancel();
+    _loading = Timer.periodic(_loadingCheck, (timer) {
+      checks++;
+      final busy = api.busySince(mark) || images.pendingImageCount > before;
+      quiet = busy ? 0 : quiet + 1;
+      if (quiet < _quietChecks && _loadingCheck * checks < _loadingLimit) {
+        return;
+      }
+      timer.cancel();
+      setState(() => _loading = null);
+      _veil.reverse();
+    });
   }
 
   void _swap(AppSection section) => setState(() {
@@ -194,7 +235,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
               ],
             ),
           ),
-          PageFade(turn: _turn),
+          PageFade(veil: _veil, waiting: _loading != null),
           Positioned(
             top: 0,
             bottom: 0,
