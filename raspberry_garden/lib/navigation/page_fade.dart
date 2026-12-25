@@ -5,6 +5,26 @@ import 'package:flutter/scheduler.dart';
 
 import '../theme/app_theme.dart';
 
+/// 絵を描く側へ濃さを伝える。いつも同じものを渡すので、値を変えるたびに絵が描き直される
+/// （毎回作り直したものを渡すと、値が変わっても描き直されない）。
+class _VeilOpacity extends Animation<double>
+    with
+        AnimationEagerListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  @override
+  double get value => _value;
+  double _value = 0;
+  set value(double value) {
+    if (value == _value) return;
+    _value = value;
+    notifyListeners();
+  }
+
+  @override
+  AnimationStatus get status => AnimationStatus.forward;
+}
+
 /// ページの上に重ねる背景の絵の、濃さと動き。
 /// 端末が重くてコマが飛んでも、1コマで進める量に上限を付け、急に透けたり重なったりしないようにする。
 class PageVeil extends ChangeNotifier {
@@ -18,15 +38,24 @@ class PageVeil extends ChangeNotifier {
   /// 重ねるのにかける時間（消すのも同じ）。
   static const duration = Duration(milliseconds: 500);
 
-  /// 1コマで進める時間の上限。
-  static const _maxStep = Duration(milliseconds: 50);
+  /// 1コマで進める時間の上限（どんなに重くても、6コマ以上かけて変わる）。
+  static const _maxStep = Duration(milliseconds: 80);
 
   late final Ticker _ticker;
   Duration _last = Duration.zero;
 
-  /// 絵の濃さ。0 で何も重ねず、1 で背景の絵だけになる。
+  /// 進み具合。0 で何も重ねず、1 で背景の絵だけになる。
   double get value => _value;
   double _value = 0;
+
+  /// 絵の濃さ（進み具合を、始めと終わりでゆるやかにしたもの）。絵にそのまま渡す。
+  Animation<double> get opacity => _opacity;
+  final _opacity = _VeilOpacity();
+
+  void _set(double value) {
+    _value = value;
+    _opacity.value = Curves.easeInOut.transform(value);
+  }
 
   bool get covered => _value >= 1;
 
@@ -54,7 +83,7 @@ class PageVeil extends ChangeNotifier {
     _ticker.stop();
     _covering = false;
     _waiting = false;
-    _value = 0;
+    _set(0);
     notifyListeners();
   }
 
@@ -74,7 +103,7 @@ class PageVeil extends ChangeNotifier {
     );
     _last = elapsed;
     final move = step / duration.inMicroseconds;
-    _value = (_value + (_covering ? move : -move)).clamp(0.0, 1.0);
+    _set((_value + (_covering ? move : -move)).clamp(0.0, 1.0));
     final done = _value == (_covering ? 1 : 0);
     if (done) _ticker.stop();
     notifyListeners();
@@ -84,6 +113,7 @@ class PageVeil extends ChangeNotifier {
   @override
   void dispose() {
     _ticker.dispose();
+    _opacity.dispose();
     super.dispose();
   }
 }
@@ -94,9 +124,6 @@ class PageFade extends StatelessWidget {
   const PageFade({super.key, required this.veil});
 
   final PageVeil veil;
-
-  /// くるくるが消えるまでの時間。消えてから開く。
-  static const spinnerOut = Duration(milliseconds: 200);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -113,18 +140,16 @@ class PageFade extends StatelessWidget {
                   Image.asset(
                     AppColors.wallpaper,
                     fit: BoxFit.cover,
-                    opacity: AlwaysStoppedAnimation(
-                      Curves.easeInOut.transform(veil.value),
-                    ),
+                    opacity: veil.opacity,
                     excludeFromSemantics: true,
                   ),
                   // すぐに読み終わるときは、ほとんど見えない
                   Center(
                     child: AnimatedOpacity(
                       opacity: veil.waiting ? 1 : 0,
-                      duration: veil.waiting
-                          ? const Duration(milliseconds: 800)
-                          : spinnerOut,
+                      duration: Duration(
+                        milliseconds: veil.waiting ? 800 : 200,
+                      ),
                       curve: veil.waiting ? Curves.easeInCubic : Curves.linear,
                       child: CircularProgressIndicator(
                         color: AppColors.raspberry,

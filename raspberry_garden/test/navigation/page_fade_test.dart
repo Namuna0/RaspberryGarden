@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,7 @@ import 'package:raspberry_garden/navigation/app_shell.dart';
 import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -102,17 +104,90 @@ void main() {
     expect(veil(tester), 1);
     expect(spinner(tester), 1);
     reply.complete();
-    // くるくるが消えてから開く
-    await run(tester, 325);
-    expect(veil(tester), 1);
     await run(tester, 75);
-    expect(spinner(tester), 0);
-    await run(tester, 250);
-    expect(veil(tester), inExclusiveRange(.2, .8));
+    expect(veil(tester), 1);
+    // 開きながら、くるくるも消える
     await run(tester, 300);
+    expect(veil(tester), inExclusiveRange(.2, .8));
+    expect(spinner(tester), 0);
+    await run(tester, 325);
     expect(veil(tester), isNull);
     expect(find.text('ログイン'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('重ねた絵は、濃さが変わるたびに実際に描き直される', (tester) async {
+    final veil = PageVeil(tester, onCovered: () {});
+    const key = ValueKey('shot');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaintBoundary(
+          key: key,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Colors.black),
+              RepaintBoundary(child: PageFade(veil: veil)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => precacheImage(
+        AssetImage(AppColors.wallpaper),
+        tester.element(find.byType(PageFade)),
+      ),
+    );
+
+    /// 描かれた画面の明るさ（黒い下地に、明るい背景の絵が濃く重なるほど大きい）。
+    Future<int> brightness() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(key),
+      );
+      final bytes = await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: .05);
+        final data = await image.toByteData();
+        image.dispose();
+        return data!;
+      });
+      var sum = 0;
+      for (var i = 0; i < bytes!.lengthInBytes; i += 4) {
+        sum += bytes.getUint8(i);
+      }
+      return sum;
+    }
+
+    final dark = await brightness();
+    veil.cover();
+    await tester.pump();
+    var last = dark;
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+      final now = await brightness();
+      expect(now, greaterThan(last), reason: '重ねる $i');
+      last = now;
+    }
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(veil.covered, isTrue);
+    last = await brightness();
+    expect(last, greaterThan(dark * 2 + 1000));
+
+    veil.uncover();
+    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+      final now = await brightness();
+      expect(now, lessThan(last), reason: '透かす $i');
+      last = now;
+    }
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(await brightness(), dark);
+
+    await tester.pumpWidget(const SizedBox());
+    veil.dispose();
   });
 
   testWidgets('コマが飛んでも、一度に進まない', (tester) async {

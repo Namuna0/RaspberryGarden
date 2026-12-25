@@ -71,10 +71,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   /// 読み込みを確かめる間隔と、続けて何回静かなら終わったとみなすか（続けて読むページや、描き直しの分を待つ）。
   static const _loadingCheck = Duration(milliseconds: 50);
-  static const _quietChecks = 3;
-
-  /// これより長く待ったら、くるくるが見えているとみなす。
-  static const _spinnerSeen = Duration(milliseconds: 300);
+  static const _quietChecks = 2;
 
   /// 返事と画像を待つ上限。過ぎたら、読み込み中のまま開く（画像は、出なくてもページは使えるので短め）。
   static const _loadingLimit = Duration(seconds: 20);
@@ -195,25 +192,18 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     _loading?.cancel();
     var checks = 0;
     var quiet = 0;
-    // くるくるがはっきり見えるほど待ったら、消えるのを待ってから開く（待ち始めの短いあいだは、ほとんど見えない）
-    var need = _quietChecks;
     _loading = Timer.periodic(_loadingCheck, (timer) {
       checks++;
       final waited = _loadingCheck * checks;
-      final late = waited >= _loadingLimit;
       final busy =
           api.busySince(mark) ||
           (waited < _imageLimit && images.pendingImageCount > before);
-      quiet = busy && !late ? 0 : quiet + 1;
-      if (quiet == 0 && waited > _spinnerSeen) {
-        need =
-            _quietChecks +
-            PageFade.spinnerOut.inMilliseconds ~/ _loadingCheck.inMilliseconds;
-      }
-      _veil.waiting = quiet < _quietChecks;
-      if (quiet < need) return;
+      quiet = busy && waited < _loadingLimit ? 0 : quiet + 1;
+      if (quiet < _quietChecks) return;
       timer.cancel();
       _loading = null;
+      // くるくるは、開きながら消える
+      _veil.waiting = false;
       _veil.uncover();
     });
   }
