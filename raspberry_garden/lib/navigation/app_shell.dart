@@ -217,7 +217,6 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         fit: StackFit.expand,
         children: [
           // 各ページの見出しの木苺を押すと、ホームへ戻る
-          // 重ねた絵の濃さが変わるたびにページまで描き直さないよう、別々に描く
           RepaintBoundary(
             child: HomeLink(
               onHome: _goHome,
@@ -227,13 +226,16 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
                 children: [
                   for (final section in AppSection.values)
                     _visited.contains(section)
-                        ? _page(section)
+                        // 切り替えのときに重ねる絵は、今出ているページにだけ渡す
+                        ? PageVeilScope(
+                            veil: section == _section ? _veil : null,
+                            child: _page(section),
+                          )
                         : const SizedBox.shrink(),
                 ],
               ),
             ),
           ),
-          RepaintBoundary(child: PageFade(veil: _veil)),
           Positioned(
             top: 0,
             bottom: 0,

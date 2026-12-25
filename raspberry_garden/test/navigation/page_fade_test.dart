@@ -13,7 +13,7 @@ import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/theme/app_theme.dart';
-import 'package:raspberry_garden/widgets/home/home_parts.dart';
+import 'package:raspberry_garden/widgets/page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -102,8 +102,8 @@ void main() {
     // 返事が来るまでは、背景のまま待つ
     await run(tester, 3000);
     expect(veil(tester), 1);
-    // 待つあいだは、くるくるではなく、ホームと同じ薄さの魔法陣を出す
-    expect(emblem(tester), closeTo(HomeIconRing.emblemOpacity, .001));
+    // 待つあいだは、くるくるではなく、ホームと同じ絵の魔法陣を出す
+    expect(emblem(tester), closeTo(PageFade.emblemOpacity, .001));
     expect(
       find.descendant(
         of: find.byType(PageFade),
@@ -119,11 +119,40 @@ void main() {
     expect(veil(tester), inExclusiveRange(.2, .8));
     expect(
       emblem(tester),
-      closeTo(veil(tester)! * HomeIconRing.emblemOpacity, .001),
+      closeTo(veil(tester)! * PageFade.emblemOpacity, .001),
     );
     await run(tester, 325);
     expect(veil(tester), isNull);
     expect(find.text('ログイン'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('切り替えのあいだも、見出しのバーは隠さずに残す（替わるときは、すぐ替わる）', (tester) async {
+    await open(tester, AppSection.housingRecord);
+    final oldHeader = find.widgetWithText(PageHeader, 'キャラクター記録');
+    final body = find.text('ハウジング記録の画面は、これから用意します。');
+    expect(oldHeader.hitTestable(), findsOneWidget);
+    expect(body.hitTestable(), findsOneWidget);
+
+    select(tester, AppSection.rules);
+    await tester.pump();
+    await run(tester, 250);
+    // 重ねているあいだ：中身は絵の下で押せないが、見出しは絵の上にあって押せる
+    expect(veil(tester), inExclusiveRange(.2, .8));
+    expect(body.hitTestable(), findsNothing);
+    expect(oldHeader.hitTestable(), findsOneWidget);
+    expect(find.byTooltip('メニュー').hitTestable(), findsOneWidget);
+
+    // 絵だけになったら、見出しはすぐ新しいページのものに替わる
+    await run(tester, 275);
+    expect(veil(tester), greaterThan(.9));
+    expect(oldHeader, findsNothing);
+    expect(
+      find.widgetWithText(PageHeader, 'ルール').hitTestable(),
+      findsOneWidget,
+    );
+    await run(tester, 800);
+    expect(veil(tester), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

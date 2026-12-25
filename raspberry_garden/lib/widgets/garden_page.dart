@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../navigation/page_fade.dart';
 import '../theme/app_theme.dart';
 
 /// 画面の共通の枠。背景の絵・見出し・本文・下の入力欄を縦に並べる。
@@ -44,6 +47,8 @@ class _GardenPageState extends State<GardenPage> {
       excludeFromSemantics: true,
     );
 
+    // ページを切り替えるときに重ねる絵（今出ているページにだけ渡される）
+    final veil = PageVeilScope.maybeOf(context);
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
@@ -51,27 +56,95 @@ class _GardenPageState extends State<GardenPage> {
         fit: StackFit.expand,
         children: [
           background,
-          Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom,
-            ),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+          Builder(
+            builder: (context) {
+              final media = MediaQuery.of(context);
+              // ページの余白に、端末の切り欠きの分と、キーボードの分を足す
+              final padding =
+                  _margin +
+                  media.padding +
+                  EdgeInsets.only(bottom: media.viewInsets.bottom);
+              return MediaQuery.removePadding(
+                context: context,
+                removeLeft: true,
+                removeTop: true,
+                removeRight: true,
+                removeBottom: true,
+                // 描く順は、中身 → 重ねる絵 → 見出し（切り替えのあいだも、見出しは隠れない）
+                child: CustomMultiChildLayout(
+                  delegate: _PageLayout(
+                    padding: padding,
+                    gap: widget.headerGap,
+                  ),
                   children: [
-                    widget.header,
-                    SizedBox(height: widget.headerGap),
-                    Expanded(child: widget.body),
-                    ...widget.footer,
+                    LayoutId(
+                      id: _Slot.body,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: widget.body),
+                          ...widget.footer,
+                        ],
+                      ),
+                    ),
+                    if (veil != null)
+                      LayoutId(
+                        id: _Slot.veil,
+                        // 濃さが変わるたびに、中身や見出しまで描き直さない
+                        child: RepaintBoundary(child: PageFade(veil: veil)),
+                      ),
+                    LayoutId(id: _Slot.header, child: widget.header),
                   ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),
     );
   }
+}
+
+enum _Slot { body, veil, header }
+
+/// ページの余白。
+const _margin = EdgeInsets.fromLTRB(12, 8, 12, 10);
+
+/// 見出しを上に置き、残りの高さを中身に渡す。重ねる絵は、余白も含めた画面いっぱいに置く。
+class _PageLayout extends MultiChildLayoutDelegate {
+  _PageLayout({required this.padding, required this.gap});
+
+  final EdgeInsets padding;
+
+  /// 見出しと中身のあいだ。
+  final double gap;
+
+  @override
+  void performLayout(Size size) {
+    final width = math.max(0.0, size.width - padding.horizontal);
+    final height = math.max(0.0, size.height - padding.vertical);
+    // 見出しの高さは中身しだい（横幅だけ決める）
+    final header = layoutChild(
+      _Slot.header,
+      BoxConstraints.tightFor(width: width),
+    );
+    positionChild(_Slot.header, padding.topLeft);
+    final top = header.height + gap;
+    layoutChild(
+      _Slot.body,
+      BoxConstraints.tightFor(
+        width: width,
+        height: math.max(0.0, height - top),
+      ),
+    );
+    positionChild(_Slot.body, padding.topLeft + Offset(0, top));
+    if (hasChild(_Slot.veil)) {
+      layoutChild(_Slot.veil, BoxConstraints.tight(size));
+      positionChild(_Slot.veil, Offset.zero);
+    }
+  }
+
+  @override
+  bool shouldRelayout(_PageLayout oldDelegate) =>
+      padding != oldDelegate.padding || gap != oldDelegate.gap;
 }

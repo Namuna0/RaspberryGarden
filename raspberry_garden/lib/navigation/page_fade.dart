@@ -110,16 +110,30 @@ class PageVeil extends ChangeNotifier {
   }
 }
 
-/// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの上に少しずつ重ね、
+/// 今出ているページに、重ねる絵を渡す（AppShell が置く）。ページの枠が、中身の上・見出しの下に描く。
+class PageVeilScope extends InheritedWidget {
+  const PageVeilScope({super.key, required this.veil, required super.child});
+
+  /// 今出ているページでなければ null（隠れているページでは、何も作らない）。
+  final PageVeil? veil;
+
+  static PageVeil? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageVeilScope>()?.veil;
+
+  @override
+  bool updateShouldNotify(PageVeilScope oldWidget) => veil != oldWidget.veil;
+}
+
+/// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの中身の上に少しずつ重ね、
 /// 絵だけになったところでページを替える。新しいページの読み込みが終わったら、透かして消していく。
-/// 重ねる絵は少し白くし、まん中にホームと同じ魔法陣を置く（読み込みを待つあいだの画面になる）。
+/// 絵のまん中にはホームと同じ魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
 class PageFade extends StatelessWidget {
   const PageFade({super.key, required this.veil});
 
   final PageVeil veil;
 
-  /// 背景の絵に重ねる白（紙の色）の濃さ。
-  static const double whiten = .45;
+  /// 魔法陣の濃さ（ホームの薄い魔法陣より、はっきり見せる）。
+  static const double emblemOpacity = .6;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -134,7 +148,7 @@ class PageFade extends StatelessWidget {
   );
 }
 
-/// 重ねる絵の中身。背景の絵・白・魔法陣のどれも、同じ濃さ（[opacity]）に合わせて一緒に現れ、一緒に消える。
+/// 重ねる絵の中身。背景の絵も魔法陣も、同じ濃さ（[opacity]）に合わせて一緒に現れ、一緒に消える。
 class _VeilArt extends StatefulWidget {
   const _VeilArt(this.opacity);
 
@@ -152,11 +166,11 @@ class _VeilArtState extends State<_VeilArt>
     duration: const Duration(milliseconds: 314159),
   )..repeat();
 
-  /// 魔法陣の濃さ。ホームと同じ薄さまで。絵にいつも同じものを渡すので、変わるたびに描き直される。
+  /// 魔法陣の濃さ。絵にいつも同じものを渡すので、変わるたびに描き直される。
   late Animation<double> _emblem = _emblemOf(widget.opacity);
 
   static Animation<double> _emblemOf(Animation<double> opacity) =>
-      opacity.drive(Tween<double>(begin: 0, end: HomeIconRing.emblemOpacity));
+      opacity.drive(Tween<double>(begin: 0, end: PageFade.emblemOpacity));
 
   @override
   void didUpdateWidget(covariant _VeilArt oldWidget) {
@@ -188,15 +202,6 @@ class _VeilArtState extends State<_VeilArt>
           fit: BoxFit.cover,
           opacity: widget.opacity,
           excludeFromSemantics: true,
-        ),
-        // 少し白くする
-        AnimatedBuilder(
-          animation: widget.opacity,
-          builder: (context, _) => ColoredBox(
-            color: AppColors.cream.withValues(
-              alpha: PageFade.whiten * widget.opacity.value,
-            ),
-          ),
         ),
         // 魔法陣：ホームと同じ大きさで、画面のまん中に（画面からはみ出してよい）
         LayoutBuilder(
