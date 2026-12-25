@@ -15,7 +15,7 @@ class RippleTrail extends StatefulWidget {
 
   /// 触ってから円を描き、最後の粒が消えるまでの時間と、広がる大きさ。
   static const tapLife = Duration(milliseconds: 950);
-  static const tapRadius = 64.0;
+  static const tapRadius = 38.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
   static const maxRipples = 12;
@@ -113,9 +113,9 @@ class RippleTrailState extends State<RippleTrail>
   }
 }
 
-/// 触ったところのまわりを、光が円を描いて走り、通ったあとに花・花びら・葉・金の粒が次々に生まれる。
-/// 粒は、生まれた順に外へ流れながら小さくなって消えるので、光の通った跡が残って見える。
-/// 全体を1枚の絵のようには回さない（動くのは、光と、1つひとつの粒だけ）。
+/// 触ったところのまわりに、花・花びら・葉・金の粒が、円を描くように次々に生まれる。
+/// 粒は大きさを変えずに少し外へ流れ、生まれた順に薄くなって消えるので、描いた跡が残って見える。
+/// 全体を1枚の絵のようには回さない（動くのは、1つひとつの粒だけ）。
 class _RipplePainter extends CustomPainter {
   _RipplePainter(
     this.state,
@@ -128,21 +128,20 @@ class _RipplePainter extends CustomPainter {
   final Color tint;
   final Color gilt;
 
-  /// 光が円を1周する時間（全体に対する割合）。残りは、最後に生まれた粒が消えるまでの時間。
+  /// 粒が円を1周して生まれ終わるまでの時間（全体に対する割合）。残りは、最後に生まれた粒が消えるまでの時間。
   static const _lap = .5;
 
   /// 全体を少し透かす濃さ。
   static const _strength = .68;
 
-  /// 光の走る円の半径。粒はここで生まれて、外へ流れる。
-  static const _track = RippleTrail.tapRadius * .72;
+  /// 粒の大きさや距離を決めたときの広がり。描くときに [RippleTrail.tapRadius] に合わせて縮める。
+  static const _design = 64.0;
 
-  /// 光がどこまで進んだか（0 から 1）。はじめは速く、終わりはゆっくり。
-  static double _progress(double t) =>
-      1 - math.pow(1 - (t / _lap).clamp(0.0, 1.0), 1.5).toDouble();
+  /// 粒が生まれる円の半径。ここから外へ流れる。
+  static const _track = 46.0;
 
-  /// 光が [progress] まで進んだ時刻。
-  static double _passed(double progress) =>
+  /// 円の [progress]（0 から 1）の場所の粒が生まれる時刻。はじめは速く、終わりはゆっくり1周する。
+  static double _birth(double progress) =>
       _lap * (1 - math.pow(1 - progress, 1 / 1.5).toDouble());
 
   /// 生まれてからの進み（0 から 1）。1 で消える。
@@ -160,95 +159,26 @@ class _RipplePainter extends CustomPainter {
         Paint()..color = Colors.white.withValues(alpha: _strength),
       );
       canvas.translate(r.center.dx, r.center.dy);
-      _trail(canvas, r.start, t);
+      canvas.scale(RippleTrail.tapRadius / _design);
       for (final p in _particles) {
         _particle(canvas, r.start, p, t);
       }
-      _head(canvas, r.start, t);
       canvas.restore();
     }
   }
 
-  /// 光の通った跡。新しいところほど太く濃く、古いところから細くなって消える。
-  void _trail(Canvas canvas, double start, double t) {
-    final reach = _progress(t);
-    if (reach <= 0) return;
-    const steps = 48;
-    final ways = <Offset>[];
-    final radii = <double>[], halves = <double>[], alphas = <double>[];
-    for (var i = 0; i <= steps; i++) {
-      final at = reach * i / steps;
-      final age = _age(t, _passed(at));
-      final left = 1 - age;
-      // 先端は、とがらせて薄くする（光が消えたあとに、切り口が見えないように）
-      final tip = ((reach - at) / .07).clamp(0.0, 1.0);
-      ways.add(Offset.fromDirection(start + at * math.pi * 2));
-      // 古い跡ほど、粒と一緒に少し外へ広がる
-      radii.add(_track + 5 * Curves.easeOut.transform(age));
-      halves.add((.25 + 1.45 * left * left) * math.sqrt(tip));
-      alphas.add(math.pow(left, 1.3) * tip);
-    }
-    void ribbon(
-      double wide,
-      double strength,
-      Color Function(double) color,
-    ) => canvas.drawPath(
-      Path()..addPolygon([
-        for (var i = 0; i <= steps; i++)
-          ways[i] * (radii[i] + halves[i] * wide),
-        for (var i = steps; i >= 0; i--)
-          ways[i] * (radii[i] - halves[i] * wide),
-      ], true),
-      Paint()
-        // 濃さは角度に沿って変える（跡の始まりを角度0に合わせ、途中で切れ目を出さない）
-        ..shader = SweepGradient(
-          endAngle: reach * math.pi * 2,
-          colors: [
-            for (var i = 0; i <= steps; i += 2)
-              color(i / steps).withValues(alpha: strength * alphas[i]),
-          ],
-          transform: GradientRotation(start),
-        ).createShader(Rect.fromCircle(center: Offset.zero, radius: _track)),
-    );
-    // 濃い背景でも見えるように、跡のまわりを白くほのかに光らせる
-    ribbon(2.8, .16, (_) => Colors.white);
-    ribbon(1.8, .3, (_) => Colors.white);
-    ribbon(1, .9, (at) => Color.lerp(gilt, tint, at)!);
-  }
-
-  /// 円を描いて走る光。1周し終えると、すっと消える。
-  void _head(Canvas canvas, double start, double t) {
-    final fade = 1 - ((t - _lap * .8) / (_lap * .35)).clamp(0.0, 1.0);
-    if (fade <= 0) return;
-    final at = Offset.fromDirection(start + _progress(t) * math.pi * 2, _track);
-    const size = 11.0;
-    canvas.drawCircle(
-      at,
-      size,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Colors.white.withValues(alpha: fade),
-            Color.lerp(Colors.white, gilt, .5)!.withValues(alpha: fade * .8),
-            gilt.withValues(alpha: 0),
-          ],
-          stops: const [.16, .4, 1],
-        ).createShader(Rect.fromCircle(center: at, radius: size)),
-    );
-  }
-
   void _particle(Canvas canvas, double start, _Particle p, double t) {
-    final born = _passed(p.at);
+    final born = _birth(p.at);
     if (t < born) return;
     final age = _age(t, born);
     if (age >= 1) return;
-    // 生まれてすぐ開き、後半は小さくなりながら透ける
+    // 生まれてすぐ開き、あとは大きさを変えずに透けて消える
     final open = Curves.easeOutBack.transform((age / .22).clamp(0.0, 1.0));
-    final close = Curves.easeIn.transform(((age - .4) / .6).clamp(0.0, 1.0));
-    final size = p.size * open * (1 - .55 * close);
+    final size = p.size * open;
     if (size <= 0) return;
-    final alpha = 1 - close;
-    // 光の進む向きに少し流されながら、外へ離れていく
+    final alpha =
+        1 - Curves.easeInOut.transform(((age - .3) / .7).clamp(0.0, 1.0));
+    // 円を描く向きに少し流されながら、外へ離れていく
     final drift = Curves.easeOutCubic.transform(age);
     final angle = start + p.at * math.pi * 2 + p.sway * drift;
     final place = Offset.fromDirection(angle, _track + p.off + p.reach * drift);
@@ -394,7 +324,7 @@ class _RipplePainter extends CustomPainter {
 
 enum _Kind { flower, petal, leaf, bead }
 
-/// 光の通ったあとに生まれる粒。
+/// 円を描くように生まれる粒。
 class _Particle {
   const _Particle({
     required this.kind,
@@ -410,15 +340,15 @@ class _Particle {
 
   final _Kind kind;
 
-  /// 円のどこで生まれるか（光の進み。0 から 1）。
+  /// 円のどこで生まれるか（描き始めが 0、1周で 1）。
   final double at;
   final double size;
 
-  /// 光の通った線からの離れと、消えるまでに流れる距離（どちらも外向きが正）。
+  /// 円からの離れと、消えるまでに流れる距離（どちらも外向きが正）。
   final double off;
   final double reach;
 
-  /// 消えるまでに、光の進む向きへ流される角度。
+  /// 消えるまでに、円を描く向きへ流される角度。
   final double sway;
 
   /// 粒の向きと、消えるまでに粒が自分で回る角度。

@@ -38,7 +38,7 @@ void main() {
     expect(state(tester).count, 0);
   });
 
-  testWidgets('円は、触ったところの上から時計回りに描かれ、先に描いたところから消えていく（まとめて回らない）', (
+  testWidgets('粒は、触ったところの上から時計回りに円を描いて生まれ、大きさを変えずに、生まれた順に薄くなって消える', (
     tester,
   ) async {
     const key = ValueKey('shot');
@@ -58,8 +58,8 @@ void main() {
     await (await tester.startGesture(center)).up();
     await tester.pump();
 
-    /// 中心から見た4つの区画（右上から時計回り）の、描かれている濃さ。
-    Future<List<int>> inked() async {
+    /// 中心から見た4つの区画（右上から時計回り）の、描かれている濃さと画素の数。
+    Future<List<({int ink, int pixels})>> drawn() async {
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(key),
       );
@@ -70,41 +70,51 @@ void main() {
         image.dispose();
         return (width, bytes!);
       }))!;
-      int area(int left, int top) {
-        var sum = 0;
-        for (var y = top; y < top + 80; y++) {
-          for (var x = left; x < left + 80; x++) {
-            sum += 255 - data.getUint8((y * width + x) * 4 + 1);
+      ({int ink, int pixels}) area(int left, int top) {
+        var ink = 0, pixels = 0;
+        for (var y = top; y < top + 54; y++) {
+          for (var x = left; x < left + 54; x++) {
+            final dark = 255 - data.getUint8((y * width + x) * 4 + 1);
+            ink += dark;
+            if (dark > 1) pixels++;
           }
         }
-        return sum;
+        return (ink: ink, pixels: pixels);
       }
 
-      return [area(210, 110), area(210, 210), area(110, 210), area(110, 110)];
+      return [area(206, 140), area(206, 206), area(140, 206), area(140, 140)];
     }
 
     // はじめは、右上だけ
     await tester.pump(const Duration(milliseconds: 80));
-    final first = await inked();
-    expect(first[0], greaterThan(5000));
-    expect(first[2], 0);
-    expect(first[3], 0);
+    final first = await drawn();
+    expect(first[0].ink, greaterThan(1000));
+    expect(first[2].pixels, 0);
+    expect(first[3].pixels, 0);
 
-    // 1周したところでは、左上まで描かれていて、右上はもう薄い
-    await tester.pump(const Duration(milliseconds: 400));
-    final lap = await inked();
-    expect(lap[3], greaterThan(5000));
-    expect(lap[0], lessThan(first[0]));
+    // 右上の粒は、薄くなっても、描かれている広さは減らない
+    await tester.pump(const Duration(milliseconds: 120));
+    final open = await drawn();
+    await tester.pump(const Duration(milliseconds: 120));
+    final fading = await drawn();
+    expect(fading[0].ink, lessThan(open[0].ink * .7));
+    expect(fading[0].pixels, greaterThan(open[0].pixels * .9));
 
-    // 残るのは、最後に描いた左上だけ
-    await tester.pump(const Duration(milliseconds: 260));
-    final last = await inked();
-    expect(last[0], lessThan(500));
-    expect(last[3], greaterThan(last[2]));
-    expect(last[3], greaterThan(1000));
+    // 1周したところでは、左上まで描かれていて、右上はもう消えかけている
+    await tester.pump(const Duration(milliseconds: 180));
+    final lap = await drawn();
+    expect(lap[3].ink, greaterThan(1000));
+    expect(lap[0].ink, lessThan(first[0].ink * .2));
+
+    // 最後に残るのは、ほぼ左上だけ（最後の粒は、少し右へ流れる）
+    await tester.pump(const Duration(milliseconds: 240));
+    final last = await drawn();
+    expect(last[0].ink, lessThan(last[3].ink * .05));
+    expect(last[3].ink, greaterThan(300));
+    expect(last[3].ink, greaterThan(last[2].ink));
 
     await tester.pumpAndSettle();
-    expect(await inked(), [0, 0, 0, 0]);
+    expect((await drawn()).map((a) => a.pixels), everyElement(0));
   });
 
   testWidgets('下の画面の操作は、そのまま届く', (tester) async {
