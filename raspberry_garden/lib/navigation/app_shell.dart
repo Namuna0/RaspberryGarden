@@ -188,7 +188,6 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     final mark = api.mark;
     final before = images.pendingImageCount;
     _swap(next);
-    _veil.waiting = true;
     _loading?.cancel();
     var checks = 0;
     var quiet = 0;
@@ -202,8 +201,6 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       if (quiet < _quietChecks) return;
       timer.cancel();
       _loading = null;
-      // くるくるは、開きながら消える
-      _veil.waiting = false;
       _veil.uncover();
     });
   }

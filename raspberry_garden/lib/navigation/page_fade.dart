@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../theme/app_skin.dart';
 import '../theme/app_theme.dart';
+import '../widgets/home/home_parts.dart';
 
 /// 絵を描く側へ濃さを伝える。いつも同じものを渡すので、値を変えるたびに絵が描き直される
 /// （毎回作り直したものを渡すと、値が変わっても描き直されない）。
@@ -63,15 +65,6 @@ class PageVeil extends ChangeNotifier {
   bool get covering => _covering;
   bool _covering = false;
 
-  /// 読み込みを待つ印（くるくる）を出すか。
-  bool get waiting => _waiting;
-  bool _waiting = false;
-  set waiting(bool value) {
-    if (value == _waiting) return;
-    _waiting = value;
-    notifyListeners();
-  }
-
   /// 今の濃さから重ねていく。
   void cover() => _run(true);
 
@@ -82,7 +75,6 @@ class PageVeil extends ChangeNotifier {
   void clear() {
     _ticker.stop();
     _covering = false;
-    _waiting = false;
     _set(0);
     notifyListeners();
   }
@@ -120,10 +112,14 @@ class PageVeil extends ChangeNotifier {
 
 /// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの上に少しずつ重ね、
 /// 絵だけになったところでページを替える。新しいページの読み込みが終わったら、透かして消していく。
+/// 重ねる絵は少し白くし、まん中にホームと同じ魔法陣を置く（読み込みを待つあいだの画面になる）。
 class PageFade extends StatelessWidget {
   const PageFade({super.key, required this.veil});
 
   final PageVeil veil;
+
+  /// 背景の絵に重ねる白（紙の色）の濃さ。
+  static const double whiten = .45;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -133,32 +129,101 @@ class PageFade extends StatelessWidget {
         // 透かしていくあいだは、下のページを押せる
         : IgnorePointer(
             ignoring: !veil.covering,
-            child: AbsorbPointer(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    AppColors.wallpaper,
-                    fit: BoxFit.cover,
-                    opacity: veil.opacity,
-                    excludeFromSemantics: true,
-                  ),
-                  // すぐに読み終わるときは、ほとんど見えない
-                  Center(
-                    child: AnimatedOpacity(
-                      opacity: veil.waiting ? 1 : 0,
-                      duration: Duration(
-                        milliseconds: veil.waiting ? 800 : 200,
-                      ),
-                      curve: veil.waiting ? Curves.easeInCubic : Curves.linear,
-                      child: CircularProgressIndicator(
-                        color: AppColors.raspberry,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: AbsorbPointer(child: _VeilArt(veil.opacity)),
           ),
   );
+}
+
+/// 重ねる絵の中身。背景の絵・白・魔法陣のどれも、同じ濃さ（[opacity]）に合わせて一緒に現れ、一緒に消える。
+class _VeilArt extends StatefulWidget {
+  const _VeilArt(this.opacity);
+
+  final Animation<double> opacity;
+
+  @override
+  State<_VeilArt> createState() => _VeilArtState();
+}
+
+class _VeilArtState extends State<_VeilArt>
+    with SingleTickerProviderStateMixin {
+  /// 魔法陣は、ホームと同じ速さで、ごくゆっくり回る（毎秒 0.02 ラジアン）。
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 314159),
+  )..repeat();
+
+  /// 魔法陣の濃さ。ホームと同じ薄さまで。絵にいつも同じものを渡すので、変わるたびに描き直される。
+  late Animation<double> _emblem = _emblemOf(widget.opacity);
+
+  static Animation<double> _emblemOf(Animation<double> opacity) =>
+      opacity.drive(Tween<double>(begin: 0, end: HomeIconRing.emblemOpacity));
+
+  @override
+  void didUpdateWidget(covariant _VeilArt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.opacity != oldWidget.opacity) {
+      _emblem = _emblemOf(widget.opacity);
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final emblem = Image.asset(
+      HomeIconRing.emblem,
+      fit: BoxFit.fill,
+      opacity: _emblem,
+      excludeFromSemantics: true,
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          AppColors.wallpaper,
+          fit: BoxFit.cover,
+          opacity: widget.opacity,
+          excludeFromSemantics: true,
+        ),
+        // 少し白くする
+        AnimatedBuilder(
+          animation: widget.opacity,
+          builder: (context, _) => ColoredBox(
+            color: AppColors.cream.withValues(
+              alpha: PageFade.whiten * widget.opacity.value,
+            ),
+          ),
+        ),
+        // 魔法陣：ホームと同じ大きさで、画面のまん中に（画面からはみ出してよい）
+        LayoutBuilder(
+          builder: (context, box) {
+            final side =
+                math.min(math.min(box.maxWidth, box.maxHeight), 520.0) *
+                HomeIconRing.emblemScale;
+            return Center(
+              child: OverflowBox(
+                minWidth: side,
+                maxWidth: side,
+                minHeight: side,
+                maxHeight: side,
+                child: RotationTransition(
+                  turns: _turn,
+                  child: AppSkins.palette.monochrome
+                      ? ColorFiltered(
+                          colorFilter: HomeIconRing.sepia,
+                          child: emblem,
+                        )
+                      : emblem,
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
 }

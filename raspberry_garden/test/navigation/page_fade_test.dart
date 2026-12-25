@@ -13,6 +13,7 @@ import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/theme/app_theme.dart';
+import 'package:raspberry_garden/widgets/home/home_parts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -58,15 +59,14 @@ void main() {
     }
   }
 
-  /// くるくるの濃さ。
-  double spinner(WidgetTester tester) => tester
-      .widget<FadeTransition>(
-        find.descendant(
-          of: find.byType(PageFade),
-          matching: find.byType(FadeTransition),
-        ),
+  /// 重ねた魔法陣の濃さ。
+  double emblem(WidgetTester tester) => tester
+      .widget<Image>(
+        find
+            .descendant(of: find.byType(PageFade), matching: find.byType(Image))
+            .last,
       )
-      .opacity
+      .opacity!
       .value;
 
   void select(WidgetTester tester, AppSection section) =>
@@ -86,7 +86,7 @@ void main() {
     );
     return image.evaluate().isEmpty
         ? null
-        : tester.widget<Image>(image).opacity!.value;
+        : tester.widget<Image>(image.first).opacity!.value;
   }
 
   testWidgets('ページからページは、0.5秒で重ね、読み込みが終わってから0.5秒で開く', (tester) async {
@@ -102,14 +102,25 @@ void main() {
     // 返事が来るまでは、背景のまま待つ
     await run(tester, 3000);
     expect(veil(tester), 1);
-    expect(spinner(tester), 1);
+    // 待つあいだは、くるくるではなく、ホームと同じ薄さの魔法陣を出す
+    expect(emblem(tester), closeTo(HomeIconRing.emblemOpacity, .001));
+    expect(
+      find.descendant(
+        of: find.byType(PageFade),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
     reply.complete();
     await run(tester, 75);
     expect(veil(tester), 1);
-    // 開きながら、くるくるも消える
+    // 魔法陣も、一緒に透けていく
     await run(tester, 300);
     expect(veil(tester), inExclusiveRange(.2, .8));
-    expect(spinner(tester), 0);
+    expect(
+      emblem(tester),
+      closeTo(veil(tester)! * HomeIconRing.emblemOpacity, .001),
+    );
     await run(tester, 325);
     expect(veil(tester), isNull);
     expect(find.text('ログイン'), findsWidgets);

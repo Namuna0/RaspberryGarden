@@ -662,7 +662,7 @@ class HomeIconRing extends StatelessWidget {
   static const double emblemOpacity = .24;
 
   /// セピア色（黒のスキンで、魔法陣の色を抜く）。透明なところはそのまま。
-  static const _sepia = ColorFilter.matrix(<double>[
+  static const sepia = ColorFilter.matrix(<double>[
     .393, .769, .189, 0, 0, //
     .349, .686, .168, 0, 0, //
     .272, .534, .131, 0, 0, //
@@ -725,7 +725,7 @@ class HomeIconRing extends StatelessWidget {
                       valueListenable: clock,
                       child: RepaintBoundary(
                         child: AppSkins.palette.monochrome
-                            ? ColorFiltered(colorFilter: _sepia, child: art)
+                            ? ColorFiltered(colorFilter: sepia, child: art)
                             : art,
                       ),
                       builder: (_, t, art) =>
