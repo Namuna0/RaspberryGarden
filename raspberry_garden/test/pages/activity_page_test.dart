@@ -52,6 +52,18 @@ void main() {
               'name': 'ゾルファ',
               'text': _state,
             }),
+            '/api/character/quests' => _json({
+              'message': '',
+              'quests': [
+                {
+                  'name': '万年ご無沙汰の良依頼',
+                  'area': 'ヘーナの森村',
+                  'facility': '蔓に覆われた家',
+                  'acceptedAt': '12/24 18:23',
+                  'text': '【依頼内容】5個の納品',
+                },
+              ],
+            }),
             _ => _json({'error': 'none'}, 404),
           };
         }),
@@ -69,12 +81,44 @@ void main() {
     expect(find.text('12/18 6:00まで'), findsOneWidget);
     expect(find.text('ハーセルドル'), findsOneWidget);
     expect(find.text('受注中のクエスト'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('万年ご無沙汰の良依頼'), 200);
+    expect(find.text('ヘーナの森村・蔓に覆われた家\n受注 12/24 18:23'), findsOneWidget);
+    expect(find.text('【依頼内容】5個の納品'), findsNothing);
+    await tester.ensureVisible(find.text('万年ご無沙汰の良依頼'));
+    await tester.tap(find.text('万年ご無沙汰の良依頼'));
+    await tester.pumpAndSettle();
+    expect(find.text('【依頼内容】5個の納品'), findsOneWidget);
     expect(requests.toSet(), {
       'GET /api/character/current',
       'GET /api/character/appstate',
+      'GET /api/character/quests',
     });
     expect(tester.takeException(), isNull);
     semantics.dispose();
+  });
+
+  testWidgets('受注中のクエストを読めなくても、ほかの活動は出す', (tester) async {
+    await tester.pumpWidget(
+      _page(
+        _session(
+          (req) async => switch (req.url.path) {
+            '/api/character/current' => _json({
+              'loggedIn': true,
+              'name': 'ゾルファ',
+            }),
+            '/api/character/appstate' => _json({
+              'name': 'ゾルファ',
+              'text': _state,
+            }),
+            _ => _json({'error': 'none'}, 404),
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('ハーセルドル'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('受注中のクエストを読めませんでした'), 200);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('狭い画面でも、はみ出さない', (tester) async {
@@ -117,7 +161,7 @@ void main() {
       if (req.url.path == '/api/character/current') {
         return _json({'loggedIn': true, 'name': 'ゾルファ'});
       }
-      reads++;
+      if (req.url.path == '/api/character/appstate') reads++;
       return fail
           ? _json({'error': '読めませんでした'}, 500)
           : _json({'name': 'ゾルファ', 'text': _state});

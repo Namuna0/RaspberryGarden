@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../api/api_client.dart';
+import '../pages/achievement_page.dart';
 import '../pages/activity_page.dart';
 import '../pages/admin_page.dart';
 import '../pages/adventure_page.dart';
@@ -15,6 +18,7 @@ import '../pages/farm_page.dart';
 import '../pages/farm_record_page.dart';
 import '../pages/home_page.dart';
 import '../pages/placeholder_page.dart';
+import '../pages/player_record_page.dart';
 import '../pages/rules_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
@@ -22,6 +26,8 @@ import '../widgets/character/character_action_sheets.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
+import 'page_fade.dart';
+import '../widgets/home/home_backdrop.dart';
 import 'side_menu.dart';
 import 'status_tabs.dart';
 
@@ -46,8 +52,7 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell>
-    with SingleTickerProviderStateMixin {
+class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   /// 右端からこの幅の中で左へなぞると、メニューが開く。
   static const double _edgeWidth = 40;
 
@@ -55,6 +60,26 @@ class _AppShellState extends State<AppShell>
     vsync: this,
     duration: const Duration(milliseconds: 250),
   );
+
+  /// ページからページへ切り替えるときに重ねる背景の絵。絵だけになったら [_next] に替える。
+  late final PageVeil _veil = PageVeil(this, onCovered: _turnPage);
+
+  /// ホームの背景を、ほかのページの上にも同じ見た目で重ねるための手がかり。
+  final _homeLink = HomeBackdropLink();
+
+  /// 演出の途中で、これから出すページ。無ければ null。
+  AppSection? _next;
+
+  /// 新しいページの読み込みが終わるのを、少しずつ間をあけて確かめる。待っていなければ null。
+  Timer? _loading;
+
+  /// 読み込みを確かめる間隔と、続けて何回静かなら終わったとみなすか（続けて読むページや、描き直しの分を待つ）。
+  static const _loadingCheck = Duration(milliseconds: 50);
+  static const _quietChecks = 2;
+
+  /// 返事と画像を待つ上限。過ぎたら、読み込み中のまま開く（画像は、出なくてもページは使えるので短め）。
+  static const _loadingLimit = Duration(seconds: 20);
+  static const _imageLimit = Duration(seconds: 5);
 
   late AppSection _section = widget.initial;
 
@@ -84,6 +109,9 @@ class _AppShellState extends State<AppShell>
   void dispose() {
     _lifecycle.dispose();
     _menu.dispose();
+    _loading?.cancel();
+    _veil.dispose();
+    _homeLink.dispose();
     super.dispose();
   }
 
@@ -112,6 +140,7 @@ class _AppShellState extends State<AppShell>
       return;
     }
     if (!await confirmLogout(context, session, name) || !mounted) return;
+    _clearVeil();
     setState(() {
       _generation++;
       _section = AppSection.home;
@@ -124,11 +153,68 @@ class _AppShellState extends State<AppShell>
 
   void _show(AppSection section) {
     _close();
-    setState(() {
-      _section = section;
-      _visited.add(section);
+    if (section == _section) {
+      // 替わる前に元のページを選び直したら、重ねかけた絵を消すだけ
+      if (_next != null) setState(() => _next = null);
+      if (_loading == null) _veil.uncover();
+      return;
+    }
+    // キャラクター記録の中の切り替えと、「動きを減らす」設定のときは、すぐに替える
+    if (section.menuSection == _section.menuSection ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _clearVeil();
+      _swap(section);
+      return;
+    }
+    setState(() => _next = section);
+    if (_veil.covered) {
+      _turnPage();
+    } else {
+      // ホームとの行き来では、ホームの背景を重ねる
+      _veil.cover(
+        home: section == AppSection.home || _section == AppSection.home,
+      );
+    }
+  }
+
+  void _clearVeil() {
+    _next = null;
+    _loading?.cancel();
+    _loading = null;
+    _veil.clear();
+  }
+
+  /// 背景だけになったところでページを替え、読み込みが終わったら透かしていく。
+  void _turnPage() {
+    final next = _next;
+    if (next == null) return;
+    _next = null;
+    final api = widget.session.api;
+    final images = PaintingBinding.instance.imageCache;
+    final mark = api.mark;
+    final before = images.pendingImageCount;
+    _swap(next);
+    _loading?.cancel();
+    var checks = 0;
+    var quiet = 0;
+    _loading = Timer.periodic(_loadingCheck, (timer) {
+      checks++;
+      final waited = _loadingCheck * checks;
+      final busy =
+          api.busySince(mark) ||
+          (waited < _imageLimit && images.pendingImageCount > before);
+      quiet = busy && waited < _loadingLimit ? 0 : quiet + 1;
+      if (quiet < _quietChecks) return;
+      timer.cancel();
+      _loading = null;
+      _veil.uncover();
     });
   }
+
+  void _swap(AppSection section) => setState(() {
+    _section = section;
+    _visited.add(section);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -137,17 +223,24 @@ class _AppShellState extends State<AppShell>
         fit: StackFit.expand,
         children: [
           // 各ページの見出しの木苺を押すと、ホームへ戻る
-          HomeLink(
-            onHome: _goHome,
-            child: IndexedStack(
-              key: ValueKey(_generation),
-              index: _section.index,
-              children: [
-                for (final section in AppSection.values)
-                  _visited.contains(section)
-                      ? _page(section)
-                      : const SizedBox.shrink(),
-              ],
+          RepaintBoundary(
+            child: HomeLink(
+              onHome: _goHome,
+              child: IndexedStack(
+                key: ValueKey(_generation),
+                index: _section.index,
+                children: [
+                  for (final section in AppSection.values)
+                    _visited.contains(section)
+                        // 切り替えのときに重ねる絵は、今出ているページにだけ渡す
+                        ? PageVeilScope(
+                            veil: section == _section ? _veil : null,
+                            home: _homeLink,
+                            child: _page(section),
+                          )
+                        : const SizedBox.shrink(),
+                ],
+              ),
             ),
           ),
           Positioned(
@@ -164,7 +257,7 @@ class _AppShellState extends State<AppShell>
           ),
           SideMenu(
             animation: _menu,
-            selected: _section,
+            selected: _next ?? _section,
             onSelect: _show,
             onClose: _close,
             onLogout: _logout,
@@ -184,6 +277,7 @@ class _AppShellState extends State<AppShell>
     return switch (section) {
       AppSection.home => HomePage(
         session: session,
+        link: _homeLink,
         active: active,
         intro: widget.intro && _generation == 0,
         onOpenMenu: _open,
@@ -209,8 +303,21 @@ class _AppShellState extends State<AppShell>
         active: active,
         onOpenMenu: _open,
       ),
+      AppSection.playerRecord => PlayerRecordPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      AppSection.achievement => AchievementPage(
+        session: session,
+        title: AppSection.status.label,
+        icon: AppSection.status.icon,
+        subHeader: _statusTabs(section),
+        active: active,
+        onOpenMenu: _open,
+      ),
       // 中身は今後決める（仮の画面）。記録の画面はステータスの仲間
-      AppSection.achievement || AppSection.housingRecord => PlaceholderPage(
+      AppSection.housingRecord => PlaceholderPage(
         title: AppSection.status.label,
         icon: AppSection.status.icon,
         name: section.label,

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -8,9 +6,10 @@ import '../models/adventure_status.dart';
 import '../models/activity_state.dart';
 import '../models/home_summary.dart';
 import '../navigation/app_section.dart';
+import '../navigation/page_fade.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/home/home_effects.dart';
+import '../widgets/home/home_backdrop.dart';
 import '../widgets/home/home_parts.dart';
 
 /// ホームの画面。庭の絵に薄い魔法陣を重ね、まん中に各画面の入口を輪に並べる。
@@ -24,6 +23,7 @@ class HomePage extends StatefulWidget {
     this.active = false,
     this.onOpenMenu,
     this.intro = false,
+    this.link,
   });
 
   final AppSession session;
@@ -35,6 +35,9 @@ class HomePage extends StatefulWidget {
   final bool active;
   final VoidCallback? onOpenMenu;
 
+  /// ホームの背景を、ほかのページの上にも同じように描くための手がかり（時計と、魔法陣の場所を知らせる）。
+  final HomeBackdropLink? link;
+
   /// タイトルの画面から来たとき true。最初に一度だけ、登場の演出を流す（メニューから開いたときは流さない）。
   final bool intro;
 
@@ -44,21 +47,13 @@ class HomePage extends StatefulWidget {
   /// 入口が輪に広がる長さ。
   static const unfoldDuration = Duration(milliseconds: 1300);
 
-  static const garden = 'assets/images/title_garden.webp';
+  static const garden = HomeBackdrop.garden;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
-  /// セピア色（黒のスキンで、庭の色を抜く）。
-  static const _sepia = ColorFilter.matrix(<double>[
-    .393, .769, .189, 0, 0, //
-    .349, .686, .168, 0, 0, //
-    .272, .534, .131, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]);
-
   /// 入口の輪に要る高さ。使える高さから上下の札を引いた残りがこれより低いときは、
   /// 輪を [_shortRing] の高さにして、全体を縦に動かせるようにする。
   static const double _minRing = 270;
@@ -71,7 +66,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 輪と魔法陣はいつもこの下に置き、札の数が変わっても（ログインの前後など）位置を変えない。
   static const double _topHeight = 162;
 
-  final _time = ValueNotifier<double>(0);
+  late final ValueNotifier<double> _time =
+      widget.link?.clock ?? ValueNotifier<double>(0);
   late final Ticker _ticker;
   double _start = 0;
   bool _reduceMotion = false;
@@ -93,7 +89,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     curve: Interval(begin, end, curve: curve),
   );
 
-  late final _gardenIn = _phase(0, .5);
   late final _veil = _phase(0, .22, Curves.easeOut);
   late final _topIn = _phase(.4, .7);
 
@@ -137,6 +132,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _time.value =
           _start + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
     });
+    widget.link?.intro = _intro;
     if (widget.active) _load();
     // 白いフェードで置き換わった直後から流す
     _intro.addListener(_onIntro);
@@ -185,9 +181,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   @override
   void dispose() {
     _ticker.dispose();
+    final link = widget.link;
+    if (link == null) {
+      _time.dispose();
+    } else if (link.intro == _intro) {
+      link.intro = kAlwaysCompleteAnimation;
+    }
     _intro.dispose();
     _unfold.dispose();
-    _time.dispose();
     super.dispose();
   }
 
@@ -325,7 +326,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   );
 
   /// 札と入口の層。[height] は使える高さ。足りない（横向きの電話など）ときは、輪を決まった高さにして縦に動かせるようにする。
-  Widget _front(HomeSummary s, double height) {
+  Widget _front(HomeSummary s, double height, Animation<double> front) {
     final guest = _loaded && !s.loggedIn;
     final short = height < _fixedHeight + _minRing;
     final ring = Padding(
@@ -335,6 +336,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         onOpen: _open,
         intro: _intro,
         unfold: _unfold,
+        front: front,
+        emblemKey: widget.link?.emblemKey,
         // バトルの入口は置かないので、戦闘の途中も「冒険」の印で知らせる（冒険の画面で続きができる）
         badges: {if (s.pendingGains > 0 || s.battle) AppSection.adventure},
       ),
@@ -350,54 +353,57 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           left: 0,
           right: 0,
           child: FadeTransition(
-            opacity: _topIn,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(0, -.25),
-                end: Offset.zero,
-              ).animate(_topIn),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: HomePlayerPlate(
-                          summary: s,
-                          loaded: _loaded,
-                          onTap: () => _open(AppSection.status),
+            opacity: front,
+            child: FadeTransition(
+              opacity: _topIn,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(0, -.25),
+                  end: Offset.zero,
+                ).animate(_topIn),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: HomePlayerPlate(
+                            summary: s,
+                            loaded: _loaded,
+                            onTap: () => _open(AppSection.status),
+                          ),
                         ),
-                      ),
-                      if (widget.onOpenMenu != null) ...[
-                        const SizedBox(width: 8),
-                        HomeRoundButton(
-                          icon: Icons.menu_rounded,
-                          tooltip: 'メニュー',
-                          onTap: widget.onOpenMenu!,
-                        ),
+                        if (widget.onOpenMenu != null) ...[
+                          const SizedBox(width: 8),
+                          HomeRoundButton(
+                            icon: Icons.menu_rounded,
+                            tooltip: 'メニュー',
+                            onTap: widget.onOpenMenu!,
+                          ),
+                        ],
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (guest) ...[
+                      HomeLoginCard(
+                        session: widget.session,
+                        onLoggedIn: (_) => _load(justLoggedIn: true),
+                      ),
+                      const SizedBox(height: 8),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (guest) ...[
-                    HomeLoginCard(
-                      session: widget.session,
-                      onLoggedIn: (_) => _load(justLoggedIn: true),
-                    ),
-                    const SizedBox(height: 8),
+                    _chips(s),
+                    // 今日の活動の残り回数（押すと活動の画面）
+                    if (s.activity.counts.isNotEmpty ||
+                        s.activity.down.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      HomeDailyRow(
+                        state: s.activity,
+                        onTap: () => _open(AppSection.activity),
+                      ),
+                    ],
                   ],
-                  _chips(s),
-                  // 今日の活動の残り回数（押すと活動の画面）
-                  if (s.activity.counts.isNotEmpty ||
-                      s.activity.down.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    HomeDailyRow(
-                      state: s.activity,
-                      onTap: () => _open(AppSection.activity),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -411,28 +417,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         : layers;
   }
 
-  /// 庭：ごくゆっくり揺れる。登場の演出では、少し大きいところから寄ってくる。
-  Widget _garden(Widget art, double w, double h, double t) =>
-      Transform.translate(
-        offset: Offset(
-          w * .01 * math.sin(t * .31),
-          h * .005 * math.cos(t * .27),
-        ),
-        child: Transform.scale(
-          scale: 1.05 + .01 * math.sin(t * .23) + .1 * (1 - _gardenIn.value),
-          child: art,
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final s = _summary;
-    final garden = Image.asset(
-      HomePage.garden,
-      fit: BoxFit.cover,
-      alignment: const Alignment(.54, -.06),
-      excludeFromSemantics: true,
-    );
+    // ページを切り替えるときに重ねる絵（今ホームが出ているときにだけ渡される）
+    final veil = PageVeilScope.maybeOf(context)?.veil;
+    // ホームの背景を重ねるときは、背景と魔法陣をそのまま残して、札と入口だけを消していく
+    final front = veil?.homeFront ?? kAlwaysCompleteAnimation;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.cream,
@@ -441,63 +432,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           final w = constraints.maxWidth, h = constraints.maxHeight;
           if (w <= 0 || h <= 0) return const SizedBox.shrink();
           return Stack(
+            key: widget.link?.rootKey,
             fit: StackFit.expand,
             children: [
-              // 庭：ごくゆっくり揺れる
-              ListenableBuilder(
-                listenable: Listenable.merge([_time, _intro]),
-                child: RepaintBoundary(
-                  child: AppSkins.palette.monochrome
-                      ? ColorFiltered(colorFilter: _sepia, child: garden)
-                      : garden,
-                ),
-                builder: (_, art) => _garden(art!, w, h, _time.value),
-              ),
-              // 紙の色の幕：庭を淡くして、魔法陣と入口を引き立てる（まん中は明るく、上下は濃く）
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      radius: .85,
-                      colors: [
-                        AppColors.cream.withValues(alpha: .8),
-                        AppColors.cream.withValues(alpha: .28),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        AppColors.petal.withValues(alpha: .82),
-                        AppColors.petal.withValues(alpha: 0),
-                        AppColors.petal.withValues(alpha: 0),
-                        AppColors.petal.withValues(alpha: .78),
-                      ],
-                      stops: const [0, .26, .74, 1],
-                    ),
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: CustomPaint(
-                  painter: HomeSparkles(_time, color: AppColors.gilt),
-                ),
-              ),
-              IgnorePointer(
-                child: CustomPaint(
-                  painter: HomePetals(
-                    _time,
-                    light: AppColors.blush,
-                    deep: AppColors.raspberryLight,
-                  ),
-                ),
-              ),
+              HomeBackdrop(clock: _time, intro: _intro),
               SafeArea(
                 child: Center(
                   child: ConstrainedBox(
@@ -505,7 +443,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
                       child: LayoutBuilder(
-                        builder: (context, box) => _front(s, box.maxHeight),
+                        builder: (context, box) =>
+                            _front(s, box.maxHeight, front),
                       ),
                     ),
                   ),
@@ -524,6 +463,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         ),
                 ),
               ),
+              // ページの背景の絵を重ねるとき（切り替えの途中で行き先を変えたときなど）と、重ねるあいだ押せなくする分
+              if (veil != null) PageFade(veil: veil),
             ],
           );
         },

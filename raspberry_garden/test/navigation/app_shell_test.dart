@@ -85,14 +85,14 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: AppShell(session: session, initial: AppSection.achievement),
+        home: AppShell(session: session, initial: AppSection.housingRecord),
       ),
     );
     await tester.pump();
 
     // 記録の画面も、キャラクター記録の見出しと切り替えの中にある
     expect(find.byType(StatusTabs), findsOneWidget);
-    expect(find.text('アチーブメントの画面は、これから用意します。'), findsOneWidget);
+    expect(find.text('ハウジング記録の画面は、これから用意します。'), findsOneWidget);
     for (final section in AppSection.statusGroup) {
       expect(
         find.descendant(
@@ -112,9 +112,12 @@ void main() {
     expect(find.text('ハウジング記録の画面は、これから用意します。'), findsOneWidget);
     expect(find.byType(PlaceholderPage), findsWidgets);
 
+    // ホームの背景を重ねてから、ホームに替わる
     await tester.tap(find.byTooltip('ホーム').first);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+    }
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.text('ハウジング記録の画面は、これから用意します。'), findsNothing);
 

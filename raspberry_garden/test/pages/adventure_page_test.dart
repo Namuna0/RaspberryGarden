@@ -1396,6 +1396,106 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('施設の「クエスト受注」は、受注できるクエストと、できない理由を窓に出す', (tester) async {
+    final server = _Server();
+    server.adventure = {
+      ..._adventure(),
+      'area': {
+        'name': 'ヘーナの森村',
+        'town': true,
+        'facilities': [
+          {
+            'name': '蔓に覆われた家',
+            'actions': ['クエスト受注'],
+            'details': [
+              {'name': 'クエスト受注', 'kind': 'quest', 'text': ''},
+            ],
+          },
+        ],
+      },
+    };
+    const label = 'クエスト受注・蔓に覆われた家・万年ご無沙汰の良依頼';
+    server.choices = [_oneShot(label, preview: '【依頼内容】5個の納品')];
+    server.unavailable = {'クエスト受注・蔓に覆われた家・別の依頼': 'このクエストは受注中です。'};
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('クエスト受注'), 200);
+    await tester.pump();
+    await tester.tap(find.text('クエスト受注'));
+    await _settle(tester, 10);
+    final sheet = find.byType(BottomSheet);
+    Finder inSheet(String text) =>
+        find.descendant(of: sheet, matching: find.text(text));
+    expect(inSheet('別の依頼'), findsOneWidget);
+    expect(inSheet('このクエストは受注中です。'), findsOneWidget);
+    // 受注できないものは押しても進まない
+    await tester.tap(inSheet('別の依頼'));
+    await _settle(tester, 10);
+    expect(inSheet('万年ご無沙汰の良依頼'), findsOneWidget);
+    await tester.tap(inSheet('万年ご無沙汰の良依頼'));
+    await _settle(tester, 20);
+    expect(_card('【依頼内容】5個の納品'), findsOneWidget);
+    expect(server.declares, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('クエストの納品のあと、選べる特別報酬の窓を続けて開く。納品できない理由も出す', (tester) async {
+    const label = 'クエスト納品・良依頼';
+    const reward = 'クエスト報酬・良依頼・《堕落の種》×1獲得';
+    final server = _Server()
+      ..choices = [_oneShot(label, preview: '【納品するもの】《花霊の残痕》×5')]
+      ..unavailable = {'クエスト納品・別の依頼': '納品するものが足りません。'};
+    server.onDeclare = (body) {
+      server.choices = body['label'] == label
+          ? [
+              _oneShot(reward, preview: '特別報酬を受け取ります'),
+              _oneShot('クエスト報酬・良依頼・何もなし。'),
+            ]
+          : [];
+      return {
+        'status': 'done',
+        'log': ['${body['label']}'],
+        'records': <String>[],
+        'resultId': '${server.declares.length}',
+      };
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('納品するものが足りません。'), 200);
+    expect(find.text('別の依頼'), findsOneWidget);
+    await tester.ensureVisible(find.text('良依頼'));
+    await tester.pump();
+    await tester.tap(find.text('良依頼'));
+    await _settle(tester, 20);
+    expect(_card('【納品するもの】《花霊の残痕》×5'), findsOneWidget);
+    await tester.tap(find.text('宣言').last);
+    await _settle(tester, 30);
+    await tester.tap(find.text('閉じる').last);
+    await _settle(tester, 30);
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.text('良依頼・特別報酬を1つ選択')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('《堕落の種》×1獲得')),
+    );
+    await _settle(tester, 30);
+    expect(_card('特別報酬を受け取ります'), findsOneWidget);
+    await tester.tap(find.text('宣言').last);
+    await _settle(tester, 30);
+    expect([for (final d in server.declares) d['label']], [label, reward]);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('施設の「購入」ボタンは、その店の品を窓で選ぶ', (tester) async {
     final server = _Server();
     await tester.pumpWidget(

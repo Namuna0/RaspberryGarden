@@ -30,6 +30,10 @@ class ActivityPage extends StatefulWidget {
 
 class _ActivityPageState extends State<ActivityPage> {
   ActivityState? _state;
+  List<AcceptedQuest> _quests = const [];
+
+  /// 受注中のクエストを読めない理由（読めたら空）。
+  String _questError = '';
   bool _needsLogin = false;
   String? _error;
   bool _loading = false;
@@ -64,14 +68,16 @@ class _ActivityPageState extends State<ActivityPage> {
         });
         return;
       }
-      final text = await widget.session.character.text(
-        path: '/api/character/appstate',
-        me: me,
-      );
+      final (text, quests) = await (
+        widget.session.character.text(path: '/api/character/appstate', me: me),
+        _loadQuests(me),
+      ).wait;
       if (!mounted) return;
       setState(() {
         _needsLogin = false;
         _state = readActivityState(text.text);
+        _quests = quests.quests;
+        _questError = quests.message;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -84,6 +90,18 @@ class _ActivityPageState extends State<ActivityPage> {
       if (mounted) setState(() => _error = '通信できませんでした');
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// 受注中のクエスト。読めなくても、ほかの活動は出す。
+  Future<({List<AcceptedQuest> quests, String message})> _loadQuests(
+    String me,
+  ) async {
+    try {
+      return await widget.session.character.acceptedQuests(me: me);
+    } catch (e) {
+      debugPrint('accepted quests load error: $e');
+      return (quests: const <AcceptedQuest>[], message: '受注中のクエストを読めませんでした');
     }
   }
 
@@ -209,10 +227,19 @@ class _ActivityPageState extends State<ActivityPage> {
             title: '受注中のクエスト',
             icon: Icons.assignment_rounded,
             children: [
-              Text(
-                '受注中のクエストの記録は、まだありません',
-                style: TextStyle(color: AppColors.inkSoft, height: 1.6),
-              ),
+              if (_quests.isEmpty)
+                Text(
+                  _questError.isEmpty ? '受注中のクエストはありません' : _questError,
+                  style: TextStyle(color: AppColors.inkSoft, height: 1.6),
+                )
+              else ...[
+                for (final q in _quests) _QuestTile(quest: q),
+                const SizedBox(height: 8),
+                Text(
+                  '納品と放棄は、冒険ページの「宣言できること」から宣言できます',
+                  style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                ),
+              ],
             ],
           ),
         ],
@@ -360,6 +387,42 @@ class _CountTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 受注中のクエスト1つ。押すと、依頼内容や報酬を開く。
+class _QuestTile extends StatelessWidget {
+  const _QuestTile({required this.quest});
+
+  final AcceptedQuest quest;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 10),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      shape: const Border(),
+      iconColor: AppColors.raspberry,
+      title: Text(
+        quest.name,
+        style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
+      ),
+      subtitle: Text(
+        [
+          if (quest.place.isNotEmpty) quest.place,
+          if (quest.acceptedAt.isNotEmpty) '受注 ${quest.acceptedAt}',
+        ].join('\n'),
+        style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+      ),
+      children: [
+        Text(
+          quest.text.isEmpty ? 'このクエストの内容は、まだ登録されていません' : quest.text,
+          style: TextStyle(fontSize: 13, height: 1.6, color: AppColors.ink),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 状態の1行（行動不能・最後に訪れた町）。

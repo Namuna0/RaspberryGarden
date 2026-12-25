@@ -326,7 +326,7 @@ class AdventureActionDetail {
   final String name;
   final String text;
 
-  /// 中身の種類（recovery・treatment・repair・shop・meal・gathering・travel）。宣言の一覧に出ない行動は空。
+  /// 中身の種類（recovery・treatment・repair・shop・meal・gathering・travel・quest）。宣言の一覧に出ない行動は空。
   final String kind;
   final List<AdventureDestination> destinations;
 }
@@ -386,6 +386,7 @@ enum AdventureChoiceKind {
   travel,
   gathering,
   capture,
+  quest,
   skill,
   item,
   recipe,
@@ -507,6 +508,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         '特殊行動',
         parts.sublist(1).join('・'),
       ),
+      // 受注は施設のボタンから宣言する。納品・特別報酬の選択・放棄は、ここにまとめる
+      'クエスト納品' || 'クエスト報酬' || 'クエスト放棄' when parts.length >= 2 => (
+        AdventureChoiceKind.quest,
+        parts.first,
+        parts.sublist(1).join('・'),
+      ),
       _ when label.startsWith('採取') => (
         AdventureChoiceKind.gathering,
         '採取',
@@ -548,6 +555,30 @@ List<AdventureChoiceGroup> groupAdventureChoices(
   return [
     for (final e in entries)
       AdventureChoiceGroup(kind: e.key.$1, title: e.key.$2, choices: e.value),
+  ];
+}
+
+/// クエストの納品の宣言の頭（「クエスト納品・名前」）。
+const questDeliveryPrefix = 'クエスト納品・';
+
+/// 今は納品できない受注中のクエスト（名前と理由）。[unavailable] は Bot が送った、宣言できない理由。
+List<(String, String)> blockedDeliveries(Map<String, String> unavailable) => [
+  for (final e in unavailable.entries)
+    if (e.key.startsWith(questDeliveryPrefix))
+      (e.key.substring(questDeliveryPrefix.length), e.value),
+];
+
+/// [delivery]（「クエスト納品・名前」）で達成したクエストの、まだ選んでいない特別報酬。納品でなければ空。
+List<AdventureChoice> questRewardsFor(
+  List<BattleChoice> choices,
+  String delivery,
+) {
+  if (!delivery.startsWith(questDeliveryPrefix)) return const [];
+  final head = 'クエスト報酬・${delivery.substring(questDeliveryPrefix.length)}・';
+  return [
+    for (final c in choices)
+      if (c.label.startsWith(head))
+        AdventureChoice(value: c.value, title: c.label.substring(head.length)),
   ];
 }
 

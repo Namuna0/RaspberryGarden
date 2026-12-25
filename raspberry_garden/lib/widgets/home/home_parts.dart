@@ -627,6 +627,55 @@ class HomeMedal extends StatelessWidget {
   }
 }
 
+/// ホームの薄い魔法陣。ごくゆっくり回る。登場の演出では、透明なところから、回りながら現れる。
+class HomeEmblem extends StatelessWidget {
+  const HomeEmblem({
+    super.key,
+    required this.clock,
+    this.intro = kAlwaysCompleteAnimation,
+  });
+
+  /// 演出の時計（秒）。
+  final ValueListenable<double> clock;
+
+  /// 登場の演出の進み（0 から 1）。
+  final Animation<double> intro;
+
+  /// 登場の演出のうち、[begin] から [end] の区間の進み（0 から 1）。
+  double _part(double begin, double end, [Curve curve = Curves.easeOutCubic]) =>
+      Interval(begin, end, curve: curve).transform(intro.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final art = Image.asset(
+      HomeIconRing.emblem,
+      fit: BoxFit.fill,
+      excludeFromSemantics: true,
+    );
+    return AnimatedBuilder(
+      animation: intro,
+      child: ValueListenableBuilder<double>(
+        valueListenable: clock,
+        child: RepaintBoundary(
+          child: AppSkins.palette.monochrome
+              ? ColorFiltered(colorFilter: HomeIconRing.sepia, child: art)
+              : art,
+        ),
+        builder: (_, t, art) => Transform.rotate(angle: t * .02, child: art),
+      ),
+      // 登場の演出：透明なところから、ゆっくり回りながら現れる（大きさは変えない）
+      builder: (_, art) => Opacity(
+        opacity:
+            HomeIconRing.emblemOpacity * _part(.04, .8, Curves.easeInOutSine),
+        child: Transform.rotate(
+          angle: -HomeIconRing.introTurn * (1 - _part(.04, 1)),
+          child: art,
+        ),
+      ),
+    );
+  }
+}
+
 /// 画面のまん中の、薄い魔法陣と、輪に並べた各画面の入口。
 class HomeIconRing extends StatelessWidget {
   const HomeIconRing({
@@ -636,6 +685,8 @@ class HomeIconRing extends StatelessWidget {
     this.badges = const {},
     this.intro = kAlwaysCompleteAnimation,
     this.unfold = kAlwaysCompleteAnimation,
+    this.front = kAlwaysCompleteAnimation,
+    this.emblemKey,
   });
 
   /// 輪に並べる画面。上から時計回り。
@@ -662,7 +713,7 @@ class HomeIconRing extends StatelessWidget {
   static const double emblemOpacity = .24;
 
   /// セピア色（黒のスキンで、魔法陣の色を抜く）。透明なところはそのまま。
-  static const _sepia = ColorFilter.matrix(<double>[
+  static const sepia = ColorFilter.matrix(<double>[
     .393, .769, .189, 0, 0, //
     .349, .686, .168, 0, 0, //
     .272, .534, .131, 0, 0, //
@@ -683,9 +734,11 @@ class HomeIconRing extends StatelessWidget {
   /// 0 から 1 へ進むと、上の入口から時計回りに回って輪に広がる。
   final Animation<double> unfold;
 
-  /// 登場の演出のうち、[begin] から [end] の区間の進み（0 から 1）。
-  double _part(double begin, double end, [Curve curve = Curves.easeOutCubic]) =>
-      Interval(begin, end, curve: curve).transform(intro.value);
+  /// 入口と輪の線の濃さ（魔法陣には掛けない）。
+  final Animation<double> front;
+
+  /// 魔法陣の場所を外から読むための鍵。
+  final Key? emblemKey;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -699,11 +752,6 @@ class HomeIconRing extends StatelessWidget {
       final radius = (side * ringScale - itemW) / 2;
       // 輪の中心。宝石の中心が円に並ぶようにし、名前の札は下にはみ出す分だけ、中心を上へ寄せる
       final cx = side / 2, cy = side / 2 - 9;
-      final art = Image.asset(
-        emblem,
-        fit: BoxFit.fill,
-        excludeFromSemantics: true,
-      );
       final emblemSide = side * emblemScale;
       return Center(
         child: SizedBox(
@@ -719,89 +767,83 @@ class HomeIconRing extends StatelessWidget {
                 width: emblemSide,
                 height: emblemSide,
                 child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: intro,
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: clock,
-                      child: RepaintBoundary(
-                        child: AppSkins.palette.monochrome
-                            ? ColorFiltered(colorFilter: _sepia, child: art)
-                            : art,
-                      ),
-                      builder: (_, t, art) =>
-                          Transform.rotate(angle: t * .02, child: art),
-                    ),
-                    // 登場の演出：透明なところから、ゆっくり回りながら現れる（大きさは変えない）
-                    builder: (_, art) => Opacity(
-                      opacity:
-                          emblemOpacity * _part(.04, .8, Curves.easeInOutSine),
-                      child: Transform.rotate(
-                        angle: -introTurn * (1 - _part(.04, 1)),
-                        child: art,
-                      ),
-                    ),
-                  ),
+                  key: emblemKey,
+                  child: HomeEmblem(clock: clock, intro: intro),
                 ),
               ),
-              // 登場の演出：魔法陣の中心から広がる光の輪
+              // 入口と輪の線（ホームから離れるときは、魔法陣を残して、これだけを消していく）
               Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: HomeIntroBurst(
-                      intro,
-                      center: Offset(cx, cy),
-                      reach: emblemSide / 2,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: cx - radius,
-                top: cy - radius,
-                width: radius * 2,
-                height: radius * 2,
-                child: IgnorePointer(
-                  child: FadeTransition(
-                    // 輪の線は、入口の展開とともに現れる
-                    opacity: CurvedAnimation(
-                      parent: unfold,
-                      curve: const Interval(0, .6),
-                    ),
-                    child: CustomPaint(
-                      painter: HomeRingLines(
-                        clock,
-                        radius: radius,
-                        gap: medal * .74,
-                        count: sections.length,
-                        color: AppColors.gilt,
+                child: FadeTransition(
+                  opacity: front,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // 登場の演出：魔法陣の中心から広がる光の輪
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: HomeIntroBurst(
+                              intro,
+                              center: Offset(cx, cy),
+                              reach: emblemSide / 2,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        left: cx - radius,
+                        top: cy - radius,
+                        width: radius * 2,
+                        height: radius * 2,
+                        child: IgnorePointer(
+                          child: FadeTransition(
+                            // 輪の線は、入口の展開とともに現れる
+                            opacity: CurvedAnimation(
+                              parent: unfold,
+                              curve: const Interval(0, .6),
+                            ),
+                            child: CustomPaint(
+                              painter: HomeRingLines(
+                                clock,
+                                radius: radius,
+                                gap: medal * .74,
+                                count: sections.length,
+                                color: AppColors.gilt,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final (i, section) in sections.indexed)
+                        _unfolding(
+                          i,
+                          cx: cx,
+                          cy: cy,
+                          radius: radius,
+                          itemW: itemW,
+                          itemH: itemH,
+                          medal: medal,
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: clock,
+                            child: HomeMedal(
+                              section: section,
+                              size: medal,
+                              badge: badges.contains(section),
+                              onTap: () => onOpen(section),
+                            ),
+                            builder: (_, t, child) => Transform.translate(
+                              offset: Offset(
+                                0,
+                                2.2 * math.sin(t * 1.15 + i * .9),
+                              ),
+                              child: child,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-              for (final (i, section) in sections.indexed)
-                _unfolding(
-                  i,
-                  cx: cx,
-                  cy: cy,
-                  radius: radius,
-                  itemW: itemW,
-                  itemH: itemH,
-                  medal: medal,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: clock,
-                    child: HomeMedal(
-                      section: section,
-                      size: medal,
-                      badge: badges.contains(section),
-                      onTap: () => onOpen(section),
-                    ),
-                    builder: (_, t, child) => Transform.translate(
-                      offset: Offset(0, 2.2 * math.sin(t * 1.15 + i * .9)),
-                      child: child,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),

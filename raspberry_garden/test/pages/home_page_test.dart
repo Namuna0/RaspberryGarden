@@ -443,7 +443,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('アプリを開くと最初はホーム。入口からチャットへは、演出なしですぐ切り替わる', (tester) async {
+  testWidgets('アプリを開くと最初はホーム。入口からチャットへは、ホームの背景を残したまま切り替わる', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final handler = _loggedIn();
     final session = _session(
@@ -459,7 +459,16 @@ void main() {
 
     await tester.tap(find.widgetWithText(HomeMedal, 'チャット'));
     await tester.pump();
+    // 背景と魔法陣はそのままに、札と入口が消えてから替わる
+    expect(find.byType(ChatPage), findsNothing);
+    expect(find.byType(HomeEmblem), findsOneWidget);
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+    }
     expect(find.byType(ChatPage), findsOneWidget);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+    }
     expect(find.byType(FadeTransition).hitTestable(), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });

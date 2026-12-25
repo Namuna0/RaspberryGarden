@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 import 'package:raspberry_garden/widgets/battle/battle_actor_dialog.dart';
 import 'package:raspberry_garden/widgets/battle/battle_events.dart';
+import 'package:raspberry_garden/widgets/adventure/area_parts.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/battle/battle_unit.dart';
 
@@ -296,8 +297,14 @@ void main() {
       '$areaImageBase${Uri.encodeComponent('ザナツダンジョン')}.jpg',
     ]);
     // 階層の番号が付いたエリアは、番号を除いたエリアの絵を使う
-    expect(areaImageUrls('無淵の花園-6-').last, '$areaImageBase${Uri.encodeComponent('無淵の花園')}.jpg');
-    expect(areaImageUrls('金翫洞穴-第3層-').last, '$areaImageBase${Uri.encodeComponent('金翫洞穴')}.jpg');
+    expect(
+      areaImageUrls('無淵の花園-6-').last,
+      '$areaImageBase${Uri.encodeComponent('無淵の花園')}.jpg',
+    );
+    expect(
+      areaImageUrls('金翫洞穴-第3層-').last,
+      '$areaImageBase${Uri.encodeComponent('金翫洞穴')}.jpg',
+    );
     expect(areaImageUrls(''), isEmpty);
   });
 
@@ -313,9 +320,7 @@ void main() {
     );
     // 読み込み中も、戦場の絵を出しておく
     expect(
-      find.byWidgetPredicate(
-        (w) => w is Image && w.image is NetworkImage,
-      ),
+      find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage),
       findsOneWidget,
     );
     expect(
@@ -339,5 +344,25 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('エリアの大きな絵は、読み込んでいる間も、絵が無いときも、何も出さない', (tester) async {
+    final fieldImage = find.byWidgetPredicate(
+      (w) =>
+          w is Image &&
+          w.image is AssetImage &&
+          (w.image as AssetImage).assetName == battleFieldImage,
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: AreaHero(name: 'エッカの森（中腹）')),
+      ),
+    );
+    expect(find.text('エッカの森（中腹）'), findsOneWidget);
+    expect(fieldImage, findsNothing);
+    // テストでは通信できない（読み込みに失敗する）
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(fieldImage, findsNothing);
   });
 }

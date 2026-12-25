@@ -43,7 +43,9 @@ class AreaHero extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            AreaPicture(area: name),
+            // 読み込んでいる間と、絵が無いときは何も出さない（戦場の絵だと、別のエリアに居るように見える）
+            ColoredBox(color: AppColors.cream),
+            AreaPicture(area: name, placeholder: const SizedBox.expand()),
             // 下に向かって、ローズ色にとける
             DecoratedBox(
               decoration: BoxDecoration(

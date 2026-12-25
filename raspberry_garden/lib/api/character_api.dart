@@ -1,3 +1,4 @@
+import '../models/activity_state.dart';
 import '../models/character.dart';
 import '../models/character_growth.dart';
 import '../models/farm_record.dart';
@@ -175,6 +176,22 @@ class CharacterApi {
         await _api.get('/api/character/farm', query: {'me': me})
             as Map<String, dynamic>;
     return FarmRecords.fromJson(data);
+  }
+
+  /// 受注中のクエストと、記録を読めない理由（読めたら空）。
+  Future<({List<AcceptedQuest> quests, String message})> acceptedQuests({
+    required String me,
+  }) async {
+    final data =
+        await _api.get('/api/character/quests', query: {'me': me})
+            as Map<String, dynamic>;
+    return (
+      quests: [
+        for (final q in data['quests'] as List<dynamic>? ?? [])
+          AcceptedQuest.fromJson(q as Map<String, dynamic>),
+      ],
+      message: data['message']?.toString() ?? '',
+    );
   }
 
   /// 装備の設定（?set eqppage など）を送る。結果の案内はいつものチャットに出る。

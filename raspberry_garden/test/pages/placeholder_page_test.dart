@@ -29,7 +29,7 @@ void main() {
     expect(AppSection.farm.menuSection, AppSection.farm);
   });
 
-  for (final section in [AppSection.achievement, AppSection.housingRecord]) {
+  for (final section in [AppSection.housingRecord]) {
     testWidgets('${section.label}：仮の画面で、見出しと準備中を出す', (tester) async {
       var menu = 0;
       await tester.pumpWidget(
