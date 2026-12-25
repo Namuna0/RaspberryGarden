@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../navigation/page_fade.dart';
 import '../theme/app_theme.dart';
+import 'home/home_backdrop.dart';
 
 /// 画面の共通の枠。背景の絵・見出し・本文・下の入力欄を縦に並べる。
 /// 切り替えても白く光らせない（まぶしいため）。キーボードが出ても背景は動かさず、この並びだけを持ち上げる。
@@ -48,7 +49,8 @@ class _GardenPageState extends State<GardenPage> {
     );
 
     // ページを切り替えるときに重ねる絵（今出ているページにだけ渡される）
-    final veil = PageVeilScope.maybeOf(context);
+    final scope = PageVeilScope.maybeOf(context);
+    final veil = scope?.veil;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
@@ -91,7 +93,12 @@ class _GardenPageState extends State<GardenPage> {
                       LayoutId(
                         id: _Slot.veil,
                         // 濃さが変わるたびに、中身や見出しまで描き直さない
-                        child: RepaintBoundary(child: PageFade(veil: veil)),
+                        child: RepaintBoundary(
+                          child: PageFade(
+                            veil: veil,
+                            homeArt: HomeBackdropReplica(scope!.home),
+                          ),
+                        ),
                       ),
                     LayoutId(id: _Slot.header, child: widget.header),
                   ],

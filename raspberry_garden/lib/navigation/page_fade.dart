@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../theme/app_skin.dart';
 import '../theme/app_theme.dart';
+import '../widgets/home/home_backdrop.dart';
 import '../widgets/home/home_parts.dart';
 
 /// 絵を描く側へ濃さを伝える。いつも同じものを渡すので、値を変えるたびに絵が描き直される
@@ -57,6 +57,7 @@ class PageVeil extends ChangeNotifier {
   void _set(double value) {
     _value = value;
     _opacity.value = Curves.easeInOut.transform(value);
+    _homeFront.value = _home ? 1 - _opacity.value : 1;
   }
 
   bool get covered => _value >= 1;
@@ -65,8 +66,20 @@ class PageVeil extends ChangeNotifier {
   bool get covering => _covering;
   bool _covering = false;
 
-  /// 今の濃さから重ねていく。
-  void cover() => _run(true);
+  /// 重ねる絵は、ホームの背景か（ホームとの行き来）。違えば、ページの背景の絵。
+  /// 重ね始めるときに決め、消えるまで変えない（途中で絵が入れ替わらないように）。
+  bool get home => _home;
+  bool _home = false;
+
+  /// ホームの札と入口の濃さ。ホームの背景を重ねるあいだ、ホームでは背景と魔法陣を残して、これだけを消していく。
+  Animation<double> get homeFront => _homeFront;
+  final _homeFront = _VeilOpacity().._value = 1;
+
+  /// 今の濃さから重ねていく。[home] なら、ホームの背景を重ねる。
+  void cover({bool home = false}) {
+    if (_value <= 0) _home = home;
+    _run(true);
+  }
 
   /// 今の濃さから透かしていく。
   void uncover() => _run(false);
@@ -106,45 +119,69 @@ class PageVeil extends ChangeNotifier {
   void dispose() {
     _ticker.dispose();
     _opacity.dispose();
+    _homeFront.dispose();
     super.dispose();
   }
 }
 
 /// 今出ているページに、重ねる絵を渡す（AppShell が置く）。ページの枠が、中身の上・見出しの下に描く。
 class PageVeilScope extends InheritedWidget {
-  const PageVeilScope({super.key, required this.veil, required super.child});
+  const PageVeilScope({
+    super.key,
+    required this.veil,
+    required this.home,
+    required super.child,
+  });
 
   /// 今出ているページでなければ null（隠れているページでは、何も作らない）。
   final PageVeil? veil;
 
-  static PageVeil? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PageVeilScope>()?.veil;
+  /// ホームの背景を同じ見た目で描くための手がかり。
+  final HomeBackdropLink home;
+
+  static PageVeilScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageVeilScope>();
 
   @override
-  bool updateShouldNotify(PageVeilScope oldWidget) => veil != oldWidget.veil;
+  bool updateShouldNotify(PageVeilScope oldWidget) =>
+      veil != oldWidget.veil || home != oldWidget.home;
 }
 
 /// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの中身の上に少しずつ重ね、
 /// 絵だけになったところでページを替える。新しいページの読み込みが終わったら、透かして消していく。
-/// 絵のまん中にはホームと同じ魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
+/// 絵のまん中にはホームと同じ薄さの魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
+/// ホームとの行き来（[PageVeil.home]）では、代わりにホームの背景（[homeArt]）を重ねる。
 class PageFade extends StatelessWidget {
-  const PageFade({super.key, required this.veil});
+  const PageFade({super.key, required this.veil, this.homeArt});
 
   final PageVeil veil;
 
-  /// 魔法陣の濃さ（ホームの薄い魔法陣より、はっきり見せる）。
-  static const double emblemOpacity = .6;
+  /// ホームの背景を重ねるときに描くもの。null なら何も描かず、押せなくするだけ
+  /// （ホームでは、もとの背景がそのまま見えているので、描かなくてよい）。
+  final Widget? homeArt;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: veil,
-    builder: (context, _) => veil.value <= 0
-        ? const SizedBox.shrink()
-        // 透かしていくあいだは、下のページを押せる
-        : IgnorePointer(
-            ignoring: !veil.covering,
-            child: AbsorbPointer(child: _VeilArt(veil.opacity)),
-          ),
+    builder: (context, _) {
+      if (veil.value <= 0) return const SizedBox.shrink();
+      final home = homeArt;
+      // 透かしていくあいだは、下のページを押せる
+      return IgnorePointer(
+        ignoring: !veil.covering,
+        child: AbsorbPointer(
+          child: !veil.home
+              ? _VeilArt(veil.opacity)
+              : home == null
+              ? const SizedBox.expand()
+              // 背景・幕・魔法陣をひとまとめにして、同じ濃さで重ねる
+              : FadeTransition(
+                  opacity: veil.opacity,
+                  child: RepaintBoundary(child: home),
+                ),
+        ),
+      );
+    },
   );
 }
 
@@ -166,11 +203,11 @@ class _VeilArtState extends State<_VeilArt>
     duration: const Duration(milliseconds: 314159),
   )..repeat();
 
-  /// 魔法陣の濃さ。絵にいつも同じものを渡すので、変わるたびに描き直される。
+  /// 魔法陣の濃さ（ホームと同じ薄さまで）。絵にいつも同じものを渡すので、変わるたびに描き直される。
   late Animation<double> _emblem = _emblemOf(widget.opacity);
 
   static Animation<double> _emblemOf(Animation<double> opacity) =>
-      opacity.drive(Tween<double>(begin: 0, end: PageFade.emblemOpacity));
+      opacity.drive(Tween<double>(begin: 0, end: HomeIconRing.emblemOpacity));
 
   @override
   void didUpdateWidget(covariant _VeilArt oldWidget) {

@@ -13,6 +13,8 @@ import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/theme/app_theme.dart';
+import 'package:raspberry_garden/widgets/home/home_backdrop.dart';
+import 'package:raspberry_garden/widgets/home/home_parts.dart';
 import 'package:raspberry_garden/widgets/page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,6 +61,10 @@ void main() {
     }
   }
 
+  /// 今出ているページに渡されている、重ねる絵。
+  PageVeil pageVeil(WidgetTester tester) =>
+      tester.widget<PageFade>(find.byType(PageFade)).veil;
+
   /// 重ねた魔法陣の濃さ。
   double emblem(WidgetTester tester) => tester
       .widget<Image>(
@@ -103,7 +109,7 @@ void main() {
     await run(tester, 3000);
     expect(veil(tester), 1);
     // 待つあいだは、くるくるではなく、ホームと同じ絵の魔法陣を出す
-    expect(emblem(tester), closeTo(PageFade.emblemOpacity, .001));
+    expect(emblem(tester), closeTo(HomeIconRing.emblemOpacity, .001));
     expect(
       find.descendant(
         of: find.byType(PageFade),
@@ -119,7 +125,7 @@ void main() {
     expect(veil(tester), inExclusiveRange(.2, .8));
     expect(
       emblem(tester),
-      closeTo(veil(tester)! * PageFade.emblemOpacity, .001),
+      closeTo(veil(tester)! * HomeIconRing.emblemOpacity, .001),
     );
     await run(tester, 325);
     expect(veil(tester), isNull);
@@ -295,19 +301,68 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('ホームとの行き来と、キャラクター記録の中の切り替えは、すぐに替わる', (tester) async {
+  testWidgets('キャラクター記録の中の切り替えは、すぐに替わる', (tester) async {
     await open(tester, AppSection.housingRecord);
-    for (final section in [
-      AppSection.achievement,
-      AppSection.home,
-      AppSection.rules,
-      AppSection.home,
-    ]) {
+    for (final section in [AppSection.achievement, AppSection.status]) {
       select(tester, section);
       await tester.pump();
       expect(shown(tester), section);
       expect(veil(tester), isNull);
     }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ホームとの行き来では、ホームの背景を重ねる（背景と魔法陣は、ホームと同じまま）', (tester) async {
+    await open(tester, AppSection.home);
+    await run(tester, 300);
+    final plate = find.byType(HomePlayerPlate);
+    expect(plate.hitTestable(), findsOneWidget);
+    final emblem = tester.getRect(find.byType(HomeEmblem));
+
+    // ホームから：背景と魔法陣はそのままに、札と入口だけが消えていく
+    select(tester, AppSection.rules);
+    await tester.pump();
+    await run(tester, 250);
+    expect(shown(tester), AppSection.home);
+    expect(pageVeil(tester).home, isTrue);
+    expect(pageVeil(tester).homeFront.value, inExclusiveRange(.2, .8));
+    expect(plate.hitTestable(), findsNothing);
+    expect(find.byType(HomeBackdropReplica), findsNothing);
+    expect(tester.getRect(find.byType(HomeEmblem)), emblem);
+
+    // 替わったら：ページの中身の上に、ホームと同じ背景と魔法陣を重ねる。見出しは隠さない
+    await run(tester, 275);
+    expect(shown(tester), AppSection.rules);
+    expect(find.byType(HomeBackdropReplica), findsOneWidget);
+    expect(
+      tester.getRect(
+        find.descendant(
+          of: find.byType(HomeBackdropReplica),
+          matching: find.byType(HomeEmblem),
+        ),
+      ),
+      emblem,
+    );
+    expect(
+      find.widgetWithText(PageHeader, 'ルール').hitTestable(),
+      findsOneWidget,
+    );
+    // ページの背景の絵がまだ読めていなければ、その分（5秒まで）待ってから開く
+    await run(tester, 6000);
+    expect(find.byType(HomeBackdropReplica), findsNothing);
+
+    // ホームへ：ページの中身の上にホームの背景を重ね、替わったら札と入口が現れる
+    select(tester, AppSection.home);
+    await tester.pump();
+    await run(tester, 250);
+    expect(shown(tester), AppSection.rules);
+    expect(find.byType(HomeBackdropReplica), findsOneWidget);
+    await run(tester, 275);
+    expect(shown(tester), AppSection.home);
+    expect(pageVeil(tester).homeFront.value, lessThan(.1));
+    await run(tester, 1000);
+    expect(pageVeil(tester).homeFront.value, 1);
+    expect(plate.hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

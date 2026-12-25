@@ -27,6 +27,7 @@ import '../widgets/character/character_login_form.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'page_fade.dart';
+import '../widgets/home/home_backdrop.dart';
 import 'side_menu.dart';
 import 'status_tabs.dart';
 
@@ -62,6 +63,9 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   /// ページからページへ切り替えるときに重ねる背景の絵。絵だけになったら [_next] に替える。
   late final PageVeil _veil = PageVeil(this, onCovered: _turnPage);
+
+  /// ホームの背景を、ほかのページの上にも同じ見た目で重ねるための手がかり。
+  final _homeLink = HomeBackdropLink();
 
   /// 演出の途中で、これから出すページ。無ければ null。
   AppSection? _next;
@@ -107,6 +111,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     _menu.dispose();
     _loading?.cancel();
     _veil.dispose();
+    _homeLink.dispose();
     super.dispose();
   }
 
@@ -154,10 +159,8 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       if (_loading == null) _veil.uncover();
       return;
     }
-    // ホームとの行き来、キャラクター記録の中の切り替え、「動きを減らす」設定のときは、すぐに替える
-    if (section == AppSection.home ||
-        _section == AppSection.home ||
-        section.menuSection == _section.menuSection ||
+    // キャラクター記録の中の切り替えと、「動きを減らす」設定のときは、すぐに替える
+    if (section.menuSection == _section.menuSection ||
         MediaQuery.disableAnimationsOf(context)) {
       _clearVeil();
       _swap(section);
@@ -167,7 +170,10 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     if (_veil.covered) {
       _turnPage();
     } else {
-      _veil.cover();
+      // ホームとの行き来では、ホームの背景を重ねる
+      _veil.cover(
+        home: section == AppSection.home || _section == AppSection.home,
+      );
     }
   }
 
@@ -229,6 +235,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
                         // 切り替えのときに重ねる絵は、今出ているページにだけ渡す
                         ? PageVeilScope(
                             veil: section == _section ? _veil : null,
+                            home: _homeLink,
                             child: _page(section),
                           )
                         : const SizedBox.shrink(),
@@ -270,6 +277,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     return switch (section) {
       AppSection.home => HomePage(
         session: session,
+        link: _homeLink,
         active: active,
         intro: widget.intro && _generation == 0,
         onOpenMenu: _open,
