@@ -60,11 +60,8 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 250),
   );
 
-  /// ページからページへ切り替える演出の、重ねる背景の濃さ。背景だけになったら [_next] に替える。
-  late final AnimationController _veil = AnimationController(
-    vsync: this,
-    duration: PageFade.duration,
-  )..addStatusListener(_onVeil);
+  /// ページからページへ切り替えるときに重ねる背景の絵。絵だけになったら [_next] に替える。
+  late final PageVeil _veil = PageVeil(this, onCovered: _turnPage);
 
   /// 演出の途中で、これから出すページ。無ければ null。
   AppSection? _next;
@@ -76,8 +73,12 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   static const _loadingCheck = Duration(milliseconds: 50);
   static const _quietChecks = 3;
 
-  /// 読み込みを待つ上限。過ぎたら、読み込み中のまま開く。
-  static const _loadingLimit = Duration(seconds: 10);
+  /// これより長く待ったら、くるくるが見えているとみなす。
+  static const _spinnerSeen = Duration(milliseconds: 300);
+
+  /// 返事と画像を待つ上限。過ぎたら、読み込み中のまま開く（画像は、出なくてもページは使えるので短め）。
+  static const _loadingLimit = Duration(seconds: 20);
+  static const _imageLimit = Duration(seconds: 5);
 
   late AppSection _section = widget.initial;
 
@@ -153,7 +154,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     if (section == _section) {
       // 替わる前に元のページを選び直したら、重ねかけた絵を消すだけ
       if (_next != null) setState(() => _next = null);
-      if (_loading == null) _veil.reverse();
+      if (_loading == null) _veil.uncover();
       return;
     }
     // ホームとの行き来、キャラクター記録の中の切り替え、「動きを減らす」設定のときは、すぐに替える
@@ -166,10 +167,10 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       return;
     }
     setState(() => _next = section);
-    if (_veil.isCompleted) {
+    if (_veil.covered) {
       _turnPage();
-    } else if (_veil.status != AnimationStatus.forward) {
-      _veil.forward();
+    } else {
+      _veil.cover();
     }
   }
 
@@ -177,11 +178,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     _next = null;
     _loading?.cancel();
     _loading = null;
-    _veil.value = 0;
-  }
-
-  void _onVeil(AnimationStatus status) {
-    if (status == AnimationStatus.completed) _turnPage();
+    _veil.clear();
   }
 
   /// 背景だけになったところでページを替え、読み込みが終わったら透かしていく。
@@ -194,19 +191,30 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     final mark = api.mark;
     final before = images.pendingImageCount;
     _swap(next);
+    _veil.waiting = true;
+    _loading?.cancel();
     var checks = 0;
     var quiet = 0;
-    _loading?.cancel();
+    // くるくるがはっきり見えるほど待ったら、消えるのを待ってから開く（待ち始めの短いあいだは、ほとんど見えない）
+    var need = _quietChecks;
     _loading = Timer.periodic(_loadingCheck, (timer) {
       checks++;
-      final busy = api.busySince(mark) || images.pendingImageCount > before;
-      quiet = busy ? 0 : quiet + 1;
-      if (quiet < _quietChecks && _loadingCheck * checks < _loadingLimit) {
-        return;
+      final waited = _loadingCheck * checks;
+      final late = waited >= _loadingLimit;
+      final busy =
+          api.busySince(mark) ||
+          (waited < _imageLimit && images.pendingImageCount > before);
+      quiet = busy && !late ? 0 : quiet + 1;
+      if (quiet == 0 && waited > _spinnerSeen) {
+        need =
+            _quietChecks +
+            PageFade.spinnerOut.inMilliseconds ~/ _loadingCheck.inMilliseconds;
       }
+      _veil.waiting = quiet < _quietChecks;
+      if (quiet < need) return;
       timer.cancel();
-      setState(() => _loading = null);
-      _veil.reverse();
+      _loading = null;
+      _veil.uncover();
     });
   }
 
@@ -222,20 +230,23 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         fit: StackFit.expand,
         children: [
           // 各ページの見出しの木苺を押すと、ホームへ戻る
-          HomeLink(
-            onHome: _goHome,
-            child: IndexedStack(
-              key: ValueKey(_generation),
-              index: _section.index,
-              children: [
-                for (final section in AppSection.values)
-                  _visited.contains(section)
-                      ? _page(section)
-                      : const SizedBox.shrink(),
-              ],
+          // 重ねた絵の濃さが変わるたびにページまで描き直さないよう、別々に描く
+          RepaintBoundary(
+            child: HomeLink(
+              onHome: _goHome,
+              child: IndexedStack(
+                key: ValueKey(_generation),
+                index: _section.index,
+                children: [
+                  for (final section in AppSection.values)
+                    _visited.contains(section)
+                        ? _page(section)
+                        : const SizedBox.shrink(),
+                ],
+              ),
             ),
           ),
-          PageFade(veil: _veil, waiting: _loading != null),
+          RepaintBoundary(child: PageFade(veil: _veil)),
           Positioned(
             top: 0,
             bottom: 0,

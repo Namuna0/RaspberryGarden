@@ -50,15 +50,21 @@ class ApiClient {
 
   final http.Client _http;
 
-  /// 送った要求の通し番号と、まだ返事を待っているもの。
+  /// 送った要求の通し番号と、まだ返事を待っているもの（番号 → 宛先）。
   int _sent = 0;
-  final _waiting = <int>{};
+  final _waiting = <int, String>{};
+
+  /// 宛先ごとの、最後に返事が来た（または失敗した）要求の番号。
+  final _answered = <String, int>{};
 
   /// 今までに送った要求の印。[busySince] に渡す。
   int get mark => _sent;
 
   /// [mark] のあとに送った要求の中に、まだ返事を待っているものがあるか。
-  bool busySince(int mark) => _waiting.any((id) => id > mark);
+  /// 同じ宛先に [mark] のあとで一度返事が来ていれば、数秒ごとの読み直しなので数えない。
+  bool busySince(int mark) => _waiting.entries.any(
+    (e) => e.key > mark && (_answered[e.value] ?? 0) <= mark,
+  );
 
   /// [query] の値は文字列か、同じ名前で繰り返して送る文字列の並び。
   Uri _uri(String path, [Map<String, Object>? query]) {
@@ -75,8 +81,10 @@ class ApiClient {
     Map<String, Object>? query,
     Duration? timeout,
   }) async {
+    final uri = _uri(path, query);
     final res = await _send(
-      () => _http.get(_uri(path, query), headers: _headers),
+      '$uri',
+      () => _http.get(uri, headers: _headers),
       timeout,
     );
     return _decode(res);
@@ -90,6 +98,7 @@ class ApiClient {
     Duration? timeout,
   }) async {
     final res = await _send(
+      path,
       () => _http.post(
         _uri(path),
         headers: {..._headers, 'Content-Type': 'application/json'},
@@ -103,11 +112,12 @@ class ApiClient {
   /// 要求を送る。つながらない・返事が来ないときは、利用者に見せてよい文章の ApiException にする
   /// （元の例外には接続先の URL などが入っているので、そのまま画面に出さない）。
   Future<http.Response> _send(
+    String target,
     Future<http.Response> Function() request, [
     Duration? wait,
   ]) async {
     final id = ++_sent;
-    _waiting.add(id);
+    _waiting[id] = target;
     try {
       return await request().timeout(wait ?? timeout);
     } on TimeoutException {
@@ -120,6 +130,7 @@ class ApiClient {
       throw const ApiException('サーバーに接続できませんでした。通信の状態を確かめてください。');
     } finally {
       _waiting.remove(id);
+      if (id > (_answered[target] ?? 0)) _answered[target] = id;
     }
   }
 
