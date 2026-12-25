@@ -160,6 +160,14 @@ class PageFade extends StatelessWidget {
   /// （ホームでは、もとの背景がそのまま見えているので、描かなくてよい）。
   final Widget? homeArt;
 
+  /// 背景の絵にも円が描かれているとき、魔法陣の後ろに敷く白い光。魔法陣の大きさの円で、ふちはぼかす。
+  static const glow = BoxDecoration(
+    gradient: RadialGradient(
+      colors: [Color(0xB3FFFFFF), Color(0xB3FFFFFF), Color(0x00FFFFFF)],
+      stops: [0, .72, 1],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: veil,
@@ -247,14 +255,25 @@ class _VeilArtState extends State<_VeilArt>
             children: [
               Positioned.fromRect(
                 rect: HomeBackdropLink.emblemRectOn(box.biggest, home),
-                child: RotationTransition(
-                  turns: _turn,
-                  child: AppSkins.palette.monochrome
-                      ? ColorFiltered(
-                          colorFilter: HomeIconRing.sepia,
-                          child: emblem,
-                        )
-                      : emblem,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // 後ろを少し白くして、背景の絵に描かれた円と見分けられるようにする
+                    if (AppSkins.palette.wallpaperCircle)
+                      FadeTransition(
+                        opacity: widget.opacity,
+                        child: const DecoratedBox(decoration: PageFade.glow),
+                      ),
+                    RotationTransition(
+                      turns: _turn,
+                      child: AppSkins.palette.monochrome
+                          ? ColorFiltered(
+                              colorFilter: HomeIconRing.sepia,
+                              child: emblem,
+                            )
+                          : emblem,
+                    ),
+                  ],
                 ),
               ),
             ],

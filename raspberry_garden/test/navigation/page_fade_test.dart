@@ -408,6 +408,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('壁紙の円と見分けられるように、魔法陣の後ろだけを白くし、魔法陣と一緒に濃さを変える', (tester) async {
+    addTearDown(() => AppSkins.current.value = AppSkin.raspberry);
+    final glow = find.byWidgetPredicate(
+      (w) => w is DecoratedBox && w.decoration == PageFade.glow,
+    );
+    await open(tester, AppSection.rules);
+    await run(tester, 300);
+    select(tester, AppSection.housingRecord);
+    await tester.pump();
+    await run(tester, 250);
+    expect(glow, findsOneWidget);
+    final fade = tester.widget<FadeTransition>(
+      find.ancestor(of: glow, matching: find.byType(FadeTransition)).first,
+    );
+    expect(fade.opacity.value, veil(tester));
+    expect(fade.opacity.value, closeTo(.5, .05));
+    // 魔法陣と同じ場所で、魔法陣より後ろ
+    final turning = find.descendant(
+      of: find.byType(PageFade),
+      matching: find.byType(RotationTransition),
+    );
+    final box = tester.renderObject<RenderBox>(turning);
+    expect(tester.getRect(glow), box.localToGlobal(Offset.zero) & box.size);
+    final layers = tester.widget<Stack>(
+      find.ancestor(of: turning, matching: find.byType(Stack)).first,
+    );
+    expect(layers.children.last, isA<RotationTransition>());
+    await tester.pumpWidget(const SizedBox());
+
+    // 壁紙に円の無いスキンでは、白くしない
+    AppSkins.current.value = AppSkin.noir;
+    await open(tester, AppSection.rules);
+    await run(tester, 300);
+    select(tester, AppSection.housingRecord);
+    await tester.pump();
+    await run(tester, 250);
+    expect(veil(tester), closeTo(.5, .05));
+    expect(glow, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('動きを減らす設定なら、すぐに替わる', (tester) async {
     await open(tester, AppSection.rules, still: true);
     select(tester, AppSection.housingRecord);

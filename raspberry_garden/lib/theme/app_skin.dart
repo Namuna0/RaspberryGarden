@@ -38,6 +38,7 @@ class SkinPalette {
     required this.popupTint,
     this.card = const Color(0xFFFFFFFF),
     required this.wallpaper,
+    this.wallpaperCircle = false,
     required this.swatch,
     this.monochrome = false,
   });
@@ -85,6 +86,9 @@ class SkinPalette {
   /// 画面の背景の絵。
   final String wallpaper;
 
+  /// 背景の絵に、魔法陣のような円が描かれているか。
+  final bool wallpaperCircle;
+
   /// メニューの切り換えのアイコンの色。
   final Color swatch;
 
@@ -115,6 +119,7 @@ class SkinPalette {
       Color(0xE0FFFAFE),
     ],
     wallpaper: 'assets/images/main.webp',
+    wallpaperCircle: true,
     swatch: Color(0xFFF07AA0),
   );
 
