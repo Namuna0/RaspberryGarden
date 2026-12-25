@@ -149,7 +149,7 @@ class PageVeilScope extends InheritedWidget {
 
 /// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの中身の上に少しずつ重ね、
 /// 絵だけになったところでページを替える。新しいページの読み込みが終わったら、透かして消していく。
-/// 絵にはホームと同じ場所・同じ薄さの魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
+/// 絵にはホームと同じ場所・薄さ・傾きの魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
 /// ホームとの行き来（[PageVeil.home]）では、代わりにホームの背景（[homeArt]）を重ねる。
 class PageFade extends StatelessWidget {
   const PageFade({super.key, required this.veil, this.homeArt});
@@ -194,89 +194,46 @@ class PageFade extends StatelessWidget {
 }
 
 /// 重ねる絵の中身。背景の絵も魔法陣も、同じ濃さ（[opacity]）に合わせて一緒に現れ、一緒に消える。
-class _VeilArt extends StatefulWidget {
+class _VeilArt extends StatelessWidget {
   const _VeilArt(this.opacity);
 
   final Animation<double> opacity;
 
   @override
-  State<_VeilArt> createState() => _VeilArtState();
-}
-
-class _VeilArtState extends State<_VeilArt>
-    with SingleTickerProviderStateMixin {
-  /// 魔法陣は、ホームと同じ速さで、ごくゆっくり回る（毎秒 0.02 ラジアン）。
-  late final AnimationController _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 314159),
-  )..repeat();
-
-  /// 魔法陣の濃さ（ホームと同じ薄さまで）。絵にいつも同じものを渡すので、変わるたびに描き直される。
-  late Animation<double> _emblem = _emblemOf(widget.opacity);
-
-  static Animation<double> _emblemOf(Animation<double> opacity) =>
-      opacity.drive(Tween<double>(begin: 0, end: HomeIconRing.emblemOpacity));
-
-  @override
-  void didUpdateWidget(covariant _VeilArt oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.opacity != oldWidget.opacity) {
-      _emblem = _emblemOf(widget.opacity);
-    }
-  }
-
-  @override
-  void dispose() {
-    _turn.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final home = PageVeilScope.maybeOf(context)?.home;
-    final emblem = Image.asset(
-      HomeIconRing.emblem,
-      fit: BoxFit.fill,
-      opacity: _emblem,
-      excludeFromSemantics: true,
-    );
     return Stack(
       fit: StackFit.expand,
       children: [
         Image.asset(
           AppColors.wallpaper,
           fit: BoxFit.cover,
-          opacity: widget.opacity,
+          opacity: opacity,
           excludeFromSemantics: true,
         ),
-        // 魔法陣：ホームの魔法陣と同じ場所に、同じ大きさで（画面からはみ出してよい）
-        LayoutBuilder(
-          builder: (context, box) => Stack(
-            children: [
-              Positioned.fromRect(
-                rect: HomeBackdropLink.emblemRectOn(box.biggest, home),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // 後ろを少し白くして、背景の絵に描かれた円と見分けられるようにする
-                    if (AppSkins.palette.wallpaperCircle)
-                      FadeTransition(
-                        opacity: widget.opacity,
-                        child: const DecoratedBox(decoration: PageFade.glow),
+        // 魔法陣：ホームの魔法陣と同じ場所・大きさ・薄さ・傾きで（画面からはみ出してよい）
+        FadeTransition(
+          opacity: opacity,
+          child: LayoutBuilder(
+            builder: (context, box) => Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: HomeBackdropLink.emblemRectOn(box.biggest, home),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 後ろを少し白くして、背景の絵に描かれた円と見分けられるようにする
+                      if (AppSkins.palette.wallpaperCircle)
+                        const DecoratedBox(decoration: PageFade.glow),
+                      HomeEmblem(
+                        clock: home?.clock ?? const AlwaysStoppedAnimation(0),
+                        intro: home?.intro ?? kAlwaysCompleteAnimation,
                       ),
-                    RotationTransition(
-                      turns: _turn,
-                      child: AppSkins.palette.monochrome
-                          ? ColorFiltered(
-                              colorFilter: HomeIconRing.sepia,
-                              child: emblem,
-                            )
-                          : emblem,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

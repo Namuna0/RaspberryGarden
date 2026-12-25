@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -11,6 +12,7 @@ import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/navigation/app_shell.dart';
 import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
+import 'package:raspberry_garden/pages/home_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/theme/app_theme.dart';
 import 'package:raspberry_garden/widgets/home/home_backdrop.dart';
@@ -65,15 +67,44 @@ void main() {
   PageVeil pageVeil(WidgetTester tester) =>
       tester.widget<PageFade>(find.byType(PageFade)).veil;
 
+  /// 重ねた魔法陣。
+  final faded = find.descendant(
+    of: find.byType(PageFade),
+    matching: find.byType(HomeEmblem),
+  );
+
   /// 重ねた魔法陣の濃さ。
-  double emblem(WidgetTester tester) => tester
-      .widget<Image>(
-        find
-            .descendant(of: find.byType(PageFade), matching: find.byType(Image))
-            .last,
-      )
-      .opacity!
-      .value;
+  double emblem(WidgetTester tester) =>
+      tester
+          .widget<FadeTransition>(
+            find.ancestor(
+              of: faded,
+              matching: find.descendant(
+                of: find.byType(PageFade),
+                matching: find.byType(FadeTransition),
+              ),
+            ),
+          )
+          .opacity
+          .value *
+      tester
+          .widget<Opacity>(
+            find.descendant(of: faded, matching: find.byType(Opacity)),
+          )
+          .opacity;
+
+  /// 描かれている魔法陣の傾き（ラジアン）。
+  double tilt(WidgetTester tester, Finder emblem) {
+    final art = tester.renderObject(
+      find.descendant(
+        of: emblem,
+        matching: find.byType(Image, skipOffstage: false),
+        skipOffstage: false,
+      ),
+    );
+    final m = art.getTransformTo(tester.renderObject(emblem)).storage;
+    return math.atan2(m[1], m[0]);
+  }
 
   void select(WidgetTester tester, AppSection section) =>
       tester.widget<SideMenu>(find.byType(SideMenu)).onSelect(section);
@@ -373,13 +404,7 @@ void main() {
     await open(tester, AppSection.home);
     await run(tester, 300);
 
-    /// 回しているので、回す前の枠で比べる。
-    Rect frame(Finder turning) {
-      final box = tester.renderObject<RenderBox>(turning);
-      return box.localToGlobal(Offset.zero) & box.size;
-    }
-
-    final home = frame(find.byType(HomeEmblem));
+    final home = tester.getRect(find.byType(HomeEmblem));
     select(tester, AppSection.rules);
     await run(tester, 7000);
 
@@ -387,24 +412,86 @@ void main() {
     await tester.pump();
     await run(tester, 300);
     expect(pageVeil(tester).home, isFalse);
-    final turning = find.descendant(
-      of: find.byType(PageFade),
-      matching: find.byType(RotationTransition),
-    );
-    expect(frame(turning), home);
+    expect(tester.getRect(faded), home);
     // 画面のまん中ではなく、ホームの輪の場所（少し下）
     expect(home.center.dy, greaterThan(850 / 2 + 20));
 
     // 途中で画面の大きさが変わっても、ホームの場所に付いていく
     tester.view.physicalSize = const Size(700, 1000);
     await tester.pump();
-    final wide = frame(turning);
+    final wide = tester.getRect(faded);
     expect(wide, isNot(home));
     await run(tester, 7000);
     select(tester, AppSection.home);
     await run(tester, 2000);
     expect(shown(tester), AppSection.home);
-    expect(frame(find.byType(HomeEmblem)), wide);
+    expect(tester.getRect(find.byType(HomeEmblem)), wide);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('魔法陣の傾きは、ホームでも、ページの切り替えでも、いつも同じ', (tester) async {
+    await open(tester, AppSection.home);
+    // ホームでしばらく回す
+    await run(tester, 10000);
+    final onHome = find.byType(HomeEmblem);
+    final left = tilt(tester, onHome);
+    expect(left, closeTo(.2, .02));
+
+    // ホームからページへ：替わる前も後も、続きから回り続ける
+    select(tester, AppSection.rules);
+    var last = left;
+    void turning(Finder emblem) {
+      final now = tilt(tester, emblem);
+      expect(now - last, inInclusiveRange(0, .001));
+      last = now;
+    }
+
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      turning(shown(tester) == AppSection.home ? onHome : faded);
+    }
+    expect(shown(tester), AppSection.rules);
+    expect(last, greaterThan(left + .015));
+
+    // 絵が消えたら、時計は止まる（描き直さない）
+    await run(tester, 7000);
+    expect(faded, findsNothing);
+    final hidden = find.byType(HomeEmblem, skipOffstage: false);
+    last = tilt(tester, hidden);
+    await run(tester, 3000);
+    expect(tilt(tester, hidden), last);
+
+    // ページからページへ：ホームの傾きの続きから回る（隠れているホームとも同じ）
+    select(tester, AppSection.housingRecord);
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      turning(faded);
+    }
+    expect(pageVeil(tester).home, isFalse);
+    expect(shown(tester), AppSection.housingRecord);
+    expect(
+      tilt(
+        tester,
+        find.descendant(
+          of: find.byType(HomePage, skipOffstage: false),
+          matching: hidden,
+          skipOffstage: false,
+        ),
+      ),
+      last,
+    );
+    await run(tester, 7000);
+    last = tilt(tester, hidden);
+
+    // ホームへ戻っても、続きから
+    select(tester, AppSection.home);
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      turning(shown(tester) == AppSection.home ? onHome : faded);
+    }
+    expect(shown(tester), AppSection.home);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -425,16 +512,11 @@ void main() {
     expect(fade.opacity.value, veil(tester));
     expect(fade.opacity.value, closeTo(.5, .05));
     // 魔法陣と同じ場所で、魔法陣より後ろ
-    final turning = find.descendant(
-      of: find.byType(PageFade),
-      matching: find.byType(RotationTransition),
-    );
-    final box = tester.renderObject<RenderBox>(turning);
-    expect(tester.getRect(glow), box.localToGlobal(Offset.zero) & box.size);
+    expect(tester.getRect(glow), tester.getRect(faded));
     final layers = tester.widget<Stack>(
-      find.ancestor(of: turning, matching: find.byType(Stack)).first,
+      find.ancestor(of: faded, matching: find.byType(Stack)).first,
     );
-    expect(layers.children.last, isA<RotationTransition>());
+    expect(layers.children.last, isA<HomeEmblem>());
     await tester.pumpWidget(const SizedBox());
 
     // 壁紙に円の無いスキンでは、白くしない

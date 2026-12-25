@@ -65,7 +65,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   late final PageVeil _veil = PageVeil(this, onCovered: _turnPage);
 
   /// ホームの背景を、ほかのページの上にも同じ見た目で重ねるための手がかり。
-  final _homeLink = HomeBackdropLink();
+  late final _homeLink = HomeBackdropLink(this);
 
   /// 演出の途中で、これから出すページ。無ければ null。
   AppSection? _next;
@@ -100,10 +100,26 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         final foreground = appInForeground(state);
-        if (foreground != _foreground) setState(() => _foreground = foreground);
+        if (foreground == _foreground) return;
+        setState(() => _foreground = foreground);
+        _syncClock();
       },
     );
+    _veil.addListener(_syncClock);
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncClock();
+  }
+
+  /// ホームの演出の時計を、ホームか、切り替えのときに重ねる絵が出ているあいだだけ進める。
+  /// 魔法陣の傾きは、どちらでも同じになる。
+  void _syncClock() => _homeLink.clock.running =
+      _foreground &&
+      (_section == AppSection.home || _veil.value > 0) &&
+      !MediaQuery.disableAnimationsOf(context);
 
   @override
   void dispose() {
@@ -148,6 +164,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         ..clear()
         ..add(AppSection.home);
     });
+    _syncClock();
     notice('ログアウトしました。');
   }
 
@@ -211,10 +228,13 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     });
   }
 
-  void _swap(AppSection section) => setState(() {
-    _section = section;
-    _visited.add(section);
-  });
+  void _swap(AppSection section) {
+    setState(() {
+      _section = section;
+      _visited.add(section);
+    });
+    _syncClock();
+  }
 
   @override
   Widget build(BuildContext context) {
