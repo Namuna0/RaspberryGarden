@@ -366,6 +366,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('ページからページで重ねる魔法陣は、ホームの魔法陣と同じ場所・同じ大きさ', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 850);
+    addTearDown(tester.view.reset);
+    await open(tester, AppSection.home);
+    await run(tester, 300);
+
+    /// 回しているので、回す前の枠で比べる。
+    Rect frame(Finder turning) {
+      final box = tester.renderObject<RenderBox>(turning);
+      return box.localToGlobal(Offset.zero) & box.size;
+    }
+
+    final home = frame(find.byType(HomeEmblem));
+    select(tester, AppSection.rules);
+    await run(tester, 7000);
+
+    select(tester, AppSection.housingRecord);
+    await tester.pump();
+    await run(tester, 300);
+    expect(pageVeil(tester).home, isFalse);
+    final turning = find.descendant(
+      of: find.byType(PageFade),
+      matching: find.byType(RotationTransition),
+    );
+    expect(frame(turning), home);
+    // 画面のまん中ではなく、ホームの輪の場所（少し下）
+    expect(home.center.dy, greaterThan(850 / 2 + 20));
+
+    // 途中で画面の大きさが変わっても、ホームの場所に付いていく
+    tester.view.physicalSize = const Size(700, 1000);
+    await tester.pump();
+    final wide = frame(turning);
+    expect(wide, isNot(home));
+    await run(tester, 7000);
+    select(tester, AppSection.home);
+    await run(tester, 2000);
+    expect(shown(tester), AppSection.home);
+    expect(frame(find.byType(HomeEmblem)), wide);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('動きを減らす設定なら、すぐに替わる', (tester) async {
     await open(tester, AppSection.rules, still: true);
     select(tester, AppSection.housingRecord);

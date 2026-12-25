@@ -149,7 +149,7 @@ class PageVeilScope extends InheritedWidget {
 
 /// ページからページへ切り替えるときの演出。どのページとも同じ背景の絵を、前のページの中身の上に少しずつ重ね、
 /// 絵だけになったところでページを替える。新しいページの読み込みが終わったら、透かして消していく。
-/// 絵のまん中にはホームと同じ薄さの魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
+/// 絵にはホームと同じ場所・同じ薄さの魔法陣を置く（読み込みを待つあいだの画面になる）。見出しのバーは隠さない。
 /// ホームとの行き来（[PageVeil.home]）では、代わりにホームの背景（[homeArt]）を重ねる。
 class PageFade extends StatelessWidget {
   const PageFade({super.key, required this.veil, this.homeArt});
@@ -225,6 +225,7 @@ class _VeilArtState extends State<_VeilArt>
 
   @override
   Widget build(BuildContext context) {
+    final home = PageVeilScope.maybeOf(context)?.home;
     final emblem = Image.asset(
       HomeIconRing.emblem,
       fit: BoxFit.fill,
@@ -240,18 +241,12 @@ class _VeilArtState extends State<_VeilArt>
           opacity: widget.opacity,
           excludeFromSemantics: true,
         ),
-        // 魔法陣：ホームと同じ大きさで、画面のまん中に（画面からはみ出してよい）
+        // 魔法陣：ホームの魔法陣と同じ場所に、同じ大きさで（画面からはみ出してよい）
         LayoutBuilder(
-          builder: (context, box) {
-            final side =
-                math.min(math.min(box.maxWidth, box.maxHeight), 520.0) *
-                HomeIconRing.emblemScale;
-            return Center(
-              child: OverflowBox(
-                minWidth: side,
-                maxWidth: side,
-                minHeight: side,
-                maxHeight: side,
+          builder: (context, box) => Stack(
+            children: [
+              Positioned.fromRect(
+                rect: HomeBackdropLink.emblemRectOn(box.biggest, home),
                 child: RotationTransition(
                   turns: _turn,
                   child: AppSkins.palette.monochrome
@@ -262,8 +257,8 @@ class _VeilArtState extends State<_VeilArt>
                       : emblem,
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ],
     );

@@ -28,6 +28,16 @@ class HomeBackdropLink {
     return emblem.localToGlobal(Offset.zero, ancestor: root) & emblem.size;
   }
 
+  /// ほかのページに魔法陣を重ねるときの場所。ホームの魔法陣と同じ場所・同じ大きさにする。
+  /// ホームがまだ無いときは、画面（[screen]）のまん中に、ホームと同じ決まりの大きさで置く。
+  static Rect emblemRectOn(Size screen, HomeBackdropLink? link) =>
+      link?.emblemRect ??
+      Rect.fromCircle(
+        center: screen.center(Offset.zero),
+        radius:
+            math.min(screen.shortestSide, 520.0) * HomeIconRing.emblemScale / 2,
+      );
+
   void dispose() => clock.dispose();
 }
 
@@ -154,29 +164,17 @@ class HomeBackdropReplica extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      // ホームがまだ無いときは、画面のまん中に、ホームと同じ決まりの大きさで置く
-      final rect =
-          link.emblemRect ??
-          Rect.fromCircle(
-            center: box.biggest.center(Offset.zero),
-            radius:
-                math.min(math.min(box.maxWidth, box.maxHeight), 520.0) *
-                HomeIconRing.emblemScale /
-                2,
-          );
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          HomeBackdrop(clock: link.clock, intro: link.intro),
-          Positioned.fromRect(
-            rect: rect,
-            child: IgnorePointer(
-              child: HomeEmblem(clock: link.clock, intro: link.intro),
-            ),
+    builder: (context, box) => Stack(
+      fit: StackFit.expand,
+      children: [
+        HomeBackdrop(clock: link.clock, intro: link.intro),
+        Positioned.fromRect(
+          rect: HomeBackdropLink.emblemRectOn(box.biggest, link),
+          child: IgnorePointer(
+            child: HomeEmblem(clock: link.clock, intro: link.intro),
           ),
-        ],
-      );
-    },
+        ),
+      ],
+    ),
   );
 }
