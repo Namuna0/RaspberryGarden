@@ -13,6 +13,7 @@ enum AppSection {
   farmRecord('農地記録', Icons.eco_rounded),
   housingRecord('ハウジング記録', Icons.house_rounded),
   achievement('アチーブメント', Icons.emoji_events_rounded),
+  skillLearning('スキル習得', Icons.auto_fix_high_rounded),
   creation('キャラクター作成', Icons.person_add_alt_1_rounded),
   adventure('冒険', Icons.explore_rounded),
   farm('農地', Icons.grass_rounded),

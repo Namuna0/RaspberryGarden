@@ -2,6 +2,7 @@ import '../models/activity_state.dart';
 import '../models/character.dart';
 import '../models/character_growth.dart';
 import '../models/farm_record.dart';
+import '../models/skill_learning.dart';
 import '../models/pending_gain.dart';
 import 'api_client.dart';
 
@@ -152,6 +153,27 @@ class CharacterApi {
             as Map<String, dynamic>;
     return CharacterRunResult.fromJson(data);
   }
+
+  /// 決意を消費して習得できるスキルの一覧と、今の決意。
+  Future<SkillLearning> learnableSkills({required String me}) async =>
+      SkillLearning.fromJson(
+        await _api.get('/api/character/skills', query: {'me': me})
+            as Map<String, dynamic>,
+      );
+
+  /// スキルを習得する。[cost] は画面に出していた決意で、今の値と違えばサーバーが断る。
+  Future<CharacterRunResult> learnSkill({
+    required String appUserId,
+    required String skill,
+    required int cost,
+  }) async => CharacterRunResult.fromJson(
+    await _api.post('/api/character/skills', {
+          'appUserId': appUserId,
+          'skill': skill,
+          'cost': cost,
+        })
+        as Map<String, dynamic>,
+  );
 
   /// 設定クラスを付け外しする。サーバーが ?add sta 設定クラス・?remove sta 設定クラス と、
   /// 能力値のクラスの値・能力値B・最大値の反映を既存のコマンドで行い、その表示を返す。
