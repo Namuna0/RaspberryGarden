@@ -5,7 +5,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../theme/app_theme.dart';
 
-/// 画面を触った瞬間、そこに水面の波紋を広げる（なぞっても跡は残さない）。
+/// 画面を触った瞬間、そこに花の粒で円を描く（なぞっても跡は残さない）。
 /// 下の画面の操作はじゃましない（触ったことを見るだけで、横取りしない）。
 /// 動きを減らす設定の端末では出さない。
 class RippleTrail extends StatefulWidget {
@@ -13,9 +13,9 @@ class RippleTrail extends StatefulWidget {
 
   final Widget child;
 
-  /// 触ったところの波紋が消えるまでの時間と、広がる大きさ。
-  static const tapLife = Duration(milliseconds: 700);
-  static const tapRadius = 64.0;
+  /// 触ってから円を描き、最後の粒が消えるまでの時間と、広がる大きさ。
+  static const tapLife = Duration(milliseconds: 950);
+  static const tapRadius = 38.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
   static const maxRipples = 12;
@@ -25,10 +25,13 @@ class RippleTrail extends StatefulWidget {
 }
 
 class _Ripple {
-  _Ripple({required this.center, required this.born});
+  _Ripple({required this.center, required this.born, required this.start});
 
   final Offset center;
   final Duration born;
+
+  /// 円を描き始める角度（ラジアン）。
+  final double start;
 }
 
 class RippleTrailState extends State<RippleTrail>
@@ -37,6 +40,9 @@ class RippleTrailState extends State<RippleTrail>
   final _repaint = ValueNotifier<int>(0);
   late final Ticker _ticker = createTicker(_tick);
   Duration _now = Duration.zero;
+
+  /// これまでに触った回数。
+  int _taps = 0;
 
   /// いま出ている波紋の数（テスト用）。
   @visibleForTesting
@@ -65,7 +71,14 @@ class RippleTrailState extends State<RippleTrail>
       _now = Duration.zero;
       _ticker.start();
     }
-    _ripples.add(_Ripple(center: event.localPosition, born: _now));
+    _ripples.add(
+      _Ripple(
+        center: event.localPosition,
+        born: _now,
+        // 続けて触っても同じ絵の繰り返しに見えないよう、描き始める場所を変えていく
+        start: -math.pi / 2 + _taps++ * 2.4,
+      ),
+    );
     if (_ripples.length > RippleTrail.maxRipples) {
       _ripples.removeRange(0, _ripples.length - RippleTrail.maxRipples);
     }
@@ -100,8 +113,9 @@ class RippleTrailState extends State<RippleTrail>
   }
 }
 
-/// 太さがゆるやかに変わる艶のある輪を1つ、ラズベリーから金へ移ろう色で、くるりと回りながら広げる。
-/// 輪には花・葉・つる・金の粒の花飾りをぐるりと巻き、外へ花びらを散らす。
+/// 触ったところのまわりに、花・花びら・葉・金の粒が、円を描くように次々に生まれる。
+/// 粒は大きさを変えずに少し外へ流れ、生まれた順に薄くなって消えるので、描いた跡が残って見える。
+/// 全体を1枚の絵のようには回さない（動くのは、1つひとつの粒だけ）。
 class _RipplePainter extends CustomPainter {
   _RipplePainter(
     this.state,
@@ -114,120 +128,99 @@ class _RipplePainter extends CustomPainter {
   final Color tint;
   final Color gilt;
 
+  /// 粒が円を1周して生まれ終わるまでの時間（全体に対する割合）。残りは、最後に生まれた粒が消えるまでの時間。
+  static const _lap = .5;
+
+  /// 全体を少し透かす濃さ。
+  static const _strength = .68;
+
+  /// 粒の大きさや距離を決めたときの広がり。描くときに [RippleTrail.tapRadius] に合わせて縮める。
+  static const _design = 64.0;
+
+  /// 粒が生まれる円の半径。ここから外へ流れる。
+  static const _track = 46.0;
+
+  /// 円の [progress]（0 から 1）の場所の粒が生まれる時刻。はじめは速く、終わりはゆっくり1周する。
+  static double _birth(double progress) =>
+      _lap * (1 - math.pow(1 - progress, 1 / 1.5).toDouble());
+
+  /// 生まれてからの進み（0 から 1）。1 で消える。
+  static double _age(double t, double born) =>
+      ((t - born) / (1 - _lap)).clamp(0.0, 1.0);
+
   @override
   void paint(Canvas canvas, Size size) {
     final life = RippleTrail.tapLife.inMicroseconds;
     for (final r in state._ripples) {
       final t = ((state._now - r.born).inMicroseconds / life).clamp(0.0, 1.0);
-      _ring(canvas, r.center, t);
+      // 重なったところが濃くならないよう、まとめて描いてから、一度に透かす
+      canvas.saveLayer(
+        Rect.fromCircle(center: r.center, radius: RippleTrail.tapRadius * 1.5),
+        Paint()..color = Colors.white.withValues(alpha: _strength),
+      );
+      canvas.translate(r.center.dx, r.center.dy);
+      canvas.scale(RippleTrail.tapRadius / _design);
+      for (final p in _particles) {
+        _particle(canvas, r.start, p, t);
+      }
+      canvas.restore();
     }
   }
 
-  void _ring(Canvas canvas, Offset center, double t) {
-    // はじめは速く、だんだんゆっくり広がる。広がるほど薄く、細くなる
-    final eased = 1 - math.pow(1 - t, 3).toDouble();
-    final radius = 4 + (RippleTrail.tapRadius - 4) * eased;
-    // 全体を少し透かす
-    final fade = 0.55 * math.pow(1 - t, 1.4).toDouble();
-    final thin = 0.9 - 0.4 * t;
-    final thick = 5.4 - 2.8 * t;
-    final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
-
-    // 内側の円を少しずらして、片側だけ太い輪にする
-    final ring = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addOval(bounds)
-      ..addOval(
-        Rect.fromCircle(
-          center: Offset((thin - thick) / 2, 0),
-          radius: radius - (thin + thick) / 2,
-        ),
-      );
-
-    // 重なったところが濃くならないよう、輪と飾りをまとめて描いてから、一度に透かす
-    canvas.saveLayer(
-      Rect.fromCircle(center: center, radius: radius * 1.5),
-      Paint()..color = Colors.white.withValues(alpha: fade),
-    );
-    canvas.translate(center.dx, center.dy);
-    // 消えるまでに1回転と少し。広がりより緩やかに減速させて、回っているのが見えるようにする
-    final turn = 1 - math.pow(1 - t, 1.6).toDouble();
-    canvas.rotate(-math.pi / 4 + turn * math.pi * 2.5);
-    // 輪の内側に、水面の光のような淡い色をにじませる
-    canvas.drawCircle(
-      Offset.zero,
-      radius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [tint.withValues(alpha: 0), tint.withValues(alpha: 0.12)],
-          stops: const [0.55, 1],
-        ).createShader(bounds),
-    );
-    // 濃い背景でも見えるように、輪のまわりを白くほのかに光らせる
-    canvas.drawPath(
-      ring,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
-    // 地の色。太いところに濃い影を置いて、丸みのある艶に見せる
-    final hsl = HSLColor.fromColor(tint);
-    final deep = hsl
-        .withSaturation((hsl.saturation + 0.1).clamp(0.0, 1.0))
-        .withLightness((hsl.lightness - 0.12).clamp(0.0, 1.0))
-        .toColor();
-    canvas.drawPath(
-      ring,
-      Paint()
-        ..shader = SweepGradient(
-          colors: [
-            for (final c in [
-              deep,
-              tint,
-              gilt,
-              Color.lerp(Colors.white, gilt, 0.4)!,
-              Color.lerp(Colors.white, tint, 0.6)!,
-              tint,
-              deep,
-            ])
-              c.withValues(alpha: 0.95),
-          ],
-        ).createShader(bounds),
-    );
-    // 艶。輪の太いところに沿って、細く鋭い白の照り返しを2つ走らせる（端は消え入る）
-    final gloss = Rect.fromCircle(
-      center: Offset((thin - thick) / 4, 0),
-      radius: radius - (thin + thick) / 4 - thick * 0.08,
-    );
-    void shine(double from, double sweep, double width, double alpha) {
-      canvas.drawArc(
-        gloss,
-        from,
-        sweep,
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = width
-          ..shader = SweepGradient(
-            endAngle: sweep,
-            colors: [
-              Colors.white.withValues(alpha: 0),
-              Colors.white.withValues(alpha: alpha),
-              Colors.white.withValues(alpha: 0),
-            ],
-            transform: GradientRotation(from),
-          ).createShader(bounds),
-      );
+  void _particle(Canvas canvas, double start, _Particle p, double t) {
+    final born = _birth(p.at);
+    if (t < born) return;
+    final age = _age(t, born);
+    if (age >= 1) return;
+    // 生まれてすぐ開き、あとは大きさを変えずに透けて消える
+    final open = Curves.easeOutBack.transform((age / .22).clamp(0.0, 1.0));
+    final size = p.size * open;
+    if (size <= 0) return;
+    final alpha =
+        1 - Curves.easeInOut.transform(((age - .3) / .7).clamp(0.0, 1.0));
+    // 円を描く向きに少し流されながら、外へ離れていく
+    final drift = Curves.easeOutCubic.transform(age);
+    final angle = start + p.at * math.pi * 2 + p.sway * drift;
+    final place = Offset.fromDirection(angle, _track + p.off + p.reach * drift);
+    canvas.save();
+    canvas.translate(place.dx, place.dy);
+    canvas.rotate(angle + p.turn + p.spin * age);
+    canvas.scale(size);
+    switch (p.kind) {
+      case _Kind.flower:
+        final fill = _petalFills[p.shade]..color = _clear(alpha);
+        canvas.drawPath(_flower, fill);
+        canvas.drawPath(
+          _flower,
+          _petalEdge..color = tint.withValues(alpha: alpha),
+        );
+        canvas.drawCircle(
+          Offset.zero,
+          .22,
+          _gold..color = gilt.withValues(alpha: alpha),
+        );
+      case _Kind.petal:
+        canvas.drawPath(_petal, _petalFills[p.shade]..color = _clear(alpha));
+        canvas.drawPath(
+          _petal,
+          _petalEdge..color = tint.withValues(alpha: alpha),
+        );
+      case _Kind.leaf:
+        canvas.drawPath(_leaf, _leafFill..color = _clear(alpha));
+      case _Kind.bead:
+        canvas.drawCircle(
+          Offset.zero,
+          1,
+          _gold..color = gilt.withValues(alpha: alpha),
+        );
     }
-
-    shine(-0.95, 1.3, thick * 0.36, 1);
-    shine(0.6, 0.5, thick * 0.26, 0.85);
-    _garland(canvas, radius, t);
     canvas.restore();
   }
 
-  // 花飾りの色。花は大きさ1で描いて拡大するので、塗りは1回だけ作って使い回す
+  /// 塗り（グラデーション）を [alpha] の濃さで描くための色。
+  static Color _clear(double alpha) => Colors.black.withValues(alpha: alpha);
+
+  // 粒は大きさ1で描いて拡大するので、塗りは1回だけ作って使い回す
   late final _petalFills = [
     for (final color in [tint, Color.lerp(tint, gilt, 0.6)!])
       Paint()
@@ -242,19 +235,14 @@ class _RipplePainter extends CustomPainter {
   ];
 
   /// 白い背景でも花の形が分かるように、細く縁取る。
-  late final _petalEdge = Paint()
+  final _petalEdge = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.09
-    ..color = tint;
-  late final _gold = Paint()..color = gilt;
-  static final _leafFill = Paint()
+    ..strokeWidth = 0.09;
+  final _gold = Paint();
+  final _leafFill = Paint()
     ..shader = const LinearGradient(
       colors: [Color(0xFF6FA06A), Color(0xFFB4D29C)],
     ).createShader(const Rect.fromLTWH(0, -0.5, 1, 1));
-  static final _vine = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.9
-    ..color = const Color(0xFF8DB38B);
 
   /// 先に小さな切れ込みのある花びら（根もとが原点、長さ1、右向き）。
   static final _petal = Path()
@@ -284,131 +272,89 @@ class _RipplePainter extends CustomPainter {
     ..quadraticBezierTo(0.45, 0.5, 0, 0)
     ..close();
 
-  /// 輪の中心線の半径（輪がいちばん広がったとき）。
-  static const _track = RippleTrail.tapRadius - 1.5;
-
-  /// 輪にからむ細いつる。
-  static final _vinePath = () {
-    final path = Path();
-    for (var i = 0; i <= 96; i++) {
-      final a = i * math.pi * 2 / 96;
-      final p = Offset.fromDirection(a, _track + 3.2 * math.sin(a * 9));
-      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    return path;
+  /// 1周のあいだに生まれる粒。並び・大きさ・散り方は少しずつ違うが、いつも同じ（毎回作り直さない）。
+  static final _particles = () {
+    final random = math.Random(7);
+    double vary(double from, double to) =>
+        from + (to - from) * random.nextDouble();
+    const kinds = [
+      _Kind.flower,
+      _Kind.bead,
+      _Kind.petal,
+      _Kind.bead,
+      _Kind.leaf,
+      _Kind.bead,
+      _Kind.petal,
+      _Kind.bead,
+    ];
+    const count = 72;
+    return [
+      for (var i = 0; i < count; i++)
+        () {
+          final kind = kinds[i % kinds.length];
+          return _Particle(
+            kind: kind,
+            at: (i + vary(.1, .9)) / count,
+            size: switch (kind) {
+              _Kind.flower => vary(5, 9.5),
+              _Kind.petal => vary(4, 6.5),
+              _Kind.leaf => vary(6, 9),
+              _Kind.bead => vary(.7, 1.9),
+            },
+            off: kind == _Kind.flower ? vary(-3, 3) : vary(-6, 5),
+            reach: switch (kind) {
+              _Kind.flower => vary(3, 10),
+              // 金の粒は、内側へも散らす
+              _Kind.bead => vary(-12, 24),
+              _ => vary(5, 20),
+            },
+            sway: vary(.05, .28),
+            turn: vary(-math.pi, math.pi),
+            spin: kind == _Kind.petal ? vary(-2.4, 2.4) : vary(-.5, .5),
+            shade: random.nextInt(2),
+          );
+        }(),
+    ];
   }();
-
-  /// 輪に巻く花（角度・大きさ）。輪の太いほう（角度0）に大きな花を集め、反対側にも小さな花束を置く。
-  /// あとのものほど手前に描く。
-  static const _flowers = [
-    (0.70, 6.0),
-    (-0.72, 6.0),
-    (0.38, 8.0),
-    (-0.38, 8.5),
-    (0.0, 11.0),
-    (1.5, 5.5),
-    (-1.55, 6.0),
-    (2.25, 5.0),
-    (-2.3, 5.0),
-    (2.86, 6.5),
-    (3.42, 6.5),
-    (3.14, 8.5),
-  ];
-
-  /// 葉（角度・長さ・輪の外向きか）。
-  static const _leaves = [
-    (0.18, 14.0, true),
-    (-0.18, 14.0, false),
-    (0.54, 11.0, false),
-    (-0.55, 11.0, true),
-    (0.84, 9.0, true),
-    (-0.86, 9.0, false),
-    (1.36, 9.0, false),
-    (1.64, 9.0, true),
-    (-1.4, 9.0, true),
-    (-1.7, 9.0, false),
-    (2.14, 8.0, true),
-    (-2.18, 8.0, false),
-    (2.68, 9.0, false),
-    (3.0, 11.0, true),
-    (3.6, 9.0, true),
-  ];
-
-  /// 金の粒（角度・輪からの離れ・大きさ）。
-  static const _beads = [
-    (1.02, 4.5, 1.6),
-    (1.16, -4.0, 1.2),
-    (-1.04, 4.5, 1.6),
-    (-1.18, -4.0, 1.2),
-    (1.86, -4.5, 1.4),
-    (1.98, 4.0, 1.1),
-    (-1.9, 4.5, 1.4),
-    (-2.02, -4.0, 1.1),
-    (2.5, 4.5, 1.3),
-    (-2.58, 4.5, 1.3),
-    (0.2, -10.0, 1.2),
-    (-0.2, 11.0, 1.2),
-  ];
-
-  /// 外へ散る花びら（角度・大きさ・飛ぶ距離）。
-  static const _loose = [
-    (0.55, 5.5, 15.0),
-    (1.8, 4.5, 12.0),
-    (2.7, 5.0, 16.0),
-    (4.0, 4.5, 13.0),
-    (5.3, 5.5, 16.0),
-  ];
-
-  /// 輪に巻いた花飾り。輪の大きさに合わせて伸び縮みさせる。
-  void _garland(Canvas canvas, double radius, double t) {
-    void at(
-      double angle,
-      double distance,
-      double turn,
-      double size,
-      void Function() draw,
-    ) {
-      canvas.save();
-      canvas.rotate(angle);
-      canvas.translate(distance, 0);
-      canvas.rotate(turn);
-      canvas.scale(size);
-      draw();
-      canvas.restore();
-    }
-
-    canvas.save();
-    canvas.scale(radius / RippleTrail.tapRadius);
-    canvas.drawPath(_vinePath, _vine);
-    for (final (angle, length, out) in _leaves) {
-      at(angle, _track, out ? 0.7 : math.pi - 0.7, length, () {
-        canvas.drawPath(_leaf, _leafFill);
-      });
-    }
-    for (final (angle, off, size) in _beads) {
-      at(angle, _track + off, 0, size, () {
-        canvas.drawCircle(Offset.zero, 1, _gold);
-      });
-    }
-    // 花はつぼみから開き、輪とは逆へゆっくり回る
-    final bloom = 0.6 + 0.4 * math.min(1, t / 0.3);
-    for (final (i, (angle, size)) in _flowers.indexed) {
-      at(angle, _track, angle * 3 - t * 1.2, size * bloom, () {
-        canvas.drawPath(_flower, _petalFills[i % 2]);
-        canvas.drawPath(_flower, _petalEdge);
-        canvas.drawCircle(Offset.zero, 0.22, _gold);
-      });
-    }
-    for (final (angle, size, reach) in _loose) {
-      at(angle, _track + 6 + reach * t, angle + t * 4, size, () {
-        canvas.drawPath(_petal, _petalFills[0]);
-        canvas.drawPath(_petal, _petalEdge);
-      });
-    }
-    canvas.restore();
-  }
 
   @override
   bool shouldRepaint(_RipplePainter oldDelegate) =>
       oldDelegate.tint != tint || oldDelegate.gilt != gilt;
+}
+
+enum _Kind { flower, petal, leaf, bead }
+
+/// 円を描くように生まれる粒。
+class _Particle {
+  const _Particle({
+    required this.kind,
+    required this.at,
+    required this.size,
+    required this.off,
+    required this.reach,
+    required this.sway,
+    required this.turn,
+    required this.spin,
+    required this.shade,
+  });
+
+  final _Kind kind;
+
+  /// 円のどこで生まれるか（描き始めが 0、1周で 1）。
+  final double at;
+  final double size;
+
+  /// 円からの離れと、消えるまでに流れる距離（どちらも外向きが正）。
+  final double off;
+  final double reach;
+
+  /// 消えるまでに、円を描く向きへ流される角度。
+  final double sway;
+
+  /// 粒の向きと、消えるまでに粒が自分で回る角度。
+  final double turn;
+  final double spin;
+
+  /// 花の色（[_RipplePainter._petalFills] の番号）。
+  final int shade;
 }

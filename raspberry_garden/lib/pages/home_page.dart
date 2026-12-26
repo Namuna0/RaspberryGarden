@@ -66,10 +66,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 輪と魔法陣はいつもこの下に置き、札の数が変わっても（ログインの前後など）位置を変えない。
   static const double _topHeight = 162;
 
-  late final ValueNotifier<double> _time =
-      widget.link?.clock ?? ValueNotifier<double>(0);
-  late final Ticker _ticker;
-  double _start = 0;
+  /// 演出の時計。AppShell の中では、切り替えのときに重ねる絵と同じ時計を使う（進めるのは AppShell）。
+  /// ホームだけで使うときは、自分の時計を進める。
+  late final HomeClock _time = widget.link?.clock ?? HomeClock(this);
   bool _reduceMotion = false;
 
   /// 登場の演出の進み（0 から 1）。演出が無いときは、最初から 1。
@@ -128,10 +127,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((elapsed) {
-      _time.value =
-          _start + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    });
     widget.link?.intro = _intro;
     if (widget.active) _load();
     // 白いフェードで置き換わった直後から流す
@@ -169,18 +164,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   /// 表示されているあいだだけ時計を進める（隠れているあいだは描き直さない）。
   void _syncClock() {
-    final run = widget.active && !_reduceMotion;
-    if (run && !_ticker.isActive) {
-      _start = _time.value;
-      _ticker.start();
-    } else if (!run && _ticker.isActive) {
-      _ticker.stop();
-    }
+    if (widget.link == null) _time.running = widget.active && !_reduceMotion;
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
     final link = widget.link;
     if (link == null) {
       _time.dispose();
@@ -326,6 +314,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   );
 
   /// 札と入口の層。[height] は使える高さ。足りない（横向きの電話など）ときは、輪を決まった高さにして縦に動かせるようにする。
+  /// 高さやキーボードの有無で部品の並びを変えない（変えるとログインの欄が作り直され、入力が外れてキーボードが閉じる）。
   Widget _front(HomeSummary s, double height, Animation<double> front) {
     final guest = _loaded && !s.loggedIn;
     final short = height < _fixedHeight + _minRing;
@@ -410,11 +399,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ),
       ],
     );
-    return short
-        ? SingleChildScrollView(
-            child: SizedBox(height: _topHeight + _shortRing, child: layers),
-          )
-        : layers;
+    // キーボードが出ているあいだは、その上だけで縦に動かせるようにする（輪と魔法陣の位置は変えない）
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        primary: false,
+        child: SizedBox(
+          height: short ? _topHeight + _shortRing : height,
+          child: layers,
+        ),
+      ),
+    );
   }
 
   @override
@@ -437,6 +432,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             children: [
               HomeBackdrop(clock: _time, intro: _intro),
               SafeArea(
+                // キーボードが出ても、下の余白を変えない（輪の位置がずれないように）
+                maintainBottomViewPadding: true,
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),

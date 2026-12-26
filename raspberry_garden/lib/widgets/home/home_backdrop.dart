@@ -2,15 +2,49 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../theme/app_theme.dart';
 import 'home_effects.dart';
 import 'home_parts.dart';
 
+/// ホームの演出の時計（秒）。魔法陣の傾き・庭の揺れ・花びらは、すべてこの値で決まる。
+/// 描き直しの要るあいだ（[running]）だけ進み、止めても続きから進むので、絵が飛ばない。
+class HomeClock extends ValueNotifier<double> {
+  HomeClock(TickerProvider vsync) : super(0) {
+    _ticker = vsync.createTicker((elapsed) {
+      value = _start + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    });
+  }
+
+  late final Ticker _ticker;
+  double _start = 0;
+
+  bool get running => _ticker.isActive;
+  set running(bool run) {
+    if (run == _ticker.isActive) return;
+    if (run) {
+      _start = value;
+      _ticker.start();
+    } else {
+      _ticker.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+}
+
 /// ホームの背景を、ほかのページの上にも同じ見た目で描くための手がかり（AppShell が持ち、ホームが知らせる）。
 class HomeBackdropLink {
-  /// ホームの演出の時計（秒）。ホームが出ているあいだだけ進む。
-  final clock = ValueNotifier<double>(0);
+  HomeBackdropLink(TickerProvider vsync) : clock = HomeClock(vsync);
+
+  /// ホームの演出の時計。ホームと、切り替えのときに重ねる絵が、同じものを使う。
+  /// どちらかが出ているあいだだけ、AppShell が進める。
+  final HomeClock clock;
 
   /// ホームの登場の演出の進み。ホームが無いあいだは、終わったものとして扱う。
   Animation<double> intro = kAlwaysCompleteAnimation;
