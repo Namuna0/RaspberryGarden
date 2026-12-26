@@ -5,7 +5,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../theme/app_theme.dart';
 
-/// 画面を触った瞬間、そこに花の粒でぱっと円を描き、外へ広がって散る（なぞっても跡は残さない）。
+/// 画面を触った瞬間、そこから花の粒が一斉に外へ散る（なぞっても跡は残さない）。
 /// 下の画面の操作はじゃましない（触ったことを見るだけで、横取りしない）。
 /// 動きを減らす設定の端末では出さない。
 class RippleTrail extends StatefulWidget {
@@ -13,14 +13,14 @@ class RippleTrail extends StatefulWidget {
 
   final Widget child;
 
-  /// 触ってから円を描き、散った粒が消えるまでの時間と、円の大きさ（粒はこの外まで散る）。
-  static const tapLife = Duration(milliseconds: 780);
+  /// 触ってから、散った粒が消えるまでの時間と、散る大きさの目安（粒はこの外まで散る）。
+  static const tapLife = Duration(milliseconds: 640);
   static const tapRadius = 38.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
   static const maxRipples = 12;
 
-  /// 1コマで進める時間の上限。画面が引っかかっても（最初の1回の準備など）、円を描くところを飛ばさない。
+  /// 1コマで進める時間の上限。画面が引っかかっても（最初の1回の準備など）、散り始めを飛ばさない。
   static const maxStep = Duration(milliseconds: 34);
 
   @override
@@ -33,7 +33,7 @@ class _Ripple {
   final Offset center;
   final Duration born;
 
-  /// 円を描き始める角度（ラジアン）。
+  /// 粒の並びをどれだけ回しておくか（ラジアン）。
   final double start;
 }
 
@@ -83,8 +83,8 @@ class RippleTrailState extends State<RippleTrail>
       _Ripple(
         center: event.localPosition,
         born: _now,
-        // 続けて触っても同じ絵の繰り返しに見えないよう、描き始める場所を変えていく
-        start: -math.pi / 2 + _taps++ * 2.4,
+        // 続けて触っても同じ絵の繰り返しに見えないよう、散る向きを変えていく
+        start: _taps++ * 2.4,
       ),
     );
     if (_ripples.length > RippleTrail.maxRipples) {
@@ -121,8 +121,8 @@ class RippleTrailState extends State<RippleTrail>
   }
 }
 
-/// 触ったところのまわりに、花・花びら・葉・金の粒が、円を描くようにぱっと生まれる。
-/// 円がそろったら、全部の粒が一斉に外へ広がり、ばらばらに散りながら、大きさを変えずに透けて消える。
+/// 触った瞬間、花・花びら・葉・金の粒が、触ったところから一斉に外へ飛び出す。
+/// ばらばらの遠さまで散りながら、大きさを変えずに透けて消える。
 /// 全体を1枚の絵のようには回さない（動くのは、1つひとつの粒だけ）。
 class _RipplePainter extends CustomPainter {
   _RipplePainter(
@@ -136,13 +136,9 @@ class _RipplePainter extends CustomPainter {
   final Color tint;
   final Color gilt;
 
-  // どれも、全体の時間に対する割合。
-  /// 粒が円を1周して生まれ終わるまで（約0.16秒）と、生まれた粒が開ききるまで。
-  static const _lap = .2;
-  static const _open = .09;
-
-  /// 円がそろって、外へ広がり始めるとき。
-  static const _burst = .25;
+  /// 粒が開ききるまで（全体の時間に対する割合）と、触った瞬間の大きさ（開ききったときを1とする）。
+  static const _open = .12;
+  static const _bud = .45;
 
   /// 全体を少し透かす濃さ。
   static const _strength = .68;
@@ -150,12 +146,8 @@ class _RipplePainter extends CustomPainter {
   /// 粒の大きさや距離を決めたときの広がり。描くときに [RippleTrail.tapRadius] に合わせて縮める。
   static const _design = 64.0;
 
-  /// 粒が生まれる円の半径。ここから外へ散る。
-  static const _track = 46.0;
-
-  /// 円の [progress]（0 から 1）の場所の粒が生まれる時刻。はじめは速く、終わりはゆっくり1周する。
-  static double _birth(double progress) =>
-      _lap * (1 - math.pow(1 - progress, 1 / 1.5).toDouble());
+  /// 触った瞬間に粒がいる、中心からの遠さの目安（指先のまわり）。ここから外へ散る。
+  static const _track = 16.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -177,20 +169,16 @@ class _RipplePainter extends CustomPainter {
   }
 
   void _particle(Canvas canvas, double start, _Particle p, double t) {
-    final born = _birth(p.at);
-    // 散り始めてからの進み（0 から 1）。1 で消える
-    final away = ((t - _burst) / (p.end - _burst)).clamp(0.0, 1.0);
-    if (t < born || away >= 1) return;
-    // 生まれてすぐ開き、あとは大きさを変えずに透けて消える
-    final open = Curves.easeOutBack.transform(
-      ((t - born) / _open).clamp(0.0, 1.0),
-    );
-    final size = p.size * open;
-    if (size <= 0) return;
+    // 散る進み（触った瞬間が 0）。1 で消える
+    final away = t / p.end;
+    if (away >= 1) return;
+    // 飛び出しながらすぐ開き、あとは大きさを変えずに透けて消える
+    final open = Curves.easeOut.transform((t / _open).clamp(0.0, 1.0));
+    final size = p.size * (_bud + (1 - _bud) * open);
     final alpha =
-        1 - Curves.easeInOut.transform(((away - .2) / .8).clamp(0.0, 1.0));
+        1 - Curves.easeInOut.transform(((away - .3) / .7).clamp(0.0, 1.0));
     // はじめは勢いよく、だんだんゆっくり、外へばらばらに離れていく
-    final drift = Curves.easeOutCubic.transform(away);
+    final drift = Curves.easeOutQuart.transform(away);
     final angle = start + p.at * math.pi * 2 + p.sway * drift;
     final place = Offset.fromDirection(angle, _track + p.off + p.reach * drift);
     canvas.save();
@@ -283,7 +271,7 @@ class _RipplePainter extends CustomPainter {
     ..quadraticBezierTo(0.45, 0.5, 0, 0)
     ..close();
 
-  /// 1周のあいだに生まれる粒。並び・大きさ・散り方は少しずつ違うが、いつも同じ（毎回作り直さない）。
+  /// 一度に散る粒。並び・大きさ・散り方は少しずつ違うが、いつも同じ（毎回作り直さない）。
   static final _particles = () {
     final random = math.Random(7);
     double vary(double from, double to) =>
@@ -312,12 +300,12 @@ class _RipplePainter extends CustomPainter {
               _Kind.leaf => vary(6, 9),
               _Kind.bead => vary(.7, 1.9),
             },
-            off: kind == _Kind.flower ? vary(-3, 3) : vary(-6, 5),
+            off: vary(-14, 12),
             // 重い花は近くに、軽い花びらや金の粒は遠くまで散らす
             reach: switch (kind) {
-              _Kind.flower => vary(8, 44),
-              _Kind.bead => vary(4, 72),
-              _ => vary(12, 62),
+              _Kind.flower => vary(6, 78),
+              _Kind.bead => vary(6, 96),
+              _ => vary(10, 92),
             },
             sway: vary(-.3, .45),
             turn: vary(-math.pi, math.pi),
@@ -336,7 +324,7 @@ class _RipplePainter extends CustomPainter {
 
 enum _Kind { flower, petal, leaf, bead }
 
-/// 円を描くように生まれる粒。
+/// 散る粒。
 class _Particle {
   const _Particle({
     required this.kind,
@@ -353,15 +341,15 @@ class _Particle {
 
   final _Kind kind;
 
-  /// 円のどこで生まれるか（描き始めが 0、1周で 1）。
+  /// どの向きへ散るか（1周で 1）。
   final double at;
   final double size;
 
-  /// 円からの離れと、消えるまでに散る距離（どちらも外向きが正）。
+  /// 触った瞬間の遠さのずれと、消えるまでに散る距離（どちらも外向きが正）。
   final double off;
   final double reach;
 
-  /// 消えるまでに、横へそれる角度（円を描く向きが正）。
+  /// 消えるまでに、横へそれる角度（時計回りが正）。
   final double sway;
 
   /// 粒の向きと、消えるまでに粒が自分で回る角度。

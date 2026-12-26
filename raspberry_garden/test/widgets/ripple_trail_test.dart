@@ -38,9 +38,7 @@ void main() {
     expect(state(tester).count, 0);
   });
 
-  testWidgets('粒は、上から時計回りにぱっと円を描き、そろったら一斉に外へ散って、大きさを変えずに透けて消える', (
-    tester,
-  ) async {
+  testWidgets('触った瞬間から、粒がどの向きへも一斉に散って、大きさを変えずに透けて消える', (tester) async {
     const key = ValueKey('shot');
     await tester.pumpWidget(
       const RepaintBoundary(
@@ -99,44 +97,46 @@ void main() {
       );
     }
 
-    // はじめは、右上から描き始める
-    await advance(40);
+    // 触ったそのコマから、どの向きにも粒がいる（円を描いて待つことはしない）
     final first = await drawn();
-    expect(first.ink[0], greaterThan(first.ink[2] * 5));
-    expect(first.ink[3], 0);
+    for (final ink in first.ink) {
+      expect(ink, greaterThan(0));
+    }
 
-    // 0.2秒たたないうちに、円がひと回りそろう
-    await advance(150);
-    final ring = await drawn();
-    for (final ink in ring.ink) {
+    // 次のコマからもう外へ動いていて、0.1秒で大きく広がる
+    await advance(20);
+    final next = await drawn();
+    expect(next.reach, greaterThan(first.reach * 1.15));
+    await advance(80);
+    final spread = await drawn();
+    expect(spread.reach, greaterThan(first.reach * 2));
+    for (final ink in spread.ink) {
       expect(ink, greaterThan(1000));
     }
 
-    // そこから一斉に外へ広がる。粒は縮まないので、描かれている広さは減らない
-    await advance(170);
-    final spread = await drawn();
-    expect(spread.reach, greaterThan(ring.reach * 1.25));
-    expect(spread.pixels, greaterThan(ring.pixels * .9));
+    // 粒は縮まないので、離れていくあいだ、描かれている広さは減らない
+    await advance(80);
+    final far = await drawn();
+    expect(far.reach, greaterThan(spread.reach));
+    expect(far.pixels, greaterThan(spread.pixels * .9));
 
     // 散りながら、どの向きも同じように薄くなる
-    await advance(190);
+    await advance(250);
     final fading = await drawn();
-    expect(fading.reach, greaterThan(spread.reach));
+    expect(fading.reach, greaterThan(far.reach));
     for (var i = 0; i < 4; i++) {
-      expect(fading.ink[i], lessThan(spread.ink[i] * .6));
+      expect(fading.ink[i], lessThan(far.ink[i] * .6));
       expect(fading.ink[i], greaterThan(0));
     }
 
     await tester.pumpAndSettle();
     expect((await drawn()).pixels, 0);
 
-    // 次のコマまで画面が引っかかっても、円を描くところは飛ばさない（描き始める場所は、毎回変わる）
+    // 次のコマまで画面が引っかかっても、散り始めは飛ばさない
     await (await tester.startGesture(center)).up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    final late = await drawn();
-    expect(late.ink.where((v) => v > 1000), isNotEmpty);
-    expect(late.ink.where((v) => v == 0), isNotEmpty);
+    expect((await drawn()).reach, lessThan(spread.reach));
     await tester.pumpAndSettle();
   });
 
