@@ -38,7 +38,9 @@ void main() {
     expect(state(tester).count, 0);
   });
 
-  testWidgets('触った瞬間から、粒がどの向きへも一斉に散って、大きさを変えずに透けて消える', (tester) async {
+  testWidgets('触った瞬間から円を描くように粒が現れ、現れたものから留まらずに散って、大きさを変えずに透けて消える', (
+    tester,
+  ) async {
     const key = ValueKey('shot');
     await tester.pumpWidget(
       const RepaintBoundary(
@@ -63,8 +65,8 @@ void main() {
       }
     }
 
-    /// 中心から見た4つの区画（右上から時計回り）の濃さと、描かれている画素の数、中心からの離れの平均。
-    Future<({List<int> ink, int pixels, double reach})> drawn() async {
+    /// 中心から見た4つの区画（右上から時計回り＝1回目に円を描く順）ごとの、濃さと、中心からの離れの平均。
+    Future<({List<int> ink, List<double> reach})> drawn() async {
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(key),
       );
@@ -76,67 +78,70 @@ void main() {
         return (width, bytes!);
       }))!;
       final ink = [0, 0, 0, 0];
-      var pixels = 0;
-      var reach = 0.0;
+      final pixels = [0, 0, 0, 0];
+      final reach = [0.0, 0.0, 0.0, 0.0];
       for (var y = 110; y < 290; y++) {
         for (var x = 110; x < 290; x++) {
           final dark = 255 - data.getUint8((y * width + x) * 4 + 1);
           if (dark <= 1) continue;
-          pixels++;
-          reach += (Offset(x.toDouble(), y.toDouble()) - center).distance;
-          // 境目の花は、どちらにも数えない
-          if ((x - 200).abs() < 8 || (y - 200).abs() < 8) continue;
-          final right = x > 200, top = y < 200;
-          ink[right ? (top ? 0 : 1) : (top ? 3 : 2)] += dark;
+          final right = x >= 200, top = y < 200;
+          final i = right ? (top ? 0 : 1) : (top ? 3 : 2);
+          ink[i] += dark;
+          pixels[i]++;
+          reach[i] += (Offset(x.toDouble(), y.toDouble()) - center).distance;
         }
       }
       return (
         ink: ink,
-        pixels: pixels,
-        reach: pixels == 0 ? 0.0 : reach / pixels,
+        reach: [
+          for (var i = 0; i < 4; i++)
+            pixels[i] == 0 ? 0.0 : reach[i] / pixels[i],
+        ],
       );
     }
 
-    // 触ったそのコマから、どの向きにも粒がいる（円を描いて待つことはしない）
+    // 触ったそのコマから、円の描き始めが見えている（まだ反対側には無い）
     final first = await drawn();
-    for (final ink in first.ink) {
-      expect(ink, greaterThan(0));
-    }
+    expect(first.ink[0], greaterThan(0));
+    expect(first.ink[2], 0);
 
-    // 次のコマからもう外へ動いていて、0.1秒で大きく広がる
-    await advance(20);
-    final next = await drawn();
-    expect(next.reach, greaterThan(first.reach * 1.15));
-    await advance(80);
-    final spread = await drawn();
-    expect(spread.reach, greaterThan(first.reach * 2));
-    for (final ink in spread.ink) {
+    // 円を描いているあいだに、先に現れた粒はもう外へ動いている
+    await advance(70);
+    final half = await drawn();
+    expect(half.ink[1], greaterThan(0));
+    expect(half.ink[3], lessThan(half.ink[0] / 4));
+    expect(half.reach[0], greaterThan(first.reach[0] * 1.2));
+
+    // 0.13秒で1周する。先に現れたところほど遠く、円のまま留まっていない
+    await advance(60);
+    final round = await drawn();
+    for (final ink in round.ink) {
       expect(ink, greaterThan(1000));
     }
+    expect(round.reach[0], greaterThan(half.reach[0]));
+    expect(round.reach[0], greaterThan(round.reach[3] * 1.3));
 
-    // 粒は縮まないので、離れていくあいだ、描かれている広さは減らない
-    await advance(80);
+    // そのまま外へ広がり続ける
+    await advance(100);
     final far = await drawn();
-    expect(far.reach, greaterThan(spread.reach));
-    expect(far.pixels, greaterThan(spread.pixels * .9));
+    expect(far.reach[3], greaterThan(round.reach[3] * 1.3));
 
-    // 散りながら、どの向きも同じように薄くなる
-    await advance(250);
+    // 散りながら、どの向きも薄くなって消える
+    await advance(230);
     final fading = await drawn();
-    expect(fading.reach, greaterThan(far.reach));
     for (var i = 0; i < 4; i++) {
-      expect(fading.ink[i], lessThan(far.ink[i] * .6));
+      expect(fading.ink[i], lessThan(far.ink[i] * .7));
       expect(fading.ink[i], greaterThan(0));
     }
-
     await tester.pumpAndSettle();
-    expect((await drawn()).pixels, 0);
+    expect((await drawn()).ink, [0, 0, 0, 0]);
 
-    // 次のコマまで画面が引っかかっても、散り始めは飛ばさない
+    // 次のコマまで画面が引っかかっても、円を描くところは飛ばさない
     await (await tester.startGesture(center)).up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect((await drawn()).reach, lessThan(spread.reach));
+    final stalled = await drawn();
+    expect(stalled.ink.where((ink) => ink == 0), isNotEmpty);
     await tester.pumpAndSettle();
   });
 
