@@ -131,7 +131,11 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  void _open() => _menu.forward();
+  void _open() {
+    // キーボードが出ていたら閉じる（メニューの下のほうが隠れないように）
+    FocusManager.instance.primaryFocus?.unfocus();
+    _menu.forward();
+  }
 
   void _close() => _menu.reverse();
 
@@ -239,6 +243,8 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // ホームは、キーボードが出ても背景と魔法陣を動かさない（ログインの欄は、ホームの側でキーボードを避ける）
+      resizeToAvoidBottomInset: _section != AppSection.home,
       body: Stack(
         fit: StackFit.expand,
         children: [

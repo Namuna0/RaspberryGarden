@@ -314,6 +314,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   );
 
   /// 札と入口の層。[height] は使える高さ。足りない（横向きの電話など）ときは、輪を決まった高さにして縦に動かせるようにする。
+  /// 高さやキーボードの有無で部品の並びを変えない（変えるとログインの欄が作り直され、入力が外れてキーボードが閉じる）。
   Widget _front(HomeSummary s, double height, Animation<double> front) {
     final guest = _loaded && !s.loggedIn;
     final short = height < _fixedHeight + _minRing;
@@ -398,11 +399,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ),
       ],
     );
-    return short
-        ? SingleChildScrollView(
-            child: SizedBox(height: _topHeight + _shortRing, child: layers),
-          )
-        : layers;
+    // キーボードが出ているあいだは、その上だけで縦に動かせるようにする（輪と魔法陣の位置は変えない）
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        primary: false,
+        child: SizedBox(
+          height: short ? _topHeight + _shortRing : height,
+          child: layers,
+        ),
+      ),
+    );
   }
 
   @override
@@ -425,6 +432,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             children: [
               HomeBackdrop(clock: _time, intro: _intro),
               SafeArea(
+                // キーボードが出ても、下の余白を変えない（輪の位置がずれないように）
+                maintainBottomViewPadding: true,
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
