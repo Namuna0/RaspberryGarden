@@ -128,6 +128,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('鉛筆から、キャラクター名とプレイヤー名を変えられる', (tester) async {
+    final sent = <Object?>[];
+    var record = _record([('ルミネギリア', ''), ('ユリアン', ''), ('', '')]);
+    await tester.pumpWidget(
+      _page((req) {
+        if (req.method == 'GET') return _json(record);
+        expect(req.url.path, '/api/player/rename');
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        sent.add(body);
+        if (body['name'] == 'ルミネ') {
+          return _json({'message': '「ルミネ」というキャラクターはもういます。'}, 422);
+        }
+        record = body['character'] == null
+            ? {...record, 'name': body['name'] as String}
+            : _record([('ルミネギリア', ''), ('ユリア', ''), ('', '')]);
+        return _json(record);
+      }),
+    );
+    await tester.pumpAndSettle();
+    // 空きの枠には出さない（プレイヤー名と、キャラクター2人）
+    expect(find.byIcon(Icons.edit_rounded), findsNWidgets(3));
+
+    Future<void> rename(String now, String next) async {
+      await tester.tap(find.byTooltip('「$now」の名前を変える'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('rename-name')), next);
+      await tester.pump();
+      await tester.tap(find.text('変える'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> close(String button) async {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+    }
+
+    // 今と同じ・空・空白入りのキャラクター名は送らない
+    for (final bad in ['ユリアン', ' ', 'ユリ アン']) {
+      await rename('ユリアン', bad);
+      expect(find.text('キャラクター名を変える'), findsOneWidget, reason: bad);
+      await close('やめる');
+    }
+    expect(sent, isEmpty);
+
+    await rename('ユリアン', ' ユリア ');
+    expect(find.text('「ユリアン」の名前を「ユリア」に変えました。'), findsOneWidget);
+    await close('閉じる');
+    expect(find.text('ユリア'), findsOneWidget);
+    expect(find.text('ユリアン'), findsNothing);
+
+    await rename('Lack Black', 'White Lack');
+    expect(find.text('プレイヤー名の変更：できました'), findsOneWidget);
+    await close('閉じる');
+    expect(find.text('White Lack'), findsOneWidget);
+
+    // 断られたら理由を見せて、名前はそのまま
+    await rename('ルミネギリア', 'ルミネ');
+    expect(find.text('「ルミネ」というキャラクターはもういます。'), findsOneWidget);
+    await close('閉じる');
+    expect(find.text('ルミネギリア'), findsOneWidget);
+
+    expect(sent, [
+      {'appUserId': 'U1', 'name': 'ユリア', 'character': 'ユリアン'},
+      {'appUserId': 'U1', 'name': 'White Lack'},
+      {'appUserId': 'U1', 'name': 'ルミネ', 'character': 'ルミネギリア'},
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('未ログインなら、ログインの入力を出す', (tester) async {
     await tester.pumpWidget(
       _page((_) => _json({'message': 'ログインしてください。'}, 409)),
