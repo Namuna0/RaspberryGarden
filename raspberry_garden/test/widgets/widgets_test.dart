@@ -21,6 +21,81 @@ void main() {
     expect(find.textContaining('ACT-6, MP-6'), findsOneWidget);
   });
 
+  test('データの文章：見出しになるのは題名と、中に書かれたデータの名前だけ', () {
+    const exam = '- 《火の試験》：10回連続：《魔法の基礎》 目標値49を7回以上達成で称号《燃える知識》を習得';
+    final lines = DataTextView.linesOf(
+      '王国：《港町》\n〈町エリア〉\n\n✥学院\n\n●試験\n$exam\n- 1～15：《小さな竜》×1とエンカウント\n'
+      '《釣り竿》：36ジルダ\n《北の森》, 《南の森》\n――――\n波の音がする。\n《釣り竿》を貸してくれる。\n\n'
+      '●貸し出し\n【料金】6ジルダ\n\n《体当たり》\n〈攻撃〉',
+    );
+
+    expect(
+      [
+        for (final (kind, line) in lines)
+          if (kind != DataLineKind.blank) (kind, line),
+      ],
+      [
+        (DataLineKind.title, '王国：《港町》'),
+        (DataLineKind.categories, '〈町エリア〉'),
+        (DataLineKind.plain, '✥学院'),
+        (DataLineKind.bullet, '●試験'),
+        (DataLineKind.plain, exam),
+        (DataLineKind.plain, '- 1～15：《小さな竜》×1とエンカウント'),
+        (DataLineKind.plain, '《釣り竿》：36ジルダ'),
+        (DataLineKind.plain, '《北の森》, 《南の森》'),
+        (DataLineKind.divider, '――――'),
+        (DataLineKind.flavor, '波の音がする。'),
+        (DataLineKind.flavor, '《釣り竿》を貸してくれる。'),
+        (DataLineKind.bullet, '●貸し出し'),
+        (DataLineKind.label, '【料金】6ジルダ'),
+        (DataLineKind.name, '《体当たり》'),
+        (DataLineKind.categories, '〈攻撃〉'),
+      ],
+    );
+  });
+
+  test('データの文章：持ち主と同じ名前のスキルは中の名前、同じ名前の別のデータは題名にする', () {
+    final kinds = [
+      for (final (kind, line) in DataTextView.linesOf(
+        '《古い本》\n〈道具〉\n\n●スキル：《古い本》\n【宣言条件】1日3回まで\n\n《古い本》2nd\n〈魔法〉',
+      ))
+        if (line.contains('《')) kind,
+    ];
+
+    expect(kinds, [DataLineKind.title, DataLineKind.name, DataLineKind.title]);
+  });
+
+  testWidgets('データの文章：文の途中の《》は、分けずに元の文のまま、本文の大きさで出す', (tester) async {
+    const exam = '- 《火の試験》：10回連続：《魔法の基礎》 目標値49を7回以上達成で称号《燃える知識》を習得';
+    await tester.pumpWidget(
+      _host(const DataTextView(text: '《港町》\n$exam\n《釣り竿》：36ジルダ')),
+    );
+
+    double sizeOf(String text) =>
+        tester.widget<Text>(find.text(text)).style?.fontSize ??
+        (tester.widget<Text>(find.text(text)).textSpan! as TextSpan)
+            .style!
+            .fontSize!;
+    expect(sizeOf(exam), 13.5);
+    expect(sizeOf('《釣り竿》：36ジルダ'), 13.5);
+    expect(sizeOf('✿ 港町'), lessThan(18));
+  });
+
+  testWidgets('キャラクターの文章：説明の続く《名前》は、左右に分けずに続けて出す', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        const SizedBox(
+          width: 320,
+          child: CharacterTextView(
+            text: '●占い効果\n《星の導き》採取の発動ロールの達成値を、今日の終わりまで5上昇させる。',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('《星の導き》採取の発動ロールの達成値を、今日の終わりまで5上昇させる。'), findsOneWidget);
+  });
+
   testWidgets('キャラクターの文章：●見出しと、《項目》の名前を表示する', (tester) async {
     await tester.pumpWidget(
       _host(const CharacterTextView(text: '●技能\n《マナアロー》 100')),
