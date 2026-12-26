@@ -291,6 +291,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('エリアを移ったら一番上に戻し、同じエリアの読み直しではスクロールを動かさない', (tester) async {
+    final server = _Server()..adventure = _adventure(commonShop: true);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .ancestor(
+                of: find.byType(AreaCard, skipOffstage: false).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    await tester.drag(find.byType(RefreshIndicator), const Offset(0, -400));
+    await _settle(tester, 20);
+    final scrolled = position().pixels;
+    expect(scrolled, greaterThan(100));
+
+    // 同じエリアのまま中身が変わっても、読んでいる位置は動かさない
+    server.adventure = _adventure(commonShop: true, gains: [_shell]);
+    await _settle(tester, 60);
+    expect(position().pixels, scrolled);
+
+    server.adventure = {
+      ...server.adventure,
+      'area': {
+        ...server.adventure['area'] as Map<String, Object?>,
+        'name': 'ルケルケ島',
+      },
+    };
+    await _settle(tester, 60);
+    expect(position().pixels, 0);
+    expect(find.text('ルケルケ島'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('エリア効果・治安レベルなど、エリアのルールを出す', (tester) async {
     final server = _Server();
     server.adventure = {

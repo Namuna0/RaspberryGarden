@@ -158,6 +158,9 @@ class _AdventurePageState extends State<AdventurePage>
 
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
 
+  /// エリアの画面のスクロール（エリアを移ったら、一番上に戻す）。
+  final ScrollController _scroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -183,6 +186,7 @@ class _AdventurePageState extends State<AdventurePage>
   void dispose() {
     _timer?.cancel();
     _sheet.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -202,10 +206,11 @@ class _AdventurePageState extends State<AdventurePage>
       );
       if (!mounted) return;
       final wasBattle = _status?.battle ?? false;
-      // エリアを移ったら、続けての採取は終わり
+      // エリアを移ったら、続けての採取は終わり。新しいエリアは一番上（エリアの絵）から見せる
       if (_status != null && _status!.area.name != status.area.name) {
         _repeatGather = null;
         _autoConfirm = false;
+        if (_scroll.hasClients) _scroll.jumpTo(0);
       }
       // 前回と同じ返事なら、画面を描き直さない（数秒ごとに読み直すため）
       if (!status.sameAs(_status) || _error != null || _needsLogin) {
@@ -1536,6 +1541,9 @@ class _AdventurePageState extends State<AdventurePage>
         await _loadChoices();
       },
       child: ListView(
+        controller: _scroll,
+        // 中身が短いエリアでも、引っ張って読み直せるように
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 20),
         children: [
           // ログを出しているあいだも、エリアの絵は残す（上半分はこの絵から始まる）
