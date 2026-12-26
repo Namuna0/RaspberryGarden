@@ -44,7 +44,7 @@ class RaspberryGardenApp extends StatelessWidget {
         scrollBehavior: const MaterialScrollBehavior().copyWith(
           dragDevices: PointerDeviceKind.values.toSet(),
         ),
-        // どの画面でも、触った瞬間、そこに花の粒で円を描く（窓や下からの窓の上にも出る）
+        // どの画面でも、触った瞬間、そこに花の粒の円がぱっと出て散る（窓や下からの窓の上にも出る）
         builder: (context, child) =>
             RippleTrail(child: child ?? const SizedBox.shrink()),
         home: SplashPage(session: session),

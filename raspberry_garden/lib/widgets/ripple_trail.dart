@@ -5,7 +5,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../theme/app_theme.dart';
 
-/// 画面を触った瞬間、そこに花の粒で円を描く（なぞっても跡は残さない）。
+/// 画面を触った瞬間、そこに花の粒でぱっと円を描き、外へ広がって散る（なぞっても跡は残さない）。
 /// 下の画面の操作はじゃましない（触ったことを見るだけで、横取りしない）。
 /// 動きを減らす設定の端末では出さない。
 class RippleTrail extends StatefulWidget {
@@ -13,12 +13,15 @@ class RippleTrail extends StatefulWidget {
 
   final Widget child;
 
-  /// 触ってから円を描き、最後の粒が消えるまでの時間と、広がる大きさ。
-  static const tapLife = Duration(milliseconds: 950);
+  /// 触ってから円を描き、散った粒が消えるまでの時間と、円の大きさ（粒はこの外まで散る）。
+  static const tapLife = Duration(milliseconds: 780);
   static const tapRadius = 38.0;
 
   /// 同時に出しておく数の上限（古いものから消す）。
   static const maxRipples = 12;
+
+  /// 1コマで進める時間の上限。画面が引っかかっても（最初の1回の準備など）、円を描くところを飛ばさない。
+  static const maxStep = Duration(milliseconds: 34);
 
   @override
   State<RippleTrail> createState() => RippleTrailState();
@@ -39,7 +42,10 @@ class RippleTrailState extends State<RippleTrail>
   final _ripples = <_Ripple>[];
   final _repaint = ValueNotifier<int>(0);
   late final Ticker _ticker = createTicker(_tick);
+
+  /// 効果の時計と、前のコマの時刻。
   Duration _now = Duration.zero;
+  Duration _last = Duration.zero;
 
   /// これまでに触った回数。
   int _taps = 0;
@@ -56,7 +62,9 @@ class RippleTrailState extends State<RippleTrail>
   }
 
   void _tick(Duration elapsed) {
-    _now = elapsed;
+    final step = elapsed - _last;
+    _last = elapsed;
+    _now += step < RippleTrail.maxStep ? step : RippleTrail.maxStep;
     _ripples.removeWhere((r) => _now - r.born >= RippleTrail.tapLife);
     _repaint.value++;
     // 全部消えたら止める（何も無いあいだは描き直さない）
@@ -68,7 +76,7 @@ class RippleTrailState extends State<RippleTrail>
   void _down(PointerDownEvent event) {
     if (!_enabled) return;
     if (!_ticker.isActive) {
-      _now = Duration.zero;
+      _now = _last = Duration.zero;
       _ticker.start();
     }
     _ripples.add(
@@ -113,8 +121,8 @@ class RippleTrailState extends State<RippleTrail>
   }
 }
 
-/// 触ったところのまわりに、花・花びら・葉・金の粒が、円を描くように次々に生まれる。
-/// 粒は大きさを変えずに少し外へ流れ、生まれた順に薄くなって消えるので、描いた跡が残って見える。
+/// 触ったところのまわりに、花・花びら・葉・金の粒が、円を描くようにぱっと生まれる。
+/// 円がそろったら、全部の粒が一斉に外へ広がり、ばらばらに散りながら、大きさを変えずに透けて消える。
 /// 全体を1枚の絵のようには回さない（動くのは、1つひとつの粒だけ）。
 class _RipplePainter extends CustomPainter {
   _RipplePainter(
@@ -128,8 +136,13 @@ class _RipplePainter extends CustomPainter {
   final Color tint;
   final Color gilt;
 
-  /// 粒が円を1周して生まれ終わるまでの時間（全体に対する割合）。残りは、最後に生まれた粒が消えるまでの時間。
-  static const _lap = .5;
+  // どれも、全体の時間に対する割合。
+  /// 粒が円を1周して生まれ終わるまで（約0.16秒）と、生まれた粒が開ききるまで。
+  static const _lap = .2;
+  static const _open = .09;
+
+  /// 円がそろって、外へ広がり始めるとき。
+  static const _burst = .25;
 
   /// 全体を少し透かす濃さ。
   static const _strength = .68;
@@ -137,16 +150,12 @@ class _RipplePainter extends CustomPainter {
   /// 粒の大きさや距離を決めたときの広がり。描くときに [RippleTrail.tapRadius] に合わせて縮める。
   static const _design = 64.0;
 
-  /// 粒が生まれる円の半径。ここから外へ流れる。
+  /// 粒が生まれる円の半径。ここから外へ散る。
   static const _track = 46.0;
 
   /// 円の [progress]（0 から 1）の場所の粒が生まれる時刻。はじめは速く、終わりはゆっくり1周する。
   static double _birth(double progress) =>
       _lap * (1 - math.pow(1 - progress, 1 / 1.5).toDouble());
-
-  /// 生まれてからの進み（0 から 1）。1 で消える。
-  static double _age(double t, double born) =>
-      ((t - born) / (1 - _lap)).clamp(0.0, 1.0);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -155,7 +164,7 @@ class _RipplePainter extends CustomPainter {
       final t = ((state._now - r.born).inMicroseconds / life).clamp(0.0, 1.0);
       // 重なったところが濃くならないよう、まとめて描いてから、一度に透かす
       canvas.saveLayer(
-        Rect.fromCircle(center: r.center, radius: RippleTrail.tapRadius * 1.5),
+        Rect.fromCircle(center: r.center, radius: RippleTrail.tapRadius * 2),
         Paint()..color = Colors.white.withValues(alpha: _strength),
       );
       canvas.translate(r.center.dx, r.center.dy);
@@ -169,22 +178,24 @@ class _RipplePainter extends CustomPainter {
 
   void _particle(Canvas canvas, double start, _Particle p, double t) {
     final born = _birth(p.at);
-    if (t < born) return;
-    final age = _age(t, born);
-    if (age >= 1) return;
+    // 散り始めてからの進み（0 から 1）。1 で消える
+    final away = ((t - _burst) / (p.end - _burst)).clamp(0.0, 1.0);
+    if (t < born || away >= 1) return;
     // 生まれてすぐ開き、あとは大きさを変えずに透けて消える
-    final open = Curves.easeOutBack.transform((age / .22).clamp(0.0, 1.0));
+    final open = Curves.easeOutBack.transform(
+      ((t - born) / _open).clamp(0.0, 1.0),
+    );
     final size = p.size * open;
     if (size <= 0) return;
     final alpha =
-        1 - Curves.easeInOut.transform(((age - .3) / .7).clamp(0.0, 1.0));
-    // 円を描く向きに少し流されながら、外へ離れていく
-    final drift = Curves.easeOutCubic.transform(age);
+        1 - Curves.easeInOut.transform(((away - .2) / .8).clamp(0.0, 1.0));
+    // はじめは勢いよく、だんだんゆっくり、外へばらばらに離れていく
+    final drift = Curves.easeOutCubic.transform(away);
     final angle = start + p.at * math.pi * 2 + p.sway * drift;
     final place = Offset.fromDirection(angle, _track + p.off + p.reach * drift);
     canvas.save();
     canvas.translate(place.dx, place.dy);
-    canvas.rotate(angle + p.turn + p.spin * age);
+    canvas.rotate(angle + p.turn + p.spin * drift);
     canvas.scale(size);
     switch (p.kind) {
       case _Kind.flower:
@@ -302,15 +313,16 @@ class _RipplePainter extends CustomPainter {
               _Kind.bead => vary(.7, 1.9),
             },
             off: kind == _Kind.flower ? vary(-3, 3) : vary(-6, 5),
+            // 重い花は近くに、軽い花びらや金の粒は遠くまで散らす
             reach: switch (kind) {
-              _Kind.flower => vary(3, 10),
-              // 金の粒は、内側へも散らす
-              _Kind.bead => vary(-12, 24),
-              _ => vary(5, 20),
+              _Kind.flower => vary(8, 44),
+              _Kind.bead => vary(4, 72),
+              _ => vary(12, 62),
             },
-            sway: vary(.05, .28),
+            sway: vary(-.3, .45),
             turn: vary(-math.pi, math.pi),
-            spin: kind == _Kind.petal ? vary(-2.4, 2.4) : vary(-.5, .5),
+            spin: kind == _Kind.flower ? vary(-.9, .9) : vary(-2.6, 2.6),
+            end: vary(.8, 1),
             shade: random.nextInt(2),
           );
         }(),
@@ -335,6 +347,7 @@ class _Particle {
     required this.sway,
     required this.turn,
     required this.spin,
+    required this.end,
     required this.shade,
   });
 
@@ -344,16 +357,19 @@ class _Particle {
   final double at;
   final double size;
 
-  /// 円からの離れと、消えるまでに流れる距離（どちらも外向きが正）。
+  /// 円からの離れと、消えるまでに散る距離（どちらも外向きが正）。
   final double off;
   final double reach;
 
-  /// 消えるまでに、円を描く向きへ流される角度。
+  /// 消えるまでに、横へそれる角度（円を描く向きが正）。
   final double sway;
 
   /// 粒の向きと、消えるまでに粒が自分で回る角度。
   final double turn;
   final double spin;
+
+  /// 消えるとき（全体の時間に対する割合）。
+  final double end;
 
   /// 花の色（[_RipplePainter._petalFills] の番号）。
   final int shade;
