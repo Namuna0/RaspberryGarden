@@ -9,7 +9,10 @@ import 'title_effects.dart';
 
 /// タイトルの絵を奥から順に重ねる。画面遷移の白フェードは SplashPage が担当する。
 class TitleScene extends StatefulWidget {
-  const TitleScene({super.key});
+  const TitleScene({super.key, this.prompt = 'TAP TO START'});
+
+  /// リボンに出す案内。
+  final String prompt;
 
   static const garden = 'assets/images/title_garden.webp';
   static const emblem = 'assets/images/title_emblem.webp';
@@ -212,13 +215,13 @@ class _TitleSceneState extends State<TitleScene> with SingleTickerProviderStateM
               Positioned.fromRect(
                 rect: Rect.fromCenter(center: promptCenter, width: promptW, height: 58),
                 child: _animate(
-                  const Center(
+                  Center(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        'TAP TO START',
+                        widget.prompt,
                         textScaler: TextScaler.noScaling,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontFamily: 'serif',
                           fontFamilyFallback: ['Times New Roman', 'Georgia', 'ZenMaruGothic'],
                           fontSize: 15,

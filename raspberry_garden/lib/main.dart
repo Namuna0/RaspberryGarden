@@ -7,6 +7,7 @@ import 'config/app_config.dart';
 import 'pages/splash_page.dart';
 import 'services/app_user_service.dart';
 import 'services/beta_test_switch.dart';
+import 'services/title_music.dart';
 import 'session/app_session.dart';
 import 'theme/app_theme.dart';
 import 'widgets/ripple_trail.dart';
@@ -47,7 +48,7 @@ class RaspberryGardenApp extends StatelessWidget {
         // どの画面でも、触った瞬間、そこから花の粒が散る（窓や下からの窓の上にも出る）
         builder: (context, child) =>
             RippleTrail(child: child ?? const SizedBox.shrink()),
-        home: SplashPage(session: session),
+        home: SplashPage(session: session, music: TitleMusic.new),
       ),
     );
   }

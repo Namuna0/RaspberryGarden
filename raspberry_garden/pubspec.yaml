@@ -14,6 +14,12 @@ dependencies:
   http: ^1.2.0
   shared_preferences: ^2.3.2
   uuid: ^4.5.1
+  # タイトルの曲（ブラウザでは package:web で直接流す。lib/services/title_music.dart）
+  audioplayers: ^6.8.1
+  web: ^1.1.1
+  # audioplayers が使う。これより新しい版は、ビルドに C++ の部品（NDK など）が増えるので上げない
+  path_provider_android: ">=2.2.0 <2.3.0"
+  path_provider_foundation: ">=2.5.1 <2.6.0"
 
 dev_dependencies:
   flutter_test:
@@ -25,6 +31,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/audio/
     - assets/rules/
   fonts:
     # Zen Maru Gothic（SIL Open Font License 1.1。assets/fonts/ZenMaruGothic-OFL.txt）
