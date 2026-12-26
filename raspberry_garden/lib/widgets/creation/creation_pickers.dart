@@ -152,7 +152,7 @@ class _RacePickerSheetState extends State<RacePickerSheet> {
                   title: race.name,
                   sub: race.bonusSummary,
                   badge: race.unselectable
-                      ? '選択不可'
+                      ? '通常選択不可'
                       : race.restricted
                       ? '条件あり'
                       : null,
@@ -259,7 +259,7 @@ class _LifePathPickerSheetState extends State<LifePathPickerSheet> {
                   title: l.name,
                   sub: l.bonusSummary,
                   badge: l.unselectable
-                      ? '選択不可'
+                      ? '通常選択不可'
                       : l.restricted
                       ? '条件あり'
                       : null,
