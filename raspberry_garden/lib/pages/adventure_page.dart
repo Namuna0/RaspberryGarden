@@ -1631,6 +1631,12 @@ class _AdventurePageState extends State<AdventurePage>
               ],
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
               blocked: blockedDeliveries(_choices?.unavailable ?? const {}),
+              progressBlocked: _choices == null
+                  ? ''
+                  : progressBlockedReason(
+                      _asChoices(_choices!),
+                      _choices!.unavailable,
+                    ),
               message: _choices?.message ?? _choicesError,
               loaded: _choices != null,
               loading: _loadingChoices,
@@ -1701,6 +1707,7 @@ class _DeclarationCard extends StatelessWidget {
     this.recipes = const [],
     this.foodSets = false,
     this.blocked = const [],
+    this.progressBlocked = '',
     required this.message,
     required this.loaded,
     required this.loading,
@@ -1723,6 +1730,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// 今は納品できない受注中のクエスト（名前と理由）。
   final List<(String, String)> blocked;
+
+  /// 進行ロールを今は振れない理由（達成済みなど。振れる・進行ロールが無いなら空）。
+  final String progressBlocked;
   final String message;
   final bool loaded;
   final bool loading;
@@ -1821,6 +1831,8 @@ class _DeclarationCard extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
             ),
           ],
+          if (progressBlocked.isNotEmpty)
+            _BlockedChoice(name: '進行ロール', reason: progressBlocked),
           for (final group in groups) ...[
             const SizedBox(height: 14),
             _ChoiceGroup(

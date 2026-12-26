@@ -1604,6 +1604,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('進行ロールを達成したら、振れない理由を出し、同じエリアへ移動しなおす宣言ができる', (tester) async {
+    const reason = '進行ロールは達成済みです。同じエリアへ移動しなおすまで、もう一度は振れません。';
+    final server = _Server()
+      ..choices = [_oneShot('移動しなおす・セーム平原')]
+      ..unavailable = {'進行・エンカウント': reason};
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final again = find.text('もう一度探索する（セーム平原へ移動しなおす）');
+    await tester.scrollUntilVisible(again, 200);
+    await tester.pump();
+    expect(find.text('進行ロール'), findsOneWidget);
+    expect(find.text(reason), findsOneWidget);
+    expect(find.text('エンカウント'), findsNothing);
+    await tester.tap(again);
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['label'], '移動しなおす・セーム平原');
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('共通商店はボタンで開き、店の「購入」から品を選べる', (tester) async {
     final server = _Server()
       ..adventure = _adventure(commonShop: true)
