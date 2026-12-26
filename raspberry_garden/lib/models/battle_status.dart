@@ -174,6 +174,7 @@ String? _nonEmpty(Object? value) {
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
 /// hit（攻撃を受けた。actorId は受けた人、text は「物理」か「魔法」）・
 /// phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
+/// injury（重症ロールの結果。skill は付いた重症で、付かなければ空。text は効果、roll は出目）は、閉じるまで消えない窓で出す。
 class BattleEvent {
   const BattleEvent({
     required this.seq,
@@ -233,6 +234,9 @@ class BattleEvent {
 
   /// フェーズの移行・行動順が回ってきた知らせか（戦場の知らせではなく、上の帯に出す）。
   bool get isPhaseNotice => kind == 'phase' || kind == 'turn';
+
+  /// 重症ロールの結果か（戦場の知らせではなく、窓で出す）。
+  bool get isInjury => kind == 'injury';
 }
 
 /// 直前の案内。Bot が次に求めている入力を、名前と日本語のボタンで持つ。

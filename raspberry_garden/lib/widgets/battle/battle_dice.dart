@@ -29,6 +29,7 @@ class BattleRollDice extends StatelessWidget {
     this.ok,
     this.seed = 0,
     this.animate = true,
+    this.sides = 100,
   });
 
   final double value;
@@ -39,14 +40,19 @@ class BattleRollDice extends StatelessWidget {
   /// false なら転がさずに、決まった数字だけを出す（前の行動の達成値を残しておくとき）。
   final bool animate;
 
+  /// サイコロの面の数（転がっている間に出す数字の上限）。
+  final int sides;
+
   /// 転がっている長さ。この後に数字が決まる。
   static const rolling = Duration(milliseconds: 700);
   static const duration = Duration(milliseconds: 1000);
 
+  /// 数字が決まるときの、演出の進み（0〜1）。
+  static final settle = rolling.inMilliseconds / duration.inMilliseconds;
+
   @override
   Widget build(BuildContext context) {
-    final settle = rolling.inMilliseconds / duration.inMilliseconds;
-    final top = value > 100 ? value : 100.0;
+    final top = value > sides ? value : sides.toDouble();
     final decided = switch (ok) {
       true => const Color(0xFF2E9C73),
       false => const Color(0xFFC8254F),

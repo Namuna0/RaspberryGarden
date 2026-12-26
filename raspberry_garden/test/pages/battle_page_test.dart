@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
+import 'package:raspberry_garden/widgets/battle/battle_injury_card.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
@@ -435,6 +436,132 @@ void main() {
     expect(find.text('+30'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('重症ロールの結果', () {
+    const effect = '永続的に、毎ターン開始時に[ACT]を3ポイント失います。';
+    Map<String, Object?> injury(
+      int seq, {
+      String actorId = 'A',
+      String actor = 'ゾルファ',
+      String state = '腕部骨折',
+      String text = effect,
+      int? face = 3,
+    }) => {
+      'seq': seq,
+      'kind': 'injury',
+      'actorId': actorId,
+      'actor': actor,
+      'skill': state,
+      'ok': state.isEmpty,
+      'text': text,
+      'roll': face,
+    };
+
+    AppSession sessionOf(Map<String, Object?> Function() status) => AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async => _json(status())),
+      ),
+      userId: 'U1',
+    );
+
+    testWidgets('ダメージを見せてから窓で出し、閉じるまで残して、案内は閉じてから出す', (tester) async {
+      var status = _status();
+      final session = sessionOf(() => status);
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+      status = _status(
+        seq: 4,
+        prompt: {
+          'text': '次はどうしますか？',
+          'kind': 'choice',
+          'forMe': true,
+          'buttons': [
+            {'label': 'しない', 'command': '?n', 'style': 'secondary'},
+          ],
+        },
+        events: [
+          {
+            'seq': 2,
+            'kind': 'skill',
+            'actorId': 'E',
+            'actor': 'スライム',
+            'skill': '体当たり',
+            'ok': true,
+            'text': '《体当たり》',
+            'roll': 57,
+            'target': 30,
+          },
+          {
+            'seq': 3,
+            'kind': 'hit',
+            'actorId': 'A',
+            'actor': 'ゾルファ',
+            'text': '物理',
+            'amount': 120,
+          },
+          injury(4),
+        ],
+      );
+      // ダメージの数字が出るまでは、窓を出さない
+      for (var i = 0; i < 60 && find.byType(BattleRollingDamage).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byType(BattleInjuryCard), findsNothing);
+      }
+      expect(find.byType(BattleRollingDamage), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1300));
+      expect(find.byType(BattleInjuryCard), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(find.text('《腕部骨折》'), findsOneWidget);
+      expect(find.text(effect), findsOneWidget);
+
+      // 時間がたっても残り、案内の窓で隠さない
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 3000)),
+      );
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.byType(BattleInjuryCard), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+
+      await tester.tap(find.text('閉じる'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.byType(BattleInjuryCard), findsNothing);
+      expect(find.text('次はどうしますか？'), findsOneWidget);
+
+      // 同じ結果は、もう一度は出さない
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.byType(BattleInjuryCard), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('途中から開いたときは自分の分だけを出し、閉じたら別の画面で開いても出さない', (tester) async {
+      final status = _status(
+        seq: 5,
+        events: [
+          injury(3, state: '', text: '何も起こりません。', face: 6),
+          injury(5, actorId: 'B', actor: 'ほかの人', state: '失明'),
+        ],
+      );
+      final session = sessionOf(() => status);
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(find.byType(BattleInjuryCard), findsOneWidget);
+      expect(find.text('何も起こりません。'), findsOneWidget);
+      expect(find.text('ほかの人'), findsNothing);
+      await tester.tap(find.text('閉じる'));
+      await tester.pump();
+      expect(find.byType(BattleInjuryCard), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byType(BattleInjuryCard), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('隠れている間は戦況を読み直さず、表示に戻ったらすぐ読む', (tester) async {

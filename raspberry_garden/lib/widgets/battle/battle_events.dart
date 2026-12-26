@@ -81,7 +81,8 @@ class BattleEventTracker {
         starter = '${e.kind}:${e.actorId}';
       }
       // フェーズの移行と行動順の知らせは、上の帯に出す（戦場の知らせには重ねない）。
-      if (e.isPhaseNotice) continue;
+      // 重症ロールの結果は、画面の側が窓で出す。
+      if (e.isPhaseNotice || e.isInjury) continue;
       // 攻撃を受けた出来事は、受けた人のアイコンの上に衝撃を出す（文字の知らせにはしない）。
       if (e.kind == 'hit') {
         if (e.actorId.isEmpty) continue;
@@ -157,9 +158,7 @@ List<Duration> playbackDelays(
   return [
     for (final c in fresh)
       start[c.step]! +
-          (c.isOutcome && rolled.contains(c.step)
-              ? afterRoll
-              : Duration.zero),
+          (c.isOutcome && rolled.contains(c.step) ? afterRoll : Duration.zero),
   ];
 }
 

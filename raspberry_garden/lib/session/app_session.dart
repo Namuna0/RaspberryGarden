@@ -29,6 +29,10 @@ class AppSession {
   /// この端末の利用者 ID（アプリから送った発言の印になる）。
   final String userId;
 
+  /// 重症ロールの結果の窓で、閉じたところまでの出来事の番号。
+  /// バトルと冒険のどちらの画面で閉じても、もう一度は出さない。
+  int closedInjurySeq = 0;
+
   final ChatApi chat;
   final DatabaseApi database;
   final BattleApi battle;

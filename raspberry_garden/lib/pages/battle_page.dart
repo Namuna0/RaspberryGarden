@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -12,6 +13,7 @@ import '../widgets/battle/battle_controls.dart';
 import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_floats.dart';
+import '../widgets/battle/battle_injury_card.dart';
 import '../widgets/battle/battle_log_sheet.dart';
 import '../widgets/battle/battle_phase_bar.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -99,6 +101,9 @@ class _BattlePageState extends State<BattlePage>
   static const _afterRoll = Duration(milliseconds: 900);
   static const _settleDelay = Duration(milliseconds: 1500);
 
+  /// 受けたダメージを見せてから、重症ロールの結果の窓を出すまでの待ち。
+  static const _injuryDelay = Duration(milliseconds: 1200);
+
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。過ぎたら、同じ案内でももう一度押せる。
   static const _answerWait = Duration(seconds: 8);
 
@@ -130,6 +135,7 @@ class _BattlePageState extends State<BattlePage>
     if (!widget.embedded || _finishing || !_loaded) return;
     if (_status.inCombat || _status.finished) return;
     if (_processing || localPrompt != null || filingGains) return;
+    if (_injuries.isNotEmpty) return;
     _finishing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.onFinished?.call();
@@ -139,6 +145,13 @@ class _BattlePageState extends State<BattlePage>
   final List<BattleFloat> _floats = [];
   final List<BattleCallout> _callouts = [];
   final List<BattleCallout> _notes = [];
+
+  /// 窓で出している重症ロールの結果（閉じるまで残す）と、出すことを決めたところまでの出来事の番号。
+  final List<BattleEvent> _injuries = [];
+  int _injurySeq = 0;
+
+  /// 途中から見始めた（画面を開いた・表示に戻った）後の、最初の読み直しか。
+  bool _catchingUp = true;
 
   /// サイコロが転がっている間（止まると完了する）。この間に届いた結果は、止まってから見せる。
   Completer<void>? _diceDone;
@@ -230,6 +243,7 @@ class _BattlePageState extends State<BattlePage>
     if (widget.active && !oldWidget.active) {
       _eventTracker.reset();
       _floatTracker.reset();
+      _catchingUp = true;
       _refresh();
     }
   }
@@ -270,6 +284,7 @@ class _BattlePageState extends State<BattlePage>
       }
 
       final fresh = _eventTracker.update(status);
+      final injuries = _freshInjuries(status);
       // 攻撃で受けたダメージは、行動ごとの演出（数字が転がって決まる）で出す。HP の差の数字は重ねない。
       final damaged = {
         for (final c in fresh)
@@ -281,7 +296,7 @@ class _BattlePageState extends State<BattlePage>
           .toList();
       // 演出があるときに窓が開いていたら、先に窓を閉じてから再生する（敵の行動などが窓に隠れないように）。
       // 閉じ終わるまでは画面を前のままにして、演出と数字の変化を一緒に見せる。
-      if ((floats.isNotEmpty || fresh.isNotEmpty) &&
+      if ((floats.isNotEmpty || fresh.isNotEmpty || injuries.isNotEmpty) &&
           sheetOpen &&
           localPrompt == null) {
         _closeSheetForPlayback();
@@ -290,7 +305,8 @@ class _BattlePageState extends State<BattlePage>
       }
       // 前の行動のサイコロがまだ転がっているときは、止まるまで待ってから見せる
       //（サイコロの途中で、ダメージや回復の数字・HP の変化を出さない）。
-      if ((floats.isNotEmpty || fresh.isNotEmpty) && _diceDone != null) {
+      if ((floats.isNotEmpty || fresh.isNotEmpty || injuries.isNotEmpty) &&
+          _diceDone != null) {
         await _diceDone!.future;
         if (!mounted) return;
       }
@@ -319,6 +335,8 @@ class _BattlePageState extends State<BattlePage>
         _error = null;
         // 戦闘が終わったら、残しておいた達成値も消す
         if (!status.inCombat || !status.started) _lastRolls.clear();
+        // 一緒に見せる演出が無ければ、重症ロールの結果はすぐに出す
+        if (fresh.isEmpty && floats.isEmpty) _injuries.addAll(injuries);
         if (resultAt == Duration.zero) {
           _floats.addAll(floats);
         } else if (status.inCombat && status.started) {
@@ -333,6 +351,12 @@ class _BattlePageState extends State<BattlePage>
             if (token == _heldToken) _heldActors = null;
             _floats.addAll(floats);
           });
+        });
+      }
+      // 重症ロールの結果は、そのもとになったダメージを見せてから出す
+      if (injuries.isNotEmpty && (fresh.isNotEmpty || floats.isNotEmpty)) {
+        _later(resultAt + _injuryDelay, () {
+          if (mounted) setState(() => _injuries.addAll(injuries));
         });
       }
       // 案内が変わったら、送った案内の鍵を外す（次の案内は、もう一度押せる）。
@@ -376,6 +400,43 @@ class _BattlePageState extends State<BattlePage>
     }
   }
 
+  /// まだ窓で出していない重症ロールの結果。
+  /// 途中から見始めたときは、見ていない間に振られた自分のキャラクターの分だけを出す（戦闘の始まりに振られることもある）。
+  List<BattleEvent> _freshInjuries(BattleStatus status) {
+    final latest = status.lastEventSeq;
+    if (latest == null) return const [];
+    // Bot が再起動して番号が戻ったら、そこから数え直す
+    if (latest < _injurySeq) _injurySeq = 0;
+    if (latest < widget.session.closedInjurySeq) {
+      widget.session.closedInjurySeq = 0;
+    }
+    final mine = {
+      for (final a in status.actors)
+        if (a.mine) a.id,
+    };
+    final seen = math.max(_injurySeq, widget.session.closedInjurySeq);
+    final fresh = [
+      for (final e in status.events)
+        if (e.isInjury && e.seq > seen)
+          if (!_catchingUp || mine.contains(e.actorId)) e,
+    ];
+    _injurySeq = latest;
+    _catchingUp = false;
+    return fresh;
+  }
+
+  /// 重症ロールの結果の窓を閉じる。待たせていた案内や結果は、ここから出す。
+  void _closeInjuries() {
+    setState(() {
+      widget.session.closedInjurySeq = math.max(
+        widget.session.closedInjurySeq,
+        _injuries.last.seq,
+      );
+      _injuries.clear();
+    });
+    _syncPrompt();
+  }
+
   /// 出来事を再生しているあいだは、次の案内を出さない。再生が終わったら、そのときに出す。
   void _holdForPlayback({
     required bool hasFloats,
@@ -401,8 +462,9 @@ class _BattlePageState extends State<BattlePage>
     });
   }
 
-  /// 再生が終わっているか。
-  bool get _settled => !DateTime.now().isBefore(_playingUntil);
+  /// 再生が終わっているか（重症ロールの結果の窓は、閉じるまで待つ）。
+  bool get _settled =>
+      _injuries.isEmpty && !DateTime.now().isBefore(_playingUntil);
 
   /// 操作を送って返事を待っているあいだ（送信中・Bot が処理中・送った案内がまだ同じまま）。
   /// 同じ案内のままでも、送ってから上限の時間が過ぎたら、もう一度押せるようにする。
@@ -1146,7 +1208,8 @@ class _BattlePageState extends State<BattlePage>
         BattlePillButton(
           label: processing ? '処理中…' : (pending ? '操作する（選択待ち）' : '操作'),
           style: pending && !processing ? 'primary' : 'secondary',
-          onTap: processing ? null : _openOperations,
+          // 重症ロールの結果の窓を閉じるまでは、操作の窓で隠さない
+          onTap: processing || _injuries.isNotEmpty ? null : _openOperations,
         ),
         const SizedBox(height: 4),
       ],
@@ -1230,6 +1293,17 @@ class _BattlePageState extends State<BattlePage>
             widget.session.database.text(name, kind: 'state'),
       );
     }
+
+    // 重症ロールの結果は、閉じるまで戦場の上に重ねる
+    //（窓の有無で部品の並びを変えない。戦場のアイコンが作り直されてチラつかないように）。
+    body = Stack(
+      fit: StackFit.expand,
+      children: [
+        body,
+        if (_injuries.isNotEmpty)
+          BattleInjuryCard(injuries: _injuries, onClose: _closeInjuries),
+      ],
+    );
 
     // 戦闘中は、フェーズ・ターン・番・知らせを戦場の上に常に出す。
     if (inCombat && _status.started && _error == null) {
