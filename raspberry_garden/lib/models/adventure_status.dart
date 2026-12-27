@@ -472,6 +472,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         '進行',
         'ボスと戦う（${parts.sublist(1).join('・')}）',
       ),
+      // 「移動しなおす・セーム平原」は、進行ロールを達成したあとに同じエリアをもう一度探索する手段
+      '移動しなおす' when parts.length >= 2 => (
+        AdventureChoiceKind.progress,
+        '進行',
+        'もう一度探索する（${parts.sublist(1).join('・')}へ移動しなおす）',
+      ),
       // 「治療・聖堂」は、その施設のまとまりに「治療を受ける」で出す
       '治療' when parts.length >= 2 => (
         AdventureChoiceKind.shop,
@@ -556,6 +562,22 @@ List<AdventureChoiceGroup> groupAdventureChoices(
     for (final e in entries)
       AdventureChoiceGroup(kind: e.key.$1, title: e.key.$2, choices: e.value),
   ];
+}
+
+/// 今は振れない進行ロールの理由（達成済みなど）。どれか振れるなら空。
+/// [unavailable] は Bot が送った、宣言できない理由。
+String progressBlockedReason(
+  List<BattleChoice> choices,
+  Map<String, String> unavailable,
+) {
+  const head = '進行・';
+  if (choices.any((c) => c.label.startsWith(head))) return '';
+  return unavailable.entries
+          .where((e) => e.key.startsWith(head))
+          .firstOrNull
+          ?.value
+          .trim() ??
+      '';
 }
 
 /// クエストの納品の宣言の頭（「クエスト納品・名前」）。
@@ -713,12 +735,13 @@ String facilityBlockedReason(
   String message = '',
   String? unavailable,
 }) {
+  // 理由が届いている行動は、進行ロールなどの条件は満たしている
+  if (unavailable != null && unavailable.trim().isNotEmpty) {
+    return unavailable.trim();
+  }
   if (needsProgressRoll(detail)) {
     return 'このエリアで進行ロールを達成すると宣言できます。先に進行ロールを宣言してください。'
         '（Bot を起動し直したときも、進行ロールからやり直しになります）';
-  }
-  if (unavailable != null && unavailable.trim().isNotEmpty) {
-    return unavailable.trim();
   }
   if (message.trim().isNotEmpty) return message.trim();
   return '今は宣言できません（料金が足りない・条件を満たしていない、または自動では扱えない内容です）。';

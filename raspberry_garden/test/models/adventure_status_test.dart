@@ -118,6 +118,33 @@ void main() {
     expect(BattlePrompt.declarationHeading('ミナ：ボス戦・コリンダンジョン-第2層-'), '行動を宣言します');
   });
 
+  test('進行ロールを達成したら、振れない理由と「もう一度探索する」を進行のまとまりに出す', () {
+    const reason = '進行ロールは達成済みです。';
+    const again = [BattleChoice(value: '3', label: '移動しなおす・セーム平原')];
+    final group = groupAdventureChoices(again).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.progress, '進行'));
+    expect(group.choices.single.title, 'もう一度探索する（セーム平原へ移動しなおす）');
+
+    const unavailable = {'購入・市場・タイ×1': '足りません', '進行・エンカウント': '$reason '};
+    expect(progressBlockedReason(again, unavailable), reason);
+    // ほかの進み方なら振れる・進行ロールが無いエリアでは、何も出さない
+    expect(
+      progressBlockedReason(const [
+        BattleChoice(value: '1', label: '進行・水上エンカウント'),
+      ], unavailable),
+      '',
+    );
+    expect(progressBlockedReason(again, const {'購入・市場・タイ×1': '足りません'}), '');
+
+    // 進行ロールが条件の行動も、達成したあとは届いた理由（回数など）を見せる
+    const detail = '【宣言条件】進行ロール達成後';
+    expect(facilityBlockedReason(detail), contains('進行ロールを達成すると'));
+    expect(
+      facilityBlockedReason(detail, unavailable: '今日の採取は5回まで行いました。'),
+      '今日の採取は5回まで行いました。',
+    );
+  });
+
   test('治療は施設のまとまりに出し、施設のボタンから選べる', () {
     const choices = [BattleChoice(value: '3', label: '治療・聖堂（6ジルダ）')];
     final group = groupAdventureChoices(choices).single;

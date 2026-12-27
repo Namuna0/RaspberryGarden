@@ -11,6 +11,7 @@ import '../widgets/character/sheet_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
+import '../widgets/section_bar.dart';
 
 /// キャラクター記録の「アチーブメント」。達成したものを押すと、報酬をログイン中のキャラクターが受け取る。
 /// 達成と受け取りの記録はプレイヤー（ユーザー名）に付くので、キャラクターを替えても続く。
@@ -176,12 +177,10 @@ class _AchievementPageState extends State<AchievementPage> {
         for (final a in ready) () => _row(a),
       ],
       for (final MapEntry(key: name, value: list) in sections.entries) ...[
-        () => _SectionBar(
+        () => SectionBar(
           name: name,
-          achieved: list
-              .where((a) => a.state != AchievementState.locked)
-              .length,
-          total: list.length,
+          count:
+              '${list.where((a) => a.state != AchievementState.locked).length}/${list.length}',
           open: _open.contains(name),
           onTap: () => setState(
             () => _open.contains(name) ? _open.remove(name) : _open.add(name),
@@ -281,58 +280,6 @@ class _Heading extends StatelessWidget {
     child: Text(
       '✿ $text',
       style: TextStyle(color: AppColors.raspberry, fontWeight: FontWeight.bold),
-    ),
-  );
-}
-
-/// 分類の見出し。押すと中身を開く・閉じる。
-class _SectionBar extends StatelessWidget {
-  const _SectionBar({
-    required this.name,
-    required this.achieved,
-    required this.total,
-    required this.open,
-    required this.onTap,
-  });
-
-  final String name;
-  final int achieved;
-  final int total;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    expanded: open,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-        decoration: descriptionCard(radius: 18),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '❖ $name',
-                style: TextStyle(
-                  color: AppColors.raspberry,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            Text(
-              '$achieved/$total',
-              style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
-            ),
-            Icon(
-              open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-              color: AppColors.inkSoft,
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }

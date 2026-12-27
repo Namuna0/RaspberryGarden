@@ -38,7 +38,7 @@ void main() {
     expect(state(tester).count, 0);
   });
 
-  testWidgets('粒は、触ったところの上から時計回りに円を描いて生まれ、大きさを変えずに、生まれた順に薄くなって消える', (
+  testWidgets('触った瞬間から円を描くように粒が現れ、現れたものから留まらずに散って、大きさを変えずに透けて消える', (
     tester,
   ) async {
     const key = ValueKey('shot');
@@ -58,8 +58,15 @@ void main() {
     await (await tester.startGesture(center)).up();
     await tester.pump();
 
-    /// 中心から見た4つの区画（右上から時計回り）の、描かれている濃さと画素の数。
-    Future<List<({int ink, int pixels})>> drawn() async {
+    /// 実際の画面のように、少しずつ進める。
+    Future<void> advance(int milliseconds) async {
+      for (var ms = 0; ms < milliseconds; ms += 10) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    }
+
+    /// 中心から見た4つの区画（右上から時計回り＝1回目に円を描く順）ごとの、濃さと、中心からの離れの平均。
+    Future<({List<int> ink, List<double> reach})> drawn() async {
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(key),
       );
@@ -70,51 +77,72 @@ void main() {
         image.dispose();
         return (width, bytes!);
       }))!;
-      ({int ink, int pixels}) area(int left, int top) {
-        var ink = 0, pixels = 0;
-        for (var y = top; y < top + 54; y++) {
-          for (var x = left; x < left + 54; x++) {
-            final dark = 255 - data.getUint8((y * width + x) * 4 + 1);
-            ink += dark;
-            if (dark > 1) pixels++;
-          }
+      final ink = [0, 0, 0, 0];
+      final pixels = [0, 0, 0, 0];
+      final reach = [0.0, 0.0, 0.0, 0.0];
+      for (var y = 110; y < 290; y++) {
+        for (var x = 110; x < 290; x++) {
+          final dark = 255 - data.getUint8((y * width + x) * 4 + 1);
+          if (dark <= 1) continue;
+          final right = x >= 200, top = y < 200;
+          final i = right ? (top ? 0 : 1) : (top ? 3 : 2);
+          ink[i] += dark;
+          pixels[i]++;
+          reach[i] += (Offset(x.toDouble(), y.toDouble()) - center).distance;
         }
-        return (ink: ink, pixels: pixels);
       }
-
-      return [area(206, 140), area(206, 206), area(140, 206), area(140, 140)];
+      return (
+        ink: ink,
+        reach: [
+          for (var i = 0; i < 4; i++)
+            pixels[i] == 0 ? 0.0 : reach[i] / pixels[i],
+        ],
+      );
     }
 
-    // はじめは、右上だけ
-    await tester.pump(const Duration(milliseconds: 80));
+    // 触ったそのコマから、円の描き始めが見えている（まだ反対側には無い）
     final first = await drawn();
-    expect(first[0].ink, greaterThan(1000));
-    expect(first[2].pixels, 0);
-    expect(first[3].pixels, 0);
+    expect(first.ink[0], greaterThan(0));
+    expect(first.ink[2], 0);
 
-    // 右上の粒は、薄くなっても、描かれている広さは減らない
-    await tester.pump(const Duration(milliseconds: 120));
-    final open = await drawn();
-    await tester.pump(const Duration(milliseconds: 120));
+    // 円を描いているあいだに、先に現れた粒はもう外へ動いている
+    await advance(70);
+    final half = await drawn();
+    expect(half.ink[1], greaterThan(0));
+    expect(half.ink[3], lessThan(half.ink[0] / 4));
+    expect(half.reach[0], greaterThan(first.reach[0] * 1.2));
+
+    // 0.13秒で1周する。先に現れたところほど遠く、円のまま留まっていない
+    await advance(60);
+    final round = await drawn();
+    for (final ink in round.ink) {
+      expect(ink, greaterThan(1000));
+    }
+    expect(round.reach[0], greaterThan(half.reach[0]));
+    expect(round.reach[0], greaterThan(round.reach[3] * 1.3));
+
+    // そのまま外へ広がり続ける
+    await advance(100);
+    final far = await drawn();
+    expect(far.reach[3], greaterThan(round.reach[3] * 1.3));
+
+    // 散りながら、どの向きも薄くなって消える
+    await advance(230);
     final fading = await drawn();
-    expect(fading[0].ink, lessThan(open[0].ink * .7));
-    expect(fading[0].pixels, greaterThan(open[0].pixels * .9));
-
-    // 1周したところでは、左上まで描かれていて、右上はもう消えかけている
-    await tester.pump(const Duration(milliseconds: 180));
-    final lap = await drawn();
-    expect(lap[3].ink, greaterThan(1000));
-    expect(lap[0].ink, lessThan(first[0].ink * .2));
-
-    // 最後に残るのは、ほぼ左上だけ（最後の粒は、少し右へ流れる）
-    await tester.pump(const Duration(milliseconds: 240));
-    final last = await drawn();
-    expect(last[0].ink, lessThan(last[3].ink * .05));
-    expect(last[3].ink, greaterThan(300));
-    expect(last[3].ink, greaterThan(last[2].ink));
-
+    for (var i = 0; i < 4; i++) {
+      expect(fading.ink[i], lessThan(far.ink[i] * .7));
+      expect(fading.ink[i], greaterThan(0));
+    }
     await tester.pumpAndSettle();
-    expect((await drawn()).map((a) => a.pixels), everyElement(0));
+    expect((await drawn()).ink, [0, 0, 0, 0]);
+
+    // 次のコマまで画面が引っかかっても、円を描くところは飛ばさない
+    await (await tester.startGesture(center)).up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final stalled = await drawn();
+    expect(stalled.ink.where((ink) => ink == 0), isNotEmpty);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('下の画面の操作は、そのまま届く', (tester) async {

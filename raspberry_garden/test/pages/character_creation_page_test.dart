@@ -386,7 +386,7 @@ void main() {
         onDetail: (n) => chosen.add('詳しく $n'),
       ),
     );
-    expect(find.text('選択不可'), findsOneWidget);
+    expect(find.text('通常選択不可'), findsOneWidget);
     expect(find.text('条件あり'), findsOneWidget);
     expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
     await tester.tap(find.text('古代神'));

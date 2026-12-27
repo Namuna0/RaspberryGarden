@@ -20,6 +20,7 @@ import '../pages/home_page.dart';
 import '../pages/placeholder_page.dart';
 import '../pages/player_record_page.dart';
 import '../pages/rules_page.dart';
+import '../pages/skill_learning_page.dart';
 import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
@@ -330,6 +331,11 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         onOpenMenu: _open,
       ),
       AppSection.playerRecord => PlayerRecordPage(
+        session: session,
+        active: active,
+        onOpenMenu: _open,
+      ),
+      AppSection.skillLearning => SkillLearningPage(
         session: session,
         active: active,
         onOpenMenu: _open,

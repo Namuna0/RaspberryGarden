@@ -329,7 +329,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
               (n) => data.lifePath(n)?.unselectable == true,
             ))
               const _RestrictedNote(
-                '※ 通常は選べないライフパスがあります。このままでは登録できないので、外してください。',
+                '※ 通常選択不可のライフパスがあります。このままでは登録できないので、外してください。',
               )
             else if (_draft.lifePaths.any(
               (n) => data.lifePath(n)?.restricted == true,
@@ -491,7 +491,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
                   ),
                   if (race.unselectable)
                     const _RestrictedNote(
-                      '※ 通常は選べない種族です。このままでは登録できないので、選び直してください。',
+                      '※ 通常選択不可の種族です。このままでは登録できないので、選び直してください。',
                     )
                   else if (race.restricted)
                     const _RestrictedNote('※ 習得条件のある種族です。「詳しく見る」で条件を確かめてください。'),

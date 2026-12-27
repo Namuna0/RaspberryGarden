@@ -291,6 +291,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('エリアを移ったら一番上に戻し、同じエリアの読み直しではスクロールを動かさない', (tester) async {
+    final server = _Server()..adventure = _adventure(commonShop: true);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .ancestor(
+                of: find.byType(AreaCard, skipOffstage: false).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    await tester.drag(find.byType(RefreshIndicator), const Offset(0, -400));
+    await _settle(tester, 20);
+    final scrolled = position().pixels;
+    expect(scrolled, greaterThan(100));
+
+    // 同じエリアのまま中身が変わっても、読んでいる位置は動かさない
+    server.adventure = _adventure(commonShop: true, gains: [_shell]);
+    await _settle(tester, 60);
+    expect(position().pixels, scrolled);
+
+    server.adventure = {
+      ...server.adventure,
+      'area': {
+        ...server.adventure['area'] as Map<String, Object?>,
+        'name': 'ルケルケ島',
+      },
+    };
+    await _settle(tester, 60);
+    expect(position().pixels, 0);
+    expect(find.text('ルケルケ島'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('エリア効果・治安レベルなど、エリアのルールを出す', (tester) async {
     final server = _Server();
     server.adventure = {
@@ -1560,6 +1600,31 @@ void main() {
     await _settle(tester, 10);
     expect(server.declares.single['label'], '進行・エンカウント');
     expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('進行ロールを達成したら、振れない理由を出し、同じエリアへ移動しなおす宣言ができる', (tester) async {
+    const reason = '進行ロールは達成済みです。同じエリアへ移動しなおすまで、もう一度は振れません。';
+    final server = _Server()
+      ..choices = [_oneShot('移動しなおす・セーム平原')]
+      ..unavailable = {'進行・エンカウント': reason};
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    final again = find.text('もう一度探索する（セーム平原へ移動しなおす）');
+    await tester.scrollUntilVisible(again, 200);
+    await tester.pump();
+    expect(find.text('進行ロール'), findsOneWidget);
+    expect(find.text(reason), findsOneWidget);
+    expect(find.text('エンカウント'), findsNothing);
+    await tester.tap(again);
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['label'], '移動しなおす・セーム平原');
 
     await tester.pumpWidget(const SizedBox());
   });

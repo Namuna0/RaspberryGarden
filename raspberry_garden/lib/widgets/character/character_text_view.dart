@@ -22,7 +22,7 @@ class CharacterTap {
 }
 
 /// キャラクターの文章を見やすく表示する。
-/// ●見出し、【項目】（ラベル＋値）、《名前》×数（名前と数を左右に分ける）、✥ページ、―― のフレーバー。
+/// ●見出し、【項目】（ラベル＋値）、《名前》×数（名前と数を左右に分ける）、《名前》説明（続けて書く）、✥ページ、―― のフレーバー。
 /// [canTap] が認めた要素は、押せる札として出し、押すと [onTap] に渡す（その要素だけを変える窓を開く）。
 class CharacterTextView extends StatelessWidget {
   const CharacterTextView({
@@ -42,6 +42,9 @@ class CharacterTextView extends StatelessWidget {
 
   static final _label = RegExp(r'【([^】]+)】');
   static final _item = RegExp(r'^《([^》]+)》(.*)$');
+
+  /// 《名前》の右端に置く、短い数（×3、100、10/10 など）。
+  static final _count = RegExp(r'^[×+\-\d./% ]*$');
 
   static TextStyle get _valueStyle =>
       TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.6);
@@ -327,6 +330,24 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 食事セット効果や占い効果のように説明が続くものは、左右に分けず、続けて折り返す
+    if (!CharacterTextView._count.hasMatch(rest)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Text.rich(
+          TextSpan(
+            style: CharacterTextView._valueStyle,
+            children: [
+              TextSpan(
+                text: '《$name》',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              TextSpan(text: rest),
+            ],
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
