@@ -6,35 +6,43 @@ export 'battle_declare.dart';
 
 /// バトルの読み書き。戦況の読み取りと、バトルの操作（?enc・?battle start・?s 1 など）を送る。
 class BattleApi {
-  const BattleApi(this._api);
+  const BattleApi(this._api, {this.adventure = false});
 
   final ApiClient _api;
 
+  /// 冒険の画面の中で出している戦闘か。自分が参加している戦闘だけを読み、操作する（ほかの人の戦闘には触れない）。
+  final bool adventure;
+
+  /// 冒険の画面の中の戦闘で使うもの。
+  BattleApi get inAdventure => BattleApi(_api, adventure: true);
+
+  Map<String, Object?> _body(String appUserId) => {'appUserId': appUserId, if (adventure) 'adventure': true};
+
   Future<BattleStatus> status({required String me}) async {
-    final data = await _api.get('/api/battle/status', query: {'me': me}) as Map<String, dynamic>;
+    final data = await _api.get('/api/battle/status', query: {'me': me, if (adventure) 'adventure': 'true'}) as Map<String, dynamic>;
     return BattleStatus.fromJson(data);
   }
 
   /// バトルの操作を送る。操作の発言はチャットに残さず、Bot の案内だけがチャットに出る。
   Future<void> command({required String command, required String appUserId}) async {
-    await _api.post('/api/battle/command', {'message': command, 'appUserId': appUserId});
+    await _api.post('/api/battle/command', {'message': command, ..._body(appUserId)});
   }
 
   /// アプリの全滅ロール（チャットの ?dthr はロールだけ。こちらは記録まで行う）。ダイスロールの結果と、データベースに記録した内容を返す。
   Future<WipeRollOutcome> wipe({required String appUserId}) async {
-    final data = await _api.post('/api/battle/wipe', {'appUserId': appUserId}) as Map<String, dynamic>;
+    final data = await _api.post('/api/battle/wipe', _body(appUserId)) as Map<String, dynamic>;
     return WipeRollOutcome.fromJson(data);
   }
 
   /// 戦闘を閉じる（?battle close）。閉じた結果の表示を返す（試しの戦闘では、HP などと状態を戦闘前に戻した記録も入る）。
   Future<String> close({required String appUserId}) async {
-    final data = await _api.post('/api/battle/close', {'appUserId': appUserId}) as Map<String, dynamic>;
+    final data = await _api.post('/api/battle/close', _body(appUserId)) as Map<String, dynamic>;
     return data['message']?.toString() ?? '';
   }
 
   /// バトルの宣言。足りない入力・処理予定を聞くだけなら、サーバーの状態は変わらない（confirm のときだけ宣言する）。
   Future<BattleDeclareOutcome> declare(BattleDeclareRequest request, {required String appUserId}) async {
-    final data = await _api.post('/api/battle/declare', {'appUserId': appUserId, ...request.toJson()}) as Map<String, dynamic>;
+    final data = await _api.post('/api/battle/declare', {..._body(appUserId), ...request.toJson()}) as Map<String, dynamic>;
     return BattleDeclareOutcome.fromJson(data);
   }
 }

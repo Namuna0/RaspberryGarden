@@ -62,13 +62,16 @@ class AdventureApi {
   }
 
   /// 宣言の操作（?dec・?dec 行動名・?s 番号・?y・?n）を送る。結果は現在地のエリアのチャンネルに出る。
+  /// [join] は、ほかの人の戦闘に参加するとき（?add party）の、そこにいる人の名前。
   Future<void> command({
     required String command,
     required String appUserId,
+    String? join,
   }) async {
     await _api.post('/api/adventure/command', {
       'message': command,
       'appUserId': appUserId,
+      'with': ?join,
     });
   }
 

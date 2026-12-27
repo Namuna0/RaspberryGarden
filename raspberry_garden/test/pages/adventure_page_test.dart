@@ -153,6 +153,12 @@ class _Server {
   List<Map<String, Object?>> messages = [];
   final List<String> sent = [];
 
+  /// 参加する戦闘にいる人の名前（?add party と一緒に送られたもの）。
+  final List<Object?> joins = [];
+
+  /// 戦況を読んだときの問い合わせ。
+  final List<Map<String, String>> battleQueries = [];
+
   /// ログから送った発言。
   final List<String> posted = [];
 
@@ -200,10 +206,10 @@ class _Server {
               ],
             });
           case '/api/adventure/command':
-            final command =
-                (jsonDecode(req.body) as Map<String, dynamic>)['message']
-                    as String;
+            final post = jsonDecode(req.body) as Map<String, dynamic>;
+            final command = post['message'] as String;
             sent.add(command);
+            joins.add(post['with']);
             onCommand?.call(command);
             return _json({'ok': true});
           case '/api/adventure/declare':
@@ -255,6 +261,7 @@ class _Server {
           case '/api/adventure/log':
             return _json({'channel': 'アルゼーペン', 'messages': messages});
           case '/api/battle/status':
+            battleQueries.add(req.url.queryParameters);
             return _json(battle);
           default:
             return _json(null, status: 404);
@@ -1387,6 +1394,94 @@ void main() {
     await _settle(tester, 10);
     expect(find.byType(BattlePage), findsNothing);
     expect(server.choiceReads, greaterThan(0));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ほかの人が戦闘中でも画面は変わらず宣言でき、始まる前の戦闘には参加できる', (tester) async {
+    final server = _Server()..battle = inCombat();
+    server.adventure = {
+      ..._adventure(),
+      'others': [
+        {
+          'members': ['チルピッピ', 'モモ'],
+          'started': true,
+          'join': false,
+        },
+        {
+          'members': ['ルル'],
+          'started': false,
+          'join': true,
+        },
+      ],
+    };
+    server.onCommand = (command) {
+      if (command == '?add party') server.adventure = _adventure(battle: true);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester);
+
+    // ほかの人の戦闘の画面にはならず、宣言できることを読んで出す
+    expect(find.byType(BattlePage), findsNothing);
+    expect(server.battleQueries, isEmpty);
+    expect(server.choiceReads, greaterThan(0));
+    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
+    await tester.pump();
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester);
+    expect(server.sent, ['?dec 《ヒール》']);
+
+    // ほかの人の戦闘は、名前だけを出す。戦闘を始める前のものにだけ「参加する」を出す
+    final join = find.text('参加する');
+    await tester.scrollUntilVisible(join, 200);
+    await tester.ensureVisible(join);
+    await _settle(tester, 5);
+    expect(find.text('チルピッピ、モモ'), findsOneWidget);
+    expect(find.text('戦闘中'), findsOneWidget);
+    expect(join, findsOneWidget);
+    await tester.tap(join);
+    await _settle(tester, 60);
+    expect(server.sent.last, '?add party');
+    expect(server.joins.last, 'ルル');
+
+    // 参加したら自分の戦闘になる。冒険の画面の中では、自分が参加している戦闘だけを読む
+    expect(find.byType(BattlePage), findsOneWidget);
+    expect(server.battleQueries, isNotEmpty);
+    expect(server.battleQueries.every((q) => q['adventure'] == 'true'), isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('自分のパーティーに入っているあいだは、ほかの戦闘に参加するボタンを押せない', (tester) async {
+    final server = _Server();
+    server.adventure = {
+      ..._adventure(),
+      'party': {
+        'members': ['ゾルファ'],
+        'joined': true,
+        'locked': '',
+      },
+      'others': [
+        {
+          'members': ['ルル'],
+          'started': false,
+          'join': true,
+        },
+      ],
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    final join = find.text('参加する');
+    await tester.scrollUntilVisible(join, 200);
+    await tester.ensureVisible(join);
+    await _settle(tester, 5);
+    await tester.tap(join, warnIfMissed: false);
+    await _settle(tester);
+    expect(server.sent, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
   });

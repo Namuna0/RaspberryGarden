@@ -485,8 +485,8 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   /// 宣言の操作を送る（現在地のエリアのチャンネルで処理される）。Bot の返事を読み直して画面を更新する。
-  /// 送れたら true。
-  Future<bool> _send(String command) async {
+  /// 送れたら true。[join] は、ほかの人の戦闘に参加するときの、そこにいる人の名前。
+  Future<bool> _send(String command, {String? join}) async {
     if (_sending) return false;
     _sending = true;
     final before = _status?.prompt?.key;
@@ -498,6 +498,7 @@ class _AdventurePageState extends State<AdventurePage>
       await widget.session.adventure.command(
         command: command,
         appUserId: widget.session.userId,
+        join: join,
       );
     } catch (e) {
       debugPrint('adventure send error: $e');
@@ -1645,6 +1646,20 @@ class _AdventurePageState extends State<AdventurePage>
               onReload: _loadChoices,
             ),
           ],
+          if (!status.battle && status.others.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _OtherBattlesCard(
+              battles: status.others,
+              // 自分のパーティーに入っているあいだと、宣言の途中は、ほかの戦闘に参加しない
+              onJoin:
+                  _processing ||
+                      _declaring ||
+                      prompt != null ||
+                      status.party.joined
+                  ? null
+                  : (member) => _send('?add party', join: member),
+            ),
+          ],
           if (!status.battle) ...[
             const SizedBox(height: 14),
             _PartyCard(
@@ -2500,6 +2515,61 @@ class _WaitingCard extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    ),
+  );
+}
+
+/// 同じエリアで、ほかの人が始めている戦闘。自分の操作は止めず、戦闘を始める前なら参加できる。
+class _OtherBattlesCard extends StatelessWidget {
+  const _OtherBattlesCard({required this.battles, required this.onJoin});
+
+  final List<OtherBattle> battles;
+
+  /// 参加する（そこにいる人の名前を渡す）。null なら今は参加できない。
+  final void Function(String member)? onJoin;
+
+  @override
+  Widget build(BuildContext context) => AreaCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(icon: Icons.shield_rounded, title: 'ほかの冒険者の戦闘'),
+        for (final battle in battles) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  battle.members.join('、'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (battle.canJoin)
+                FilledButton.icon(
+                  onPressed: onJoin == null
+                      ? null
+                      : () => onJoin!(battle.members.first),
+                  icon: const Icon(Icons.group_add_rounded, size: 18),
+                  label: const Text('参加する'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.raspberry,
+                    foregroundColor: AppColors.onAccent,
+                  ),
+                )
+              else
+                Text(
+                  '戦闘中',
+                  style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                ),
+            ],
+          ),
+        ],
       ],
     ),
   );

@@ -12,6 +12,7 @@ class AdventureStatus {
     this.channel = '',
     this.areaChannel = false,
     this.party = const AdventureParty(),
+    this.others = const [],
     this.prompt,
     this.result,
     this.gains = const [],
@@ -41,6 +42,10 @@ class AdventureStatus {
       party: party is Map<String, dynamic>
           ? AdventureParty.fromJson(party)
           : const AdventureParty(),
+      others: [
+        for (final o in json['others'] as List<dynamic>? ?? [])
+          if (o is Map<String, dynamic>) OtherBattle.fromJson(o),
+      ],
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
           : null,
@@ -58,7 +63,7 @@ class AdventureStatus {
   /// 今いるエリア。
   final AdventureArea area;
 
-  /// 戦闘の画面が開いているか（遭遇・探索・戦闘中）。このときの案内はバトルの画面で出す。
+  /// 自分が参加している戦闘の画面が開いているか（遭遇・探索・戦闘中）。このときの案内はバトルの画面で出す。
   final bool battle;
 
   /// 宣言の案内と結果を出すチャンネルの名前（現在地のエリアのチャンネル。無ければアプリのチャンネル）。
@@ -67,8 +72,11 @@ class AdventureStatus {
   /// エリアのチャンネルか（false ならエリアにチャンネルが登録されておらず、アプリのチャンネル）。
   final bool areaChannel;
 
-  /// このチャンネルのパーティー。
+  /// 自分のパーティー。入っていなければ、このエリアで参加できるパーティー。
   final AdventureParty party;
+
+  /// 同じエリアで、ほかの人が始めている戦闘。自分の操作は止まらない。
+  final List<OtherBattle> others;
 
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
@@ -245,6 +253,24 @@ class AdventureParty {
 
   /// 今は参加・離脱できない理由（できるなら空）。
   final String locked;
+}
+
+/// 同じエリアで、ほかの人が始めている戦闘。
+class OtherBattle {
+  const OtherBattle({required this.members, this.canJoin = false});
+
+  factory OtherBattle.fromJson(Map<String, dynamic> json) => OtherBattle(
+    members: [
+      for (final m in json['members'] as List<dynamic>? ?? []) m.toString(),
+    ],
+    canJoin: json['join'] == true,
+  );
+
+  /// 戦っている人の名前。
+  final List<String> members;
+
+  /// 今から参加できるか（遭遇してから、戦闘を始める前まで）。
+  final bool canJoin;
 }
 
 /// エリアの施設と、そこでできること（宿泊・購入など）。
