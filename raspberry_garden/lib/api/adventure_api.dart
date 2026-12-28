@@ -35,6 +35,13 @@ class AdventureApi {
           if (u is Map<String, dynamic> && u['label'] != null)
             u['label'].toString(): u['reason']?.toString() ?? '',
       },
+      unavailableDetails: {
+        for (final u in data['unavailable'] as List<dynamic>? ?? [])
+          if (u is Map<String, dynamic> &&
+              u['label'] != null &&
+              (u['detail']?.toString() ?? '').isNotEmpty)
+            u['label'].toString(): u['detail'].toString(),
+      },
       choices: [
         for (final c in data['choices'] as List<dynamic>? ?? [])
           AdventureDeclaration.fromJson(c as Map<String, dynamic>),
@@ -113,6 +120,7 @@ class AdventureLog {
 
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
 /// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
+/// unavailableDetails は、そのうち中身も読めるもの（一覧の名前 → 納品できないクエストの全文）。
 /// foodSets はレシピ不要の食事セット効果の全部（今は選べないものも、理由つきで入る）。
 /// gatherLeft は今日の採取の残り回数（サーバーが数えていなければ null）。gatherLimit は1日の採取回数の上限。
 class AdventureChoices {
@@ -120,6 +128,7 @@ class AdventureChoices {
     required this.choices,
     this.message = '',
     this.unavailable = const {},
+    this.unavailableDetails = const {},
     this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
@@ -128,6 +137,7 @@ class AdventureChoices {
   final List<AdventureDeclaration> choices;
   final String message;
   final Map<String, String> unavailable;
+  final Map<String, String> unavailableDetails;
   final List<FoodSet> foodSets;
   final int? gatherLeft;
   final int gatherLimit;
@@ -149,6 +159,7 @@ class AdventureDeclaration {
     this.options = const [],
     this.rollChoices = 0,
     this.preview = '',
+    this.detail = '',
     this.recipe = false,
     this.kind = 'skill',
     this.books = const [],
@@ -174,6 +185,7 @@ class AdventureDeclaration {
         ],
         rollChoices: (json['rollChoices'] as num?)?.toInt() ?? 0,
         preview: json['preview']?.toString() ?? '',
+        detail: json['detail']?.toString() ?? '',
         recipe: json['recipe'] == true,
         kind: json['kind']?.toString() ?? 'skill',
         service: json['service']?.toString() ?? '',
@@ -207,6 +219,9 @@ class AdventureDeclaration {
   /// 宣言の窓に出す文章（スキルと処理予定）。
   final String preview;
 
+  /// 宣言の窓で、文章とは別の囲みに出すもの（納品するクエストの全文）。無ければ空。
+  final String detail;
+
   /// レシピと素材を選んでから宣言するもの（製作）。
   /// 入力はサーバーに聞きながら集め、確認の文章を受け取ってから宣言する。
   final bool recipe;
@@ -227,6 +242,7 @@ class AdventureNeed {
     this.max = 1,
     this.freeText = false,
     this.category = '',
+    this.detail = '',
   });
 
   factory AdventureNeed.fromJson(Map<String, dynamic> json) => AdventureNeed(
@@ -239,6 +255,7 @@ class AdventureNeed {
     max: (json['max'] as num?)?.toInt() ?? 1,
     freeText: json['freeText'] == true,
     category: json['category']?.toString() ?? '',
+    detail: json['detail']?.toString() ?? '',
   );
 
   final String kind;
@@ -253,6 +270,9 @@ class AdventureNeed {
 
   /// 料理の区分。
   final String category;
+
+  /// 選ぶあいだ、窓に出しておく文章（納品するクエストの全文）。無ければ空。
+  final String detail;
 }
 
 class AdventureNeedChoice {
@@ -370,6 +390,7 @@ class AdventureDeclareOutcome {
     this.records = const [],
     this.resultId = '',
     this.once = false,
+    this.detail = '',
     this.need,
   });
 
@@ -385,6 +406,7 @@ class AdventureDeclareOutcome {
         ],
         resultId: json['resultId']?.toString() ?? '',
         once: json['once'] == true,
+        detail: json['detail']?.toString() ?? '',
         need: json['need'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
             : null,
@@ -402,6 +424,9 @@ class AdventureDeclareOutcome {
 
   /// 1日に1回までの宣言か（食事セット効果）。続ける回数を聞かない。
   final bool once;
+
+  /// 確認の文章（message）とは別の囲みに出すもの（納品するクエストの全文）。無ければ空。
+  final String detail;
   final AdventureNeed? need;
 
   /// 処理済みの結果（結果の窓に出す）。

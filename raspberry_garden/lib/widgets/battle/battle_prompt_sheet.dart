@@ -137,7 +137,8 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                   // スキルの詳細は、データ検索と同じ囲みで出す（案内の文章より上）。
                   if (prompt.detail.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    DataCard(text: prompt.detail, maxHeight: textMax),
+                    // 読むだけの窓（納品できないクエスト）は、選択肢が無いぶん広く見せる
+                    DataCard(text: prompt.detail, maxHeight: prompt.kind == 'blocked' ? size.height * 0.55 : textMax),
                   ],
                   // 宣言の確認（スキルと処理予定）は、詳細が別に無ければ、文章をスキルの詳細と同じ囲みで出す。
                   if (_declarationCard) ...[

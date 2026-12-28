@@ -427,6 +427,7 @@ class _AdventurePageState extends State<AdventurePage>
         text: '>> ${need.title}',
         choices: need.choices,
         max: need.max,
+        detail: need.detail,
         input: need.kind == 'number' || need.kind == 'quantity'
             ? 'number'
             : need.freeText
@@ -653,11 +654,11 @@ class _AdventurePageState extends State<AdventurePage>
         return;
       }
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
-      var preview = info.preview;
+      var (preview, detail) = (info.preview, info.detail);
       if (info.recipe) {
         final confirm = await _previewDeclaration(request);
         if (confirm == null || !mounted) return;
-        preview = confirm.message;
+        (preview, detail) = (confirm.message, confirm.detail);
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
         // （食事セット効果は、レシピ書のものも1日に1回なので、聞かない）
         if (!quick && !confirm.once) {
@@ -680,6 +681,8 @@ class _AdventurePageState extends State<AdventurePage>
         final local = LocalPrompt(
           text: [preview.isEmpty ? label : preview, ...picks].join('\n'),
           kind: 'declaration',
+          detail: detail,
+          area: info.area,
           buttons: const [
             BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
             cancelButton,
@@ -716,6 +719,29 @@ class _AdventurePageState extends State<AdventurePage>
       reuse: quick,
     );
     await _pickQuestReward(label);
+  }
+
+  /// 今は納品できないクエストの全文。届いていなければ空。
+  String _blockedDetail(String name) =>
+      _choices?.unavailableDetails['$questDeliveryPrefix$name'] ?? '';
+
+  /// 今は納品できないクエストの全文と、納品できない理由（今持っている数など）を窓で見せる。
+  Future<void> _showBlockedDelivery(String name) async {
+    final detail = _blockedDetail(name);
+    if (detail.isEmpty || _processing || _declaring || localPrompt != null) {
+      return;
+    }
+    await askLocal(
+      LocalPrompt(
+        text: _choices?.unavailable['$questDeliveryPrefix$name'] ?? '',
+        kind: 'blocked',
+        detail: detail,
+        buttons: const [
+          BattlePromptButton(label: '閉じる', command: '?n', style: 'secondary'),
+        ],
+      ),
+    );
+    _endLocal();
   }
 
   /// 納品で「1つ選べる特別報酬」が出たら、続けて選んでもらう。閉じても、あとで「宣言できること」から選べる。
@@ -1632,6 +1658,9 @@ class _AdventurePageState extends State<AdventurePage>
               ],
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
               blocked: blockedDeliveries(_choices?.unavailable ?? const {}),
+              onBlocked: (name) => _blockedDetail(name).isEmpty
+                  ? null
+                  : () => _showBlockedDelivery(name),
               progressBlocked: _choices == null
                   ? ''
                   : progressBlockedReason(
@@ -1722,6 +1751,7 @@ class _DeclarationCard extends StatelessWidget {
     this.recipes = const [],
     this.foodSets = false,
     this.blocked = const [],
+    required this.onBlocked,
     this.progressBlocked = '',
     required this.message,
     required this.loaded,
@@ -1745,6 +1775,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// 今は納品できない受注中のクエスト（名前と理由）。
   final List<(String, String)> blocked;
+
+  /// 今は納品できないクエスト（名前）の全文を窓で見せる。全文が届いていなければ null。
+  final VoidCallback? Function(String name) onBlocked;
 
   /// 進行ロールを今は振れない理由（達成済みなど。振れる・進行ロールが無いなら空）。
   final String progressBlocked;
@@ -1867,7 +1900,11 @@ class _DeclarationCard extends StatelessWidget {
               ),
             ),
             for (final (name, reason) in blocked)
-              _BlockedChoice(name: name, reason: reason),
+              _BlockedChoice(
+                name: name,
+                reason: reason,
+                onTap: onBlocked(name),
+              ),
           ],
         ],
       ),
@@ -1875,12 +1912,13 @@ class _DeclarationCard extends StatelessWidget {
   }
 }
 
-/// 今は宣言できないもの1つ（名前と理由）。押せない。
+/// 今は宣言できないもの1つ（名前と理由）。[onTap] があれば「クエストの全文を見る」を出す。
 class _BlockedChoice extends StatelessWidget {
-  const _BlockedChoice({required this.name, required this.reason});
+  const _BlockedChoice({required this.name, required this.reason, this.onTap});
 
   final String name;
   final String reason;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1901,6 +1939,17 @@ class _BlockedChoice extends StatelessWidget {
           reason,
           style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkSoft),
         ),
+        if (onTap != null)
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.raspberry,
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 32),
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('クエストの全文を見る', style: TextStyle(fontSize: 12)),
+          ),
       ],
     ),
   );

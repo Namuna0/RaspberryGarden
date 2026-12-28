@@ -503,6 +503,16 @@ void main() {
     expect(BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1\n…'), '購入します');
     expect(BattlePrompt.declarationHeading('ゾルファ：宿泊・宿屋'), '行動を宣言します');
     expect(BattlePrompt.declarationHeading('ゾルファ：リファインドスラッシュ'), 'スキルを宣言します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：クエスト納品・良依頼'), '行動を宣言します');
+    // 名前で見分けられない行動も、エリアの行動と分かっていればスキルとは呼ばない
+    expect(
+      BattlePrompt.declarationHeading('ゾルファ：掲示板・村・良依頼', area: true),
+      '行動を宣言します',
+    );
+    expect(
+      BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1', area: true),
+      '購入します',
+    );
   });
 
   test('購入する数は 1〜99 の整数、名前から ×N を外す', () {

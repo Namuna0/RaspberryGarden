@@ -17,6 +17,7 @@ class LocalPrompt {
     bool typed = false,
     String input = '',
     String detail = '',
+    bool area = false,
     List<BattlePromptButton> buttons = const [],
   }) : values = [for (final c in choices) c.value],
        labels = [for (final c in choices) c.label],
@@ -35,6 +36,7 @@ class LocalPrompt {
          typed: typed,
          input: input,
          detail: detail,
+         area: area,
          buttons: buttons,
          forMe: true,
        );

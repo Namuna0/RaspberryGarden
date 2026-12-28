@@ -121,6 +121,8 @@ Map<String, Object?> _oneShot(
   List<Map<String, Object?>> options = const [],
   int rollChoices = 0,
   String preview = '',
+  String detail = '',
+  bool recipe = false,
 }) => {
   'label': label,
   'area': area,
@@ -131,6 +133,8 @@ Map<String, Object?> _oneShot(
   'options': options,
   'rollChoices': rollChoices,
   'preview': preview,
+  'detail': detail,
+  'recipe': recipe,
 };
 
 class _Server {
@@ -141,6 +145,9 @@ class _Server {
   /// 今日の採取の残り回数（null なら数えていない）。
   int? gatherLeft;
   Map<String, String> unavailable = {};
+
+  /// 今は納品できないクエストの全文（一覧の名前 → 全文）。
+  Map<String, String> unavailableDetails = {};
   String choicesMessage = '';
 
   /// 戦況（/api/battle/status）。冒険の画面の中で出す戦闘が読む。
@@ -202,7 +209,11 @@ class _Server {
               'gatherLimit': 5,
               'unavailable': [
                 for (final e in unavailable.entries)
-                  {'label': e.key, 'reason': e.value},
+                  {
+                    'label': e.key,
+                    'reason': e.value,
+                    'detail': unavailableDetails[e.key] ?? '',
+                  },
               ],
             });
           case '/api/adventure/command':
@@ -1627,6 +1638,99 @@ void main() {
     await tester.tap(find.text('宣言').last);
     await _settle(tester, 30);
     expect([for (final d in server.declares) d['label']], [label, reward]);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('クエストの納品の窓は、全文を囲みで、持っている数を下に出し、行動の宣言と呼ぶ', (tester) async {
+    const full = '【納品クエスト】良依頼\n【依頼内容】《花霊の残痕》×5個の納品。\n「珍しいお客さんだねぇ。」';
+    const held = '【今持っている数】《花霊の残痕》×7（所有品・必要な数は5）';
+    final server = _Server()
+      ..choices = [
+        _oneShot('クエスト納品・良依頼', preview: '戦士：クエスト納品・良依頼\n$held', detail: full),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('良依頼'), 200);
+    await tester.pump();
+    await tester.tap(find.text('良依頼'));
+    await _settle(tester, 20);
+    expect(_card(full), findsOneWidget);
+    expect(find.text('戦士：クエスト納品・良依頼\n$held'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+    expect(find.text('スキルを宣言します'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('納品するものを選ぶあいだも、クエストの全文と持っている数を出す', (tester) async {
+    const full = '【納品クエスト】孤児院への寄付\n「ねえ、今日はどんなごはん？」';
+    const title = '納品するものを選択してください（1/3個目）。\n【今持っている数】合計3';
+    final server = _Server()..choices = [_oneShot('クエスト納品・寄付', recipe: true)];
+    server.onDeclare = (body) => body['materials'] == null
+        ? {
+            'status': 'need',
+            'need': {
+              'kind': 'material',
+              'title': title,
+              'choices': [
+                {'value': 'パン', 'label': 'パン（☆3・残り2個）'},
+                {'value': '粥', 'label': '粥（☆3・残り1個）'},
+              ],
+              'detail': full,
+            },
+          }
+        : {
+            'status': 'confirm',
+            'message': '戦士：クエスト納品・寄付\n【納品するもの】《パン》×1',
+            'detail': full,
+            'once': true,
+          };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('寄付'), 200);
+    await tester.pump();
+    await tester.tap(find.text('寄付'));
+    await _settle(tester, 20);
+    expect(_card(full), findsOneWidget);
+    expect(find.text('>> $title'), findsOneWidget);
+    await tester.tap(find.text('パン（☆3・残り2個）'));
+    await _settle(tester, 20);
+    expect(_card(full), findsOneWidget);
+    expect(find.textContaining('【納品するもの】《パン》×1'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('今は納品できないクエストも、全文を窓で読める', (tester) async {
+    const label = 'クエスト納品・薬草狩り';
+    const reason = '納品するものが足りません。\n【今持っている数】《薬草》×1（所有品・必要な数は3）';
+    final server = _Server()
+      ..unavailable = {label: reason, 'クエスト納品・古い依頼': '達成できません。'}
+      ..unavailableDetails = {label: '【納品クエスト】薬草狩り'};
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text(reason), 200);
+    await tester.pump();
+    // 全文の届いていないものには、ボタンを出さない
+    expect(find.text('クエストの全文を見る'), findsOneWidget);
+    await tester.ensureVisible(find.text('クエストの全文を見る'));
+    await tester.pump();
+    await tester.tap(find.text('クエストの全文を見る'));
+    await _settle(tester, 20);
+    expect(find.text('今は宣言できません'), findsOneWidget);
+    expect(_card('【納品クエスト】薬草狩り'), findsOneWidget);
+    await tester.tap(find.text('閉じる').last);
+    await _settle(tester, 20);
+    expect(find.text('今は宣言できません'), findsNothing);
+    expect(server.declares, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
   });
