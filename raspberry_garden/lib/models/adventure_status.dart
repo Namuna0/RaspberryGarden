@@ -616,20 +616,6 @@ List<(String, String)> blockedDeliveries(Map<String, String> unavailable) => [
       (e.key.substring(questDeliveryPrefix.length), e.value),
 ];
 
-/// [delivery]（「クエスト納品・名前」）で達成したクエストの、まだ選んでいない特別報酬。納品でなければ空。
-List<AdventureChoice> questRewardsFor(
-  List<BattleChoice> choices,
-  String delivery,
-) {
-  if (!delivery.startsWith(questDeliveryPrefix)) return const [];
-  final head = 'クエスト報酬・${delivery.substring(questDeliveryPrefix.length)}・';
-  return [
-    for (final c in choices)
-      if (c.label.startsWith(head))
-        AdventureChoice(value: c.value, title: c.label.substring(head.length)),
-  ];
-}
-
 /// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。
 /// 施設の名前の無い区画の行き先は、Bot がエリアの名前で出すので、[area] を渡せばその名前でも探す。
 AdventureChoice? travelChoiceFor(

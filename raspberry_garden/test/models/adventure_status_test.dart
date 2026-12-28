@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raspberry_garden/api/adventure_api.dart';
 import 'package:raspberry_garden/models/adventure_status.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 
@@ -33,7 +34,35 @@ void main() {
     expect(group.choices.single.title, '夢・見る人');
   });
 
-  test('クエストの納品と特別報酬は、まとまりを分けて出し、達成したクエストの特別報酬を選べる', () {
+  test('クエストの特別報酬は、達成したクエストのものだけを選べる', () {
+    const choices = AdventureChoices(
+      choices: [
+        AdventureDeclaration(
+          label: 'クエスト報酬・夢・見る人・《堕落の種》×1獲得',
+          service: 'questClaim',
+          quest: '夢・見る人',
+        ),
+        AdventureDeclaration(
+          label: 'クエスト報酬・夢・何もなし。',
+          service: 'questClaim',
+          quest: '夢',
+        ),
+        AdventureDeclaration(
+          label: 'クエスト納品・夢',
+          service: 'questDeliver',
+          quest: '夢',
+        ),
+      ],
+    );
+    expect(
+      [for (final c in choices.rewardsOf('夢・見る人')) (c.value, c.title)],
+      [('クエスト報酬・夢・見る人・《堕落の種》×1獲得', '《堕落の種》×1獲得')],
+    );
+    expect(choices.rewardsOf('夢').single.title, '何もなし。');
+    expect(choices.rewardsOf('別の依頼'), isEmpty);
+  });
+
+  test('クエストの納品と特別報酬は、まとまりを分けて出す', () {
     const choices = [
       BattleChoice(value: '1', label: 'クエスト納品・夢・見る人'),
       BattleChoice(value: '2', label: 'クエスト報酬・夢・見る人・《堕落の種》×1獲得'),
@@ -46,14 +75,6 @@ void main() {
         (AdventureChoiceKind.quest, 'クエスト報酬'),
       ],
     );
-    expect(
-      [
-        for (final c in questRewardsFor(choices, 'クエスト納品・夢・見る人'))
-          (c.value, c.title),
-      ],
-      [('2', '《堕落の種》×1獲得')],
-    );
-    expect(questRewardsFor(choices, '進行・探索'), isEmpty);
     expect(
       blockedDeliveries(const {'クエスト納品・夢・見る人': '足りません', '購入・市場・薬': '料金'}),
       [('夢・見る人', '足りません')],

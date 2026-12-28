@@ -141,6 +141,16 @@ class AdventureChoices {
   final List<FoodSet> foodSets;
   final int? gatherLeft;
   final int gatherLimit;
+
+  /// クエスト [quest] の、まだ選んでいない特別報酬。
+  List<AdventureChoice> rewardsOf(String quest) => [
+    for (final c in choices)
+      if (c.service == 'questClaim' && c.quest == quest)
+        AdventureChoice(
+          value: c.label,
+          title: c.label.replaceFirst('クエスト報酬・$quest・', ''),
+        ),
+  ];
 }
 
 /// 1日の採取回数の上限（通常5回）。サーバーが上限を返さないときに使う。
@@ -164,6 +174,8 @@ class AdventureDeclaration {
     this.kind = 'skill',
     this.books = const [],
     this.service = '',
+    this.maxQuantity = 1,
+    this.quest = '',
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -189,6 +201,8 @@ class AdventureDeclaration {
         recipe: json['recipe'] == true,
         kind: json['kind']?.toString() ?? 'skill',
         service: json['service']?.toString() ?? '',
+        maxQuantity: (json['maxQuantity'] as num?)?.toInt() ?? 1,
+        quest: json['quest']?.toString() ?? '',
         books: [for (final b in json['books'] as List<dynamic>? ?? []) '$b'],
       );
 
@@ -197,6 +211,12 @@ class AdventureDeclaration {
 
   /// エリアの行動の中身の種類（shop なら、買う数を選べる）。
   final String service;
+
+  /// まとめて宣言できる数（クエストの受注。1なら聞かない）。
+  final int maxQuantity;
+
+  /// クエストの宣言なら、その名前。
+  final String quest;
 
   /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
   final bool oneShot;
@@ -301,7 +321,7 @@ class AdventureDeclareRequest {
   bool? chooseRoll;
   int? rollPick;
 
-  /// 購入する数（購入だけ。省略は1）。
+  /// 購入する数・受注する数（省略は1）。
   int? quantity;
 
   /// 選んだレシピ書（製作だけ）。
@@ -340,7 +360,7 @@ class AdventureDeclareRequest {
         chooseRoll = answer.values.firstOrNull == 'choose';
       case 'rollPick':
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
-      case 'quantity':
+      case 'quantity' || 'questCount':
         quantity = int.tryParse(answer.values.firstOrNull ?? '');
       case 'recipeBook':
         book = answer.values.firstOrNull;

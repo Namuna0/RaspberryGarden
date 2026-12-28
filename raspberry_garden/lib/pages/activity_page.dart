@@ -405,7 +405,7 @@ class _QuestTile extends StatelessWidget {
       shape: const Border(),
       iconColor: AppColors.raspberry,
       title: Text(
-        quest.name,
+        quest.count > 1 ? '${quest.name} ×${quest.count}' : quest.name,
         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
       ),
       subtitle: Text(

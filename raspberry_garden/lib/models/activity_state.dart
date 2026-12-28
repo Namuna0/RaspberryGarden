@@ -41,6 +41,7 @@ class AcceptedQuest {
     this.place = '',
     this.acceptedAt = '',
     this.text = '',
+    this.count = 1,
   });
 
   factory AcceptedQuest.fromJson(Map<String, dynamic> json) => AcceptedQuest(
@@ -51,6 +52,7 @@ class AcceptedQuest {
     ].join('・'),
     acceptedAt: json['acceptedAt']?.toString() ?? '',
     text: json['text']?.toString() ?? '',
+    count: (json['count'] as num?)?.toInt() ?? 1,
   );
 
   final String name;
@@ -61,6 +63,9 @@ class AcceptedQuest {
 
   /// 依頼内容・報酬など。クエストのデータが無ければ空。
   final String text;
+
+  /// 受注中の数（同じクエストをまとめて受注したとき）。
+  final int count;
 }
 
 /// 特殊ステートの文章の、今日の残り回数（宿・クエスト・採取。無いものは飛ばす）。

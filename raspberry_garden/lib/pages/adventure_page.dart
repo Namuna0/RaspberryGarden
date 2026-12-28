@@ -465,6 +465,7 @@ class _AdventurePageState extends State<AdventurePage>
       'option' => '使用方法',
       'rollMode' => '判定方法',
       'quantity' => '購入する数',
+      'questCount' => '受注する数',
       'recipe' => 'レシピ',
       'material' => '素材',
       'gatherCount' => '採取する回数',
@@ -614,6 +615,21 @@ class _AdventurePageState extends State<AdventurePage>
           )) {
         return;
       }
+      // クエストの受注は、まとめて受注する数を先に聞く
+      if (info.maxQuantity > 1 &&
+          !await ask(
+            AdventureNeed(
+              kind: 'questCount',
+              title:
+                  '《${info.quest}》を受注する数を選択してください。\nまとめて受注しても、達成は1個ずつです（討伐する数なども、受注した数だけ必要です）。',
+              choices: [
+                for (var c = 1; c <= info.maxQuantity; c++)
+                  AdventureNeedChoice(value: '$c', label: '$c個'),
+              ],
+            ),
+          )) {
+        return;
+      }
       if (info.number &&
           !await ask(
             const AdventureNeed(
@@ -718,7 +734,7 @@ class _AdventurePageState extends State<AdventurePage>
           : AdventureResult.combine(results, stopped: stopped),
       reuse: quick,
     );
-    await _pickQuestReward(label);
+    if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
   }
 
   /// 今は納品できないクエストの全文。届いていなければ空。
@@ -745,13 +761,13 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   /// 納品で「1つ選べる特別報酬」が出たら、続けて選んでもらう。閉じても、あとで「宣言できること」から選べる。
-  Future<void> _pickQuestReward(String delivered) async {
+  Future<void> _pickQuestReward(String quest) async {
     final choices = _choices;
     if (!mounted || choices == null || (_status?.battle ?? false)) return;
-    final rewards = questRewardsFor(_asChoices(choices), delivered);
+    final rewards = choices.rewardsOf(quest);
     if (rewards.isEmpty) return;
     final chosen = await _pickFacilityChoice(
-      delivered.substring(questDeliveryPrefix.length),
+      quest,
       '特別報酬を1つ選択',
       'quest',
       rewards,
