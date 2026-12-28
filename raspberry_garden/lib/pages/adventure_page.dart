@@ -14,6 +14,7 @@ import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/adventure/food_set_sheet.dart';
 import '../widgets/adventure/log_slide_page.dart';
+import '../widgets/adventure/sale_sheet.dart';
 import '../widgets/battle/battle_controls.dart';
 import 'battle_page.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -735,6 +736,56 @@ class _AdventurePageState extends State<AdventurePage>
       reuse: quick,
     );
     if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
+  }
+
+  /// 所有品を売る：売れるものと値段を読み、売るものと数を窓で選んでから、確認して1回で宣言する。
+  Future<void> _sell() async {
+    if (_declaring || _processing || localPrompt != null) return;
+    setState(() => _declaring = true);
+    AdventureDeclareOutcome? done;
+    try {
+      final offer = await widget.session.adventure.sale(
+        me: widget.session.userId,
+      );
+      if (!mounted) return;
+      if (offer.message.isNotEmpty) {
+        _notice(offer.message);
+        return;
+      }
+      final sales = await showSaleSheet(
+        context,
+        offer,
+        onInfo: (sheetContext, name) => showCreationDetail(
+          sheetContext,
+          name,
+          widget.session.database.text,
+        ),
+      );
+      if (sales == null || !mounted) return;
+      final request = AdventureDeclareRequest(offer.label)..sales = sales;
+      final confirm = await _previewDeclaration(request);
+      if (confirm == null || !mounted) return;
+      final answer = await askLocal(
+        LocalPrompt(
+          text: confirm.message,
+          kind: 'declaration',
+          area: true,
+          buttons: const [
+            BattlePromptButton(label: '売る', command: '?y', style: 'success'),
+            cancelButton,
+          ],
+        ),
+      );
+      if (answer != '?y' || !mounted) return;
+      done = await _submitDeclaration(request);
+    } catch (e) {
+      debugPrint('adventure sale error: $e');
+      if (mounted) _notice(failureText('所有品を読み込めませんでした', e));
+    } finally {
+      _endLocal();
+      if (mounted) setState(() => _declaring = false);
+    }
+    if (done != null && mounted) await _showResult(done.result);
   }
 
   /// 今は納品できないクエストの全文。届いていなければ空。
@@ -1657,6 +1708,10 @@ class _AdventurePageState extends State<AdventurePage>
               onInfo: _showActionInfo,
             ),
           ],
+          if (area.town) ...[
+            const SizedBox(height: 14),
+            _SaleCard(busy: busy, onSell: locked ? null : _sell),
+          ],
           if (!status.battle) ...[
             const SizedBox(height: 14),
             _DeclarationCard(
@@ -2038,6 +2093,44 @@ class _CommonShopCard extends StatelessWidget {
               onInfo: (action) => onInfo(f, action),
             ),
           ],
+      ],
+    ),
+  );
+}
+
+/// 所有品の販売（町エリアなら何処でも）。ボタンで、売るものを選ぶ窓を開く。
+class _SaleCard extends StatelessWidget {
+  const _SaleCard({required this.busy, required this.onSell});
+
+  final bool busy;
+  final VoidCallback? onSell;
+
+  @override
+  Widget build(BuildContext context) => AreaCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle(icon: Icons.balance_rounded, title: '所有品の販売'),
+        const SizedBox(height: 4),
+        Text(
+          '町エリアなら何処でも、価値と同じ値段で売れます。',
+          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('sell-button'),
+          onPressed: busy ? null : onSell,
+          icon: const Icon(Icons.balance_rounded, size: 18),
+          label: const Text('所有品を売る'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.ink,
+            backgroundColor: Colors.white,
+            side: BorderSide(color: AppColors.blush),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+        ),
       ],
     ),
   );

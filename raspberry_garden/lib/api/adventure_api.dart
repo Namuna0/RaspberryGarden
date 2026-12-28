@@ -1,5 +1,6 @@
 import '../models/adventure_status.dart';
 import '../models/discord_message.dart';
+import '../models/sale.dart';
 import 'api_client.dart';
 
 /// 冒険の画面の読み書き。宣言の操作は、現在地のエリアのチャンネルで処理される。
@@ -52,6 +53,16 @@ class AdventureApi {
       ],
     );
   }
+
+  /// 今いる町で売れる所有品と、その値段（読むだけ）。
+  Future<SaleOffer> sale({required String me}) async => SaleOffer.fromJson(
+    await _api.get(
+          '/api/adventure/sale',
+          query: {'me': me},
+          timeout: const Duration(seconds: 90),
+        )
+        as Map<String, dynamic>,
+  );
 
   /// 1回で宣言する。処理はサーバーだけで済み、結果（処理結果の行）がそのまま返る。
   /// 入力が足りなければ need、アプリではまだ1回で宣言できないものは stepwise が返る。
@@ -333,6 +344,9 @@ class AdventureDeclareRequest {
   /// 選んだ素材（製作だけ。先頭から順）。
   List<String>? materials;
 
+  /// 売るもの（所有品の名前 → 数。販売だけ）。
+  Map<String, int>? sales;
+
   /// true なら宣言せず、確認に出す文章だけを受け取る。
   bool? preview;
 
@@ -389,6 +403,7 @@ class AdventureDeclareRequest {
     'book': ?book,
     'recipe': ?recipe,
     'materials': ?materials,
+    'sales': ?sales,
     'preview': ?preview,
   };
 }

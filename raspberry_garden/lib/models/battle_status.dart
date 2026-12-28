@@ -347,6 +347,7 @@ class BattlePrompt {
     final at = first.indexOf('：');
     final name = at < 0 ? first : first.substring(at + 1);
     if (name.startsWith('購入・')) return '購入します';
+    if (name.startsWith('販売・')) return '販売します';
     if (area) return '行動を宣言します';
     const actions = [
       '宿泊',

@@ -148,6 +148,9 @@ class _Server {
   List<Map<String, Object?>> choices = _choices();
   List<Map<String, Object?>>? foodSets;
 
+  /// 町で売れる所有品（/api/adventure/sale）。
+  Map<String, Object?> sale = {'label': '販売・所有品', 'goods': <Object>[]};
+
   /// 今日の採取の残り回数（null なら数えていない）。
   int? gatherLeft;
   Map<String, String> unavailable = {};
@@ -222,6 +225,8 @@ class _Server {
                   },
               ],
             });
+          case '/api/adventure/sale':
+            return _json(sale);
           case '/api/adventure/command':
             final post = jsonDecode(req.body) as Map<String, dynamic>;
             final command = post['message'] as String;
@@ -1249,6 +1254,8 @@ void main() {
     expect(server.choiceReads, 1);
     final note = find.textContaining('読み込めませんでした。右上から読み直せます。\n理由：');
     await tester.scrollUntilVisible(note, 200);
+    // 送り終わった位置を画面に反映してから、見出しのボタンを押す
+    await tester.pump();
 
     server.choicesStatus = 200;
     await tester.tap(find.byTooltip('読み直す'));
@@ -1656,6 +1663,94 @@ void main() {
     await tester.tap(find.text('宣言').last);
     await _settle(tester, 30);
     expect([for (final d in server.declares) d['label']], [label, reward]);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('町では、所有品から売るものと数を選び、確認してから1回で宣言する', (tester) async {
+    final server = _Server()
+      ..sale = {
+        'label': '販売・所有品',
+        'message': '',
+        'note': '',
+        'maxKinds': 30,
+        'goods': [
+          {
+            'name': 'ダガー',
+            'list': '装備',
+            'held': 2,
+            'equipped': 1,
+            'price': 24,
+            'unit': 1,
+            'factor': 1,
+            'max': 1,
+            'reason': '',
+          },
+          {
+            'name': 'ラズベリー',
+            'list': '素材',
+            'held': 8,
+            'price': 1,
+            'unit': 3,
+            'factor': 1,
+            'max': 6,
+            'reason': '',
+          },
+          {
+            'name': '精霊石',
+            'list': '貴重品',
+            'held': 1,
+            'max': 0,
+            'reason': '価値が設定されていません。',
+          },
+        ],
+      }
+      ..onDeclare = (body) => body['preview'] == true
+          ? {'status': 'confirm', 'message': 'ゾルファ：販売・所有品\n【受け取るジルダ】25ジルダ'}
+          : {
+              'status': 'done',
+              'log': ['ゾルファ：25ジルダ獲得'],
+              'records': ['?coin 25'],
+              'resultId': '7',
+            };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('sell-button')),
+      200,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sell-button')));
+    await _settle(tester, 20);
+    expect(find.text('24ジルダ・所有2・装備中1'), findsOneWidget);
+    expect(find.text('3個で1ジルダ・所有8'), findsOneWidget);
+    // 売れないものは、開くと理由が分かる
+    expect(find.textContaining('価値が設定されていません。'), findsNothing);
+    await tester.tap(find.text('売れないもの（1）'));
+    await tester.pump();
+    expect(find.textContaining('価値が設定されていません。'), findsOneWidget);
+    // まとめ売りは3個ずつ増える。装備は、装備中の分を残す
+    Finder inTile(String name, Finder what) =>
+        find.descendant(of: find.byKey(ValueKey('sale-$name')), matching: what);
+    await tester.tap(inTile('ラズベリー', find.byTooltip('増やす')));
+    await tester.tap(inTile('ダガー', find.text('全部')));
+    await tester.pump();
+    expect(inTile('ラズベリー', find.text('3')), findsOneWidget);
+    expect(find.textContaining('25ジルダ'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '売る'));
+    await _settle(tester, 20);
+    expect(find.text('販売します'), findsOneWidget);
+    expect(server.declares.single['preview'], true);
+    await tester.tap(find.text('売る').last);
+    await _settle(tester, 20);
+    expect(server.declares.last, {
+      'appUserId': server.declares.last['appUserId'],
+      'label': '販売・所有品',
+      'sales': {'ダガー': 1, 'ラズベリー': 3},
+    });
+    expect(find.textContaining('25ジルダ獲得'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
   });
