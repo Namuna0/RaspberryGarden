@@ -1928,6 +1928,60 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('施設の「交換」は、選べないものの理由も並べ、回数を聞いてからまとめて交換する', (tester) async {
+    const label = '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）';
+    const reason = 'ジルダが足りません（2ジルダ必要・所持金0ジルダ）。';
+    final server = _Server()
+      ..choices = [_oneShot(label, service: 'shop')]
+      ..unavailable = {'交換・港・フィファナ霊貨×3（2ジルダ）': reason};
+    final area = server.adventure['area'] as Map<String, dynamic>;
+    area['facilities'] = [
+      {
+        'name': '港',
+        'actions': ['交換'],
+        'details': [
+          {
+            'name': '交換',
+            'kind': 'shop',
+            'text': '《ジルダ銅貨》×2：《フィファナ霊貨》×3',
+            'destinations': <Object?>[],
+          },
+        ],
+      },
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('交換'), 200);
+    await tester.pump();
+    await tester.tap(find.text('交換'));
+    await _settle(tester, 10);
+    final sheet = find.byType(BottomSheet);
+    Finder inSheet(String text) =>
+        find.descendant(of: sheet, matching: find.text(text));
+    expect(inSheet('港・交換'), findsOneWidget);
+    expect(inSheet('3 個の《フィファナ霊貨》'), findsOneWidget);
+    expect(inSheet('フィファナ霊貨×3'), findsOneWidget);
+    expect(inSheet(reason), findsOneWidget);
+
+    await tester.tap(inSheet('ジルダ銅貨×2'));
+    await _settle(tester, 10);
+    expect(find.textContaining('交換する回数を入力してください'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '2');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester, 10);
+    expect(find.text('交換します'), findsOneWidget);
+    expect(find.textContaining('交換する回数：2'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.last['label'], label);
+    expect(server.declares.last['quantity'], 2);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('進行ロールの前に市場の「購入」を押すと、理由と「進行ロールを宣言する」を出し、手動の入力は勧めない', (
     tester,
   ) async {

@@ -465,7 +465,7 @@ class _AdventurePageState extends State<AdventurePage>
       'dish' => '〈${need.category}〉',
       'option' => '使用方法',
       'rollMode' => '判定方法',
-      'quantity' => '購入する数',
+      'quantity' => need.title.startsWith('交換') ? '交換する回数' : '購入する数',
       'questCount' => '受注する数',
       'recipe' => 'レシピ',
       'material' => '素材',
@@ -606,12 +606,14 @@ class _AdventurePageState extends State<AdventurePage>
           picks.add(_pickText(need, answer));
         }
       }
-      // 購入は、買う数を先に聞く（料金と入手する数を掛けて、1回で買う）
+      // 購入・交換は、数を先に聞く（料金と入手する数を掛けて、1回で行う）
       if ((info.service == 'shop' || isPurchaseLabel(label)) &&
           !await ask(
-            const AdventureNeed(
+            AdventureNeed(
               kind: 'quantity',
-              title: '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
+              title: isExchangeLabel(label)
+                  ? '交換する回数を入力してください（1〜$maxPurchaseQuantity）。'
+                  : '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
             ),
           )) {
         return;
@@ -1338,9 +1340,9 @@ class _AdventurePageState extends State<AdventurePage>
         ...status.area.commonShop,
       ].where((f) => f.name == facility).firstOrNull;
       final service = place?.serviceOf(action) ?? '';
-      // クエストは、今は受注できないものも理由をつけて一覧に出す
+      // クエストと交換は、今は宣言できないものも理由をつけて一覧に出す
       final blocked = [
-        if (service == 'quest')
+        if (service == 'quest' || isExchangeAction(action))
           for (final c in choicesForFacility(
             [
               for (final label in (_choices?.unavailable ?? const {}).keys)
@@ -1449,11 +1451,14 @@ class _AdventurePageState extends State<AdventurePage>
       builder: (sheetContext) => _FacilityChoiceSheet(
         title: '$facility・$action',
         choices: choices,
+        note: isExchangeAction(action)
+            ? '受け取るものを選んでください。黄色の札は、代わりに渡すものです。'
+            : '',
         blocked: blocked,
         color: color,
-        icon: icon,
+        icon: isExchangeAction(action) ? Icons.swap_horiz_rounded : icon,
         onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
-        // 購入の品は、データの詳細を見られる
+        // 購入・交換の品は、データの詳細を見られる
         onInfo: service == 'shop'
             ? (choice) => showCreationDetail(
                 sheetContext,
@@ -2554,46 +2559,27 @@ class _ChoiceTile extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  choice.title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      choice.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    if (choice.paysItem) ...[
+                      const SizedBox(height: 4),
+                      _PriceTag(choice: choice),
+                    ],
+                  ],
                 ),
               ),
-              if (choice.price != null) ...[
+              if (choice.price != null && !choice.paysItem) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3D6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.toll_rounded,
-                        size: 13,
-                        color: Color(0xFFD9A021),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '${choice.price} ${choice.unit}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFB07A12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _PriceTag(choice: choice),
               ],
               if (onInfo != null)
                 IconButton(
@@ -2612,6 +2598,39 @@ class _ChoiceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 手段の料金の札。アイテムで払う対価は名前が長いので、折り返せるようにする。
+class _PriceTag extends StatelessWidget {
+  const _PriceTag({required this.choice});
+
+  final AdventureChoice choice;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF3D6),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.toll_rounded, size: 13, color: Color(0xFFD9A021)),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            '${choice.price} ${choice.unit}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFFB07A12),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// ほかの人の宣言の途中。宣言した人が離れて止まったときのために、だれでも閉じられる。
@@ -2789,6 +2808,7 @@ IconData facilityActionIcon(String action, [String service = '']) {
   if (action.contains('宿泊')) return Icons.bed_rounded;
   if (action.contains('購入')) return Icons.shopping_bag_rounded;
   if (action.contains('売却')) return Icons.sell_rounded;
+  if (isExchangeAction(action)) return Icons.swap_horiz_rounded;
   if (action.contains('食')) return Icons.restaurant_rounded;
   if (action.contains('治療') || action.contains('回復')) {
     return Icons.healing_rounded;
@@ -3002,10 +3022,14 @@ class _FacilityChoiceSheet extends StatelessWidget {
     required this.icon,
     required this.onChoose,
     this.onInfo,
+    this.note = '',
     this.blocked = const [],
   });
 
   final String title;
+
+  /// 選び方の説明（交換など）。無ければ出さない。
+  final String note;
   final List<AdventureChoice> choices;
 
   /// 今は選べないもの（名前と理由）。選べるもののあとに並べる。
@@ -3014,7 +3038,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
   final IconData icon;
   final ValueChanged<AdventureChoice> onChoose;
 
-  /// 詳細を見る（購入の品）。無ければ詳細のボタンを出さない。
+  /// 詳細を見る（購入・交換の品）。無ければ詳細のボタンを出さない。
   final ValueChanged<AdventureChoice>? onInfo;
 
   @override
@@ -3031,6 +3055,15 @@ class _FacilityChoiceSheet extends StatelessWidget {
         children: [
           SectionTitle(icon: icon, title: title, color: color),
           const SizedBox(height: 8),
+          if (note.isNotEmpty)
+            Text(
+              note,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                color: AppColors.inkSoft,
+              ),
+            ),
           Flexible(
             child: ListView(
               shrinkWrap: true,

@@ -437,6 +437,9 @@ class AdventureChoice {
   /// 料金の通貨（ジルダのほかは、所有品のアイテムで払う。フィファナは《フィファナ霊貨》）。
   /// アイテムで払う対価は「個の《鳥肉》」。
   final String unit;
+
+  /// 《》で書かれたアイテムを渡して払うか。
+  bool get paysItem => price != null && unit.endsWith('》');
 }
 
 /// 同じ種類・同じ施設の手段をまとめたもの。
@@ -486,6 +489,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         AdventureChoiceKind.shop,
         parts[1],
         parts.sublist(2).join('・'),
+      ),
+      // 「交換・港・フィファナ霊貨×3」は、その施設のまとまりに「フィファナ霊貨×3に交換」で出す
+      '交換' when parts.length >= 3 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        '${parts.sublist(2).join('・')}に交換',
       ),
       '進行' when parts.length >= 2 => (
         AdventureChoiceKind.progress,
@@ -845,6 +854,13 @@ const maxPurchaseQuantity = 99;
 
 /// 宣言の一覧の名前が購入か（「購入・市場・ポーション×1（6ジルダ）」）。
 bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
+
+/// 施設の行動が交換か（渡すアイテムと受け取るアイテムを選ぶ。購入と違い、どちら向きにも交換できる）。
+bool isExchangeAction(String action) => action.contains('交換');
+
+/// 宣言の一覧の名前が交換か（「交換・港・フィファナ霊貨×3（2ジルダ）」）。
+bool isExchangeLabel(String label) =>
+    isExchangeAction(label.trim().split('・').first);
 
 /// 購入する数として受け付けられるか（1〜[maxPurchaseQuantity] の整数）。
 bool isPurchaseQuantity(String text) {

@@ -536,6 +536,22 @@ void main() {
     );
   });
 
+  test('交換は、その施設のまとまりに出し、渡すアイテムと見出しを分ける', () {
+    const choices = [
+      BattleChoice(value: '1', label: '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）'),
+      BattleChoice(value: '2', label: '交換・港・フィファナ霊貨×3（2ジルダ）'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '港'));
+    expect(
+      [for (final c in group.choices) (c.title, c.price, c.paysItem)],
+      [('ジルダ銅貨×2に交換', 3, true), ('フィファナ霊貨×3に交換', 2, false)],
+    );
+    expect(isExchangeLabel(choices.first.label), isTrue);
+    expect(isExchangeLabel('購入・交換所・ポーション×1（2ジルダ）'), isFalse);
+    expect(BattlePrompt.declarationHeading('ゾルファ：交換・港・タイ×1'), '交換します');
+  });
+
   test('購入する数は 1〜99 の整数、名前から ×N を外す', () {
     expect(isPurchaseLabel('購入・ポーション×1'), isTrue);
     expect(isPurchaseLabel('宿泊・宿屋'), isFalse);

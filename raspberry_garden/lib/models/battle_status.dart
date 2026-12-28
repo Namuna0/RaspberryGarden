@@ -333,7 +333,7 @@ class BattlePrompt {
 
   bool get multi => maxSelections > 1;
 
-  /// 宣言の確認の見出し。購入・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
+  /// 宣言の確認の見出し。購入・交換・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
   /// 手元の窓は、エリアの行動か（[area]）が分かっている。Bot の案内は文章だけなので、
   /// 1行目（「キャラクター名：行動の名前」）の名前の頭で見分ける。
   static final _facilityLabel = RegExp(
@@ -348,6 +348,7 @@ class BattlePrompt {
     final name = at < 0 ? first : first.substring(at + 1);
     if (name.startsWith('購入・')) return '購入します';
     if (name.startsWith('販売・')) return '販売します';
+    if (name.startsWith('交換・')) return '交換します';
     if (area) return '行動を宣言します';
     const actions = [
       '宿泊',
