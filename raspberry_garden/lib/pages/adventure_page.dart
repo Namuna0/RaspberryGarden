@@ -600,6 +600,7 @@ class _AdventurePageState extends State<AdventurePage>
               for (final c in counts)
                 AdventureNeedChoice(value: '$c', label: '$c回'),
             ],
+            detail: info.held,
           );
           final answer = await _askNeed(need);
           if (answer == null || !mounted) return;
@@ -679,10 +680,13 @@ class _AdventurePageState extends State<AdventurePage>
         return;
       }
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
-      // 購入・交換は、選んだ数での確認の文章（今持っている数と予定の数・料金の合計）を受け取る
+      // 支払いのあるものは、選んだ内容での確認の文章（今持っている数と予定の数・料金の合計）を受け取る
       var (preview, detail) = (info.preview, info.detail);
-      if (info.recipe || trade) {
+      final paid = trade || info.held.isNotEmpty || info.dishes.isNotEmpty;
+      if (info.recipe || paid) {
+        if (times > 1) request.times = times;
         final confirm = await _previewDeclaration(request);
+        request.times = null;
         if (confirm == null || !mounted) return;
         (preview, detail) = (confirm.message, confirm.detail);
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
@@ -702,7 +706,8 @@ class _AdventurePageState extends State<AdventurePage>
           if (times > 1) picks.add(_pickText(need, answer));
         }
       }
-      if (!quick) {
+      // 支払いがあれば、続けての採取でも確認を出す（支払う前に、必ず今の数と予定の数を見せる）
+      if (!quick || paid) {
         // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
         final local = LocalPrompt(
           text: [preview.isEmpty ? label : preview, ...picks].join('\n'),
@@ -893,7 +898,7 @@ class _AdventurePageState extends State<AdventurePage>
       _showingResult = false;
       _endLocal();
     }
-    // 施設のボタンからの宣言の途中でも続けられるように、ここから同じ採取を宣言する（確認は出さない）
+    // 施設のボタンからの宣言の途中でも続けられるように、ここから同じ採取を宣言する（確認は、支払いがあるときだけ出す）
     if (again && mounted && gather != null) {
       _autoConfirm = true;
       await _declare(gather, quick: true);

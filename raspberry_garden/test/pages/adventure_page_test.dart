@@ -560,6 +560,70 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('支払いのある宿泊・採取は、今の所持金と予定の所持金をサーバーに数えてもらい、続けての採取でも確認を出す', (
+    tester,
+  ) async {
+    const inn = '宿泊・酒場宿（6ジルダ）';
+    const gather = '採取・聖堂・共用井戸';
+    const held = '【今持っている数】\n【所持金】432ジルダ';
+    String counts(Object? times) =>
+        '【今持っている数 → 予定の数${times == null ? '' : '（$times回分）'}】\n【所持金】432ジルダ → …';
+    final server = _Server()
+      ..gatherLeft = 5
+      ..choices = [
+        _oneShot(inn, service: 'recovery', preview: '古い文章', held: held),
+        _oneShot(gather, service: 'gathering', preview: '古い文章', held: held),
+      ]
+      ..onDeclare = (body) => body['preview'] == true
+          ? {
+              'status': 'confirm',
+              'message': '戦士：${body['label']}\n${counts(body['times'])}',
+            }
+          : {
+              'status': 'done',
+              'log': ['処理しました'],
+            };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('宿泊'), 200);
+    await tester.pump();
+    await tester.tap(find.text('宿泊'));
+    await _settle(tester, 10);
+    expect(_card('戦士：$inn\n${counts(null)}'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(server.declares.single['preview'], isTrue);
+
+    final well = find.textContaining('共用井戸');
+    await tester.scrollUntilVisible(well, 200);
+    await tester.pump();
+    await tester.tap(well.first);
+    await _settle(tester, 10);
+    // 続ける回数を選ぶ窓にも、今の所持金を出す
+    expect(_card(held), findsOneWidget);
+    await tester.tap(find.text('3回'));
+    await _settle(tester, 10);
+    expect(server.declares.last['times'], 3);
+    expect(_card('戦士：$gather\n${counts(3)}\n採取する回数：3回'), findsOneWidget);
+    server.declares.clear();
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 40);
+    expect(server.declares, hasLength(3));
+    expect(server.declares.any((d) => d.containsKey('times')), isFalse);
+
+    // 「続けて採取する」でも、支払う前に確認を出す
+    server.declares.clear();
+    await tester.tap(find.text('続けて採取する'));
+    await _settle(tester, 20);
+    expect(server.declares.single['preview'], isTrue);
+    expect(_card('戦士：$gather\n${counts(null)}'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('今の Bot には、確認を手元の窓で済ませて1回で宣言し、取消は送らない', (tester) async {
     final server = _Server()
       ..choices = [_oneShot('宿泊・酒場宿（50ジルダ）', preview: 'ゾルファ：宿泊・酒場宿\n対象：ゾルファ')];

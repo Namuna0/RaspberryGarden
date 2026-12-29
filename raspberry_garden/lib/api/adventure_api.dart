@@ -249,7 +249,7 @@ class AdventureDeclaration {
   /// 適用された交換のレート。交換でなければ null。
   final ExchangeRate? rate;
 
-  /// 購入・交換で入手するものと支払うものの、今持っている数（数を選ぶ窓に出す）。購入・交換でなければ空。
+  /// 支払うもの（購入・交換なら入手するものも）の、今持っている数（数を選ぶ窓に出す）。支払いが無ければ空。
   final String held;
 
   /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
@@ -358,6 +358,9 @@ class AdventureDeclareRequest {
   /// 購入する数・受注する数（省略は1）。
   int? quantity;
 
+  /// 続けて宣言する回数（[preview] だけ。確認に出す予定の数を、その回数分にする）。
+  int? times;
+
   /// 選んだレシピ書（製作だけ）。
   String? book;
 
@@ -423,6 +426,7 @@ class AdventureDeclareRequest {
     'chooseRoll': ?chooseRoll,
     'rollPick': ?rollPick,
     'quantity': ?quantity,
+    'times': ?times,
     'book': ?book,
     'recipe': ?recipe,
     'materials': ?materials,
