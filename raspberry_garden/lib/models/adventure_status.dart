@@ -560,8 +560,8 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         '特殊行動',
         parts.sublist(1).join('・'),
       ),
-      // 受注は施設のボタンから宣言する。納品・特別報酬の選択・放棄は、ここにまとめる
-      'クエスト納品' || 'クエスト報酬' || 'クエスト放棄' when parts.length >= 2 => (
+      // 受注は施設のボタンから宣言する。納品・達成（討伐などの報酬の受け取り）・特別報酬の選択・放棄は、ここにまとめる
+      'クエスト納品' || 'クエスト達成' || 'クエスト報酬' || 'クエスト放棄' when parts.length >= 2 => (
         AdventureChoiceKind.quest,
         parts.first,
         parts.sublist(1).join('・'),
@@ -626,14 +626,15 @@ String progressBlockedReason(
       '';
 }
 
-/// クエストの納品の宣言の頭（「クエスト納品・名前」）。
-const questDeliveryPrefix = 'クエスト納品・';
+/// まだ報酬を受け取れない受注中のクエスト。label は宣言の名前（「クエスト納品・名前」「クエスト達成・名前」）。
+typedef BlockedQuest = ({String label, String name, String reason});
 
-/// 今は納品できない受注中のクエスト（名前と理由）。[unavailable] は Bot が送った、宣言できない理由。
-List<(String, String)> blockedDeliveries(Map<String, String> unavailable) => [
+/// まだ報酬を受け取れない（納品できない）受注中のクエスト。[unavailable] は Bot が送った、宣言できない理由。
+List<BlockedQuest> blockedQuests(Map<String, String> unavailable) => [
   for (final e in unavailable.entries)
-    if (e.key.startsWith(questDeliveryPrefix))
-      (e.key.substring(questDeliveryPrefix.length), e.value),
+    for (final head in const ['クエスト納品・', 'クエスト達成・'])
+      if (e.key.startsWith(head))
+        (label: e.key, name: e.key.substring(head.length), reason: e.value),
 ];
 
 /// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。

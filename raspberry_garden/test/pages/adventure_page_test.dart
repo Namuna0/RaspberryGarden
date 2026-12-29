@@ -2063,18 +2063,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('今は納品できないクエストも、全文を窓で読める', (tester) async {
-    const label = 'クエスト納品・薬草狩り';
-    const reason = '納品するものが足りません。\n【今持っている数】《薬草》×1（所有品・必要な数は3）';
+  testWidgets('まだ報酬を受け取れないクエストも、全文を窓で読める', (tester) async {
+    const label = 'クエスト達成・スライム退治';
+    const reason = 'まだ達成していません。\n《スライム》の撃破 1/2\n報酬を受け取る場所：「村」か「町」';
     final server = _Server()
       ..unavailable = {label: reason, 'クエスト納品・古い依頼': '達成できません。'}
-      ..unavailableDetails = {label: '【納品クエスト】薬草狩り'};
+      ..unavailableDetails = {label: '【討伐クエスト】スライム退治'};
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
     );
     await _settle(tester, 10);
     await tester.scrollUntilVisible(find.text(reason), 200);
     await tester.pump();
+    expect(find.text('まだ報酬を受け取れないクエスト'), findsOneWidget);
+    expect(find.text('スライム退治'), findsOneWidget);
     // 全文の届いていないものには、ボタンを出さない
     expect(find.text('クエストの全文を見る'), findsOneWidget);
     await tester.ensureVisible(find.text('クエストの全文を見る'));
@@ -2082,7 +2084,7 @@ void main() {
     await tester.tap(find.text('クエストの全文を見る'));
     await _settle(tester, 20);
     expect(find.text('今は宣言できません'), findsOneWidget);
-    expect(_card('【納品クエスト】薬草狩り'), findsOneWidget);
+    expect(_card('【討伐クエスト】スライム退治'), findsOneWidget);
     await tester.tap(find.text('閉じる').last);
     await _settle(tester, 20);
     expect(find.text('今は宣言できません'), findsNothing);

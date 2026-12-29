@@ -147,6 +147,8 @@ void main() {
                     'done': [2, 1].take(count).toList(),
                   },
                 ],
+                'reward': '1個を達成しました。「アルゼーペン」にいるとき、冒険ページで報酬を受け取れます。',
+                'ready': true,
                 'abandon': label,
               },
               {
@@ -161,6 +163,7 @@ void main() {
                     'detail': '《グリーンペゴアナ》×5',
                   },
                 ],
+                'reward': '納品する場所：「アルゼーペン」',
               },
             ],
           }),
@@ -195,6 +198,10 @@ void main() {
         expect(find.bySemanticsLabel('$bar $value'), findsOneWidget);
       }
       expect(find.text('《グリーンペゴアナ》×5'), findsOneWidget);
+      // 報酬を受け取れる場所。達成したものには、しるしを付ける
+      expect(find.text('納品する場所：「アルゼーペン」'), findsOneWidget);
+      expect(find.textContaining('1個を達成しました。「アルゼーペン」に'), findsOneWidget);
+      expect(find.byIcon(Icons.redeem_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
       semantics.dispose();
     });

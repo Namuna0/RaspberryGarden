@@ -94,6 +94,8 @@ class AcceptedQuest {
     this.count = 1,
     this.progress = const [],
     this.note = '',
+    this.reward = '',
+    this.ready = false,
     this.abandon = '',
   });
 
@@ -111,6 +113,8 @@ class AcceptedQuest {
         if (p is Map<String, dynamic>) QuestProgress.fromJson(p),
     ],
     note: json['note']?.toString() ?? '',
+    reward: json['reward']?.toString() ?? '',
+    ready: json['ready'] == true,
     abandon: json['abandon']?.toString() ?? '',
   );
 
@@ -126,11 +130,17 @@ class AcceptedQuest {
   /// 受注中の数（同じクエストをまとめて受注したとき）。
   final int count;
 
-  /// 進み具合（討伐した数・納品するものの数）。数えられない依頼なら空。
+  /// 進み具合（討伐した数・移動した道順・納品するものの数）。数えられない依頼なら空。
   final List<QuestProgress> progress;
 
   /// 自動では数えていない依頼内容があることの知らせ。無ければ空。
   final String note;
+
+  /// 報酬を受け取れる（納品する）場所と、達成したことの知らせ。届いていなければ空。
+  final String reward;
+
+  /// 達成していて、報酬を受け取れるものがあるか。
+  final bool ready;
 
   /// 1個放棄する宣言の名前（宣言できることの一覧の名前）。
   final String abandon;

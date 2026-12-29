@@ -67,17 +67,26 @@ void main() {
       BattleChoice(value: '1', label: 'クエスト納品・夢・見る人'),
       BattleChoice(value: '2', label: 'クエスト報酬・夢・見る人・《堕落の種》×1獲得'),
       BattleChoice(value: '3', label: 'クエスト報酬・別の依頼・何もなし。'),
+      BattleChoice(value: '4', label: 'クエスト達成・退治 ×2'),
     ];
     expect(
       [for (final g in groupAdventureChoices(choices)) (g.kind, g.title)],
       [
         (AdventureChoiceKind.quest, 'クエスト納品'),
         (AdventureChoiceKind.quest, 'クエスト報酬'),
+        (AdventureChoiceKind.quest, 'クエスト達成'),
       ],
     );
     expect(
-      blockedDeliveries(const {'クエスト納品・夢・見る人': '足りません', '購入・市場・薬': '料金'}),
-      [('夢・見る人', '足りません')],
+      blockedQuests(const {
+        'クエスト納品・夢・見る人': '足りません',
+        '購入・市場・薬': '料金',
+        'クエスト達成・退治': 'まだ',
+      }),
+      [
+        (label: 'クエスト納品・夢・見る人', name: '夢・見る人', reason: '足りません'),
+        (label: 'クエスト達成・退治', name: '退治', reason: 'まだ'),
+      ],
     );
   });
 
@@ -525,6 +534,7 @@ void main() {
     expect(BattlePrompt.declarationHeading('ゾルファ：宿泊・宿屋'), '行動を宣言します');
     expect(BattlePrompt.declarationHeading('ゾルファ：リファインドスラッシュ'), 'スキルを宣言します');
     expect(BattlePrompt.declarationHeading('ゾルファ：クエスト納品・良依頼'), '行動を宣言します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：クエスト達成・退治'), '行動を宣言します');
     // 名前で見分けられない行動も、エリアの行動と分かっていればスキルとは呼ばない
     expect(
       BattlePrompt.declarationHeading('ゾルファ：掲示板・村・良依頼', area: true),

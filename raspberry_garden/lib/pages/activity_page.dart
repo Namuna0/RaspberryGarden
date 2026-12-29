@@ -314,7 +314,7 @@ class _ActivityPageState extends State<ActivityPage> {
                   const SizedBox(height: 8),
                 ],
                 Text(
-                  'クエストを押すと、全文の確認と放棄ができます。\n納品は、冒険ページの「宣言できること」から宣言します。',
+                  'クエストを押すと、全文の確認と放棄ができます。\n納品と報酬の受け取りは、冒険ページの「宣言できること」から宣言します。',
                   style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                 ),
               ],

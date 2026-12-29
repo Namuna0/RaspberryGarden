@@ -858,19 +858,19 @@ class _AdventurePageState extends State<AdventurePage>
     if (done != null && mounted) await _showResult(done.result);
   }
 
-  /// 今は納品できないクエストの全文。届いていなければ空。
-  String _blockedDetail(String name) =>
-      _choices?.unavailableDetails['$questDeliveryPrefix$name'] ?? '';
+  /// まだ報酬を受け取れないクエストの全文（[label] は宣言の名前）。届いていなければ空。
+  String _blockedDetail(String label) =>
+      _choices?.unavailableDetails[label] ?? '';
 
-  /// 今は納品できないクエストの全文と、納品できない理由（今持っている数など）を窓で見せる。
-  Future<void> _showBlockedDelivery(String name) async {
-    final detail = _blockedDetail(name);
+  /// まだ報酬を受け取れないクエストの全文と、その理由（今持っている数・進み具合など）を窓で見せる。
+  Future<void> _showBlockedQuest(String label) async {
+    final detail = _blockedDetail(label);
     if (detail.isEmpty || _processing || _declaring || localPrompt != null) {
       return;
     }
     await askLocal(
       LocalPrompt(
-        text: _choices?.unavailable['$questDeliveryPrefix$name'] ?? '',
+        text: _choices?.unavailable[label] ?? '',
         kind: 'blocked',
         detail: detail,
         buttons: const [
@@ -1808,10 +1808,10 @@ class _AdventurePageState extends State<AdventurePage>
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
               onFoodSets: locked ? null : _openFoodSets,
               onSell: locked ? null : _sell,
-              blocked: blockedDeliveries(_choices?.unavailable ?? const {}),
-              onBlocked: (name) => _blockedDetail(name).isEmpty
+              blocked: blockedQuests(_choices?.unavailable ?? const {}),
+              onBlocked: (label) => _blockedDetail(label).isEmpty
                   ? null
-                  : () => _showBlockedDelivery(name),
+                  : () => _showBlockedQuest(label),
               progressBlocked: _choices == null
                   ? ''
                   : progressBlockedReason(
@@ -1977,11 +1977,11 @@ class _DeclarationCard extends StatelessWidget {
   /// 所有品を売る窓を開く（町エリアだけ）。
   final VoidCallback? onSell;
 
-  /// 今は納品できない受注中のクエスト（名前と理由）。
-  final List<(String, String)> blocked;
+  /// まだ報酬を受け取れない（納品できない）受注中のクエスト。
+  final List<BlockedQuest> blocked;
 
-  /// 今は納品できないクエスト（名前）の全文を窓で見せる。全文が届いていなければ null。
-  final VoidCallback? Function(String name) onBlocked;
+  /// まだ報酬を受け取れないクエスト（宣言の名前）の全文を窓で見せる。全文が届いていなければ null。
+  final VoidCallback? Function(String label) onBlocked;
 
   /// 進行ロールを今は振れない理由（達成済みなど。振れる・進行ロールが無いなら空）。
   final String progressBlocked;
@@ -2105,18 +2105,18 @@ class _DeclarationCard extends StatelessWidget {
           if (blocked.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(
-              '今は納品できないクエスト',
+              'まだ報酬を受け取れないクエスト',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
                 color: AppColors.ink,
               ),
             ),
-            for (final (name, reason) in blocked)
+            for (final q in blocked)
               _BlockedChoice(
-                name: name,
-                reason: reason,
-                onTap: onBlocked(name),
+                name: q.name,
+                reason: q.reason,
+                onTap: onBlocked(q.label),
               ),
           ],
         ],

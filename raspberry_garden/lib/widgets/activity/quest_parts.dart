@@ -67,7 +67,7 @@ class QuestTile extends StatelessWidget {
   );
 }
 
-/// クエストの進み具合（討伐した数・納品するものの数）。数えていない依頼内容があれば、そのことも書く。
+/// クエストの進み具合（討伐した数・納品するものの数）と、報酬を受け取れる場所。数えていない依頼内容があれば、そのことも書く。
 class QuestProgressView extends StatelessWidget {
   const QuestProgressView({super.key, required this.quest});
 
@@ -105,9 +105,51 @@ class QuestProgressView extends StatelessWidget {
           const SizedBox(height: 6),
           Text(quest.note, style: soft),
         ],
+        if (quest.reward.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          if (quest.ready)
+            _ReadyNote(text: quest.reward)
+          else
+            Text(quest.reward, style: soft),
+        ],
       ],
     );
   }
+}
+
+/// 達成していて、報酬を受け取れることの知らせ。
+class _ReadyNote extends StatelessWidget {
+  const _ReadyNote({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: BoxDecoration(
+      color: AppColors.blush.withValues(alpha: .45),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AppColors.raspberry.withValues(alpha: .45)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.redeem_rounded, size: 18, color: AppColors.raspberry),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 「1個目 ━━━── 1/2」。そろったら、しるしを付ける。
