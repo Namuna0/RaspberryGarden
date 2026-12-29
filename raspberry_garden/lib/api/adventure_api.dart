@@ -400,7 +400,7 @@ class AdventureDeclareRequest {
         chooseRoll = answer.values.firstOrNull == 'choose';
       case 'rollPick':
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
-      case 'quantity' || 'questCount':
+      case 'quantity':
         quantity = int.tryParse(answer.values.firstOrNull ?? '');
       case 'recipeBook':
         book = answer.values.firstOrNull;

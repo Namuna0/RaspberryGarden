@@ -180,17 +180,19 @@ class _ChoiceChip extends StatelessWidget {
   }
 }
 
-/// 続けて宣言する回数を選ぶ欄（宣言の確認の窓の中。選んだ回数に色を付ける）。
+/// 続けて宣言する回数や、まとめて受注する数を選ぶ欄（宣言の確認の窓の中。選んだものに色を付ける）。
 class BattleCountPanel extends StatelessWidget {
   const BattleCountPanel({
     super.key,
     required this.label,
+    this.unit = '回',
     required this.count,
     required this.maxCount,
     required this.onSend,
   });
 
   final String label;
+  final String unit;
   final int count;
   final int maxCount;
 
@@ -218,7 +220,7 @@ class BattleCountPanel extends StatelessWidget {
             children: [
               for (var n = 1; n <= maxCount; n++)
                 _ChoiceChip(
-                  label: '$n回',
+                  label: '$n$unit',
                   selected: n == count,
                   onTap: () => onSend('?count $n'),
                 ),

@@ -481,7 +481,6 @@ class _AdventurePageState extends State<AdventurePage>
       'option' => '使用方法',
       'rollMode' => '判定方法',
       'quantity' => need.title.startsWith('交換') ? '交換する回数' : '購入する数',
-      'questCount' => '受注する数',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -653,21 +652,6 @@ class _AdventurePageState extends State<AdventurePage>
           )) {
         return;
       }
-      // クエストの受注は、まとめて受注する数を先に聞く
-      if (info.maxQuantity > 1 &&
-          !await ask(
-            AdventureNeed(
-              kind: 'questCount',
-              title:
-                  '《${info.quest}》を受注する数を選択してください。\nまとめて受注しても、達成は1個ずつです（討伐する数なども、受注した数だけ必要です）。',
-              choices: [
-                for (var c = 1; c <= info.maxQuantity; c++)
-                  AdventureNeedChoice(value: '$c', label: '$c個'),
-              ],
-            ),
-          )) {
-        return;
-      }
       if (info.number &&
           !await ask(
             const AdventureNeed(
@@ -718,12 +702,14 @@ class _AdventurePageState extends State<AdventurePage>
         (preview, detail) = (confirm.message, confirm.detail);
         once = confirm.once;
       }
-      // 採取・製作は、続けて宣言する回数を、確認の窓の中で選べる（何の宣言かを見てから決められるように、先には聞かない）
+      // 採取・製作は続けて宣言する回数を、クエストはまとめて受注する数を、確認の窓の中で選べる
+      // （何の宣言かを見てから決められるように、先には聞かない）
       // （食事セット効果は、レシピ書のものも1日に1回なので、出さない）
-      final (countLabel, maxCount) = quick || once
-          ? ('', 1)
+      final bundle = info.maxQuantity > 1;
+      final (countLabel, countUnit, maxCount) = quick || (once && !bundle)
+          ? ('', '回', 1)
           : _countOf(label, info);
-      var times = 1;
+      var (count, times) = (1, 1);
       // 支払いがあれば、続けての採取でも確認を出す（支払う前に、必ず今の数と予定の数を見せる）
       while (!quick || paid) {
         // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
@@ -734,7 +720,8 @@ class _AdventurePageState extends State<AdventurePage>
             detail: detail,
             area: info.area,
             countLabel: countLabel,
-            count: times,
+            countUnit: countUnit,
+            count: count,
             maxCount: maxCount,
             buttons: const [
               BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
@@ -744,12 +731,18 @@ class _AdventurePageState extends State<AdventurePage>
         );
         if (!mounted) return;
         if (reply == '?y') break;
-        final count = readPromptCount(reply);
-        if (count == null) {
+        final picked = readPromptCount(reply);
+        if (picked == null) {
           _cancelled = reply == '?n';
           return;
         }
-        if (count == times) continue;
+        if (picked == count) continue;
+        count = picked;
+        if (bundle) {
+          // まとめて受注する数は、1回の宣言で送る
+          request.quantity = count;
+          continue;
+        }
         times = count;
         if (!paid) continue;
         // 支払いがあれば、予定の数をその回数分に直す
@@ -796,19 +789,23 @@ class _AdventurePageState extends State<AdventurePage>
     if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
   }
 
-  /// 続けて宣言できる回数の、窓に出す見出しと上限（採取・製作。ほかは1回だけ）。
-  (String, int) _countOf(String label, AdventureDeclaration info) {
+  /// 確認の窓の中で選ぶ数の、見出し・単位・上限（採取・製作の回数と、クエストを受注する数。ほかは1回だけ）。
+  (String, String, int) _countOf(String label, AdventureDeclaration info) {
     if (isGatheringLabel(label)) {
       final left = _choices?.gatherLeft;
       final limit = _choices?.gatherLimit ?? defaultGatherLimit;
       return (
         left == null ? '続けて採取する回数' : '続けて採取する回数（今日の残り$left/$limit回）',
+        '回',
         maxGatherCount(left, limit),
       );
     }
+    if (info.maxQuantity > 1) {
+      return ('受注する数（達成は1個ずつです。討伐する数なども、受注した数だけ必要です）', '個', info.maxQuantity);
+    }
     return info.recipe
-        ? ('続けて製作する回数（SPや素材が足りなくなったら、そこで止まります）', maxCraftCount)
-        : ('', 1);
+        ? ('続けて製作する回数（SPや素材が足りなくなったら、そこで止まります）', '回', maxCraftCount)
+        : ('', '回', 1);
   }
 
   /// 所有品を売る：売れるものと値段を読み、売るものと数を窓で選んでから、確認して1回で宣言する。

@@ -1941,7 +1941,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('クエストの受注は、まとめて受注する数を先に聞く', (tester) async {
+  testWidgets('クエストの受注は、まとめて受注する数を、宣言の確認の窓の中で選ぶ', (tester) async {
     const label = 'クエスト受注・蔓に覆われた家・良依頼';
     final server = _Server();
     server.adventure = {
@@ -1977,14 +1977,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('クエスト受注'));
     await _settle(tester, 20);
-    // 今受注できる数（サーバーが返した数）までを選ぶ
-    expect(find.textContaining('《良依頼》を受注する数を選択してください。'), findsOneWidget);
+    // 先に数は聞かず、何の宣言かを見せて、今受注できる数（サーバーが返した数）までを窓の中で選ぶ
+    expect(_card('【依頼内容】5個の納品'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+    expect(find.textContaining('受注する数（達成は1個ずつです'), findsOneWidget);
     expect(find.text('1個'), findsOneWidget);
     expect(find.text('3個'), findsNothing);
     await tester.tap(find.text('2個'));
     await _settle(tester, 20);
-    expect(_card('【依頼内容】5個の納品\n受注する数：2個'), findsOneWidget);
-    expect(find.text('行動を宣言します'), findsOneWidget);
+    expect(_card('【依頼内容】5個の納品'), findsOneWidget);
+    expect(server.declares, isEmpty);
     await tester.tap(find.text('宣言').last);
     await _settle(tester, 20);
     expect(server.declares.single['quantity'], 2);

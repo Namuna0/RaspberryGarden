@@ -253,6 +253,7 @@ class BattlePrompt {
     this.detail = '',
     this.area = false,
     this.countLabel = '',
+    this.countUnit = '回',
     this.count = 1,
     this.maxCount = 1,
     this.title = '',
@@ -335,8 +336,9 @@ class BattlePrompt {
   /// エリア・施設の行動の宣言か（スキルではないので、見出しを変える）。
   final bool area;
 
-  /// 続けて宣言する回数（採取・製作）。[maxCount] が2以上なら、宣言の確認の窓の中で選べる（押すと「?count 回数」）。
+  /// 続けて宣言する回数（採取・製作）や、まとめて受注する数（クエスト）。[countUnit] は数の単位。[maxCount] が2以上なら、宣言の確認の窓の中で選べる（押すと「?count 回数」）。
   final String countLabel;
+  final String countUnit;
   final int count;
   final int maxCount;
 

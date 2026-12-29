@@ -203,6 +203,7 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                             const SizedBox(height: 10),
                             BattleCountPanel(
                               label: prompt.countLabel,
+                              unit: prompt.countUnit,
                               count: prompt.count,
                               maxCount: prompt.maxCount,
                               onSend: widget.onAnswer,
