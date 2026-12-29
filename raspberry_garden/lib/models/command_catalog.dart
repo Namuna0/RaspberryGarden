@@ -318,7 +318,12 @@ final chatCommandCatalog = <CommandCategory>[
     _typed('メモを設定', '?set memo', 'メモを設定する', '?set memo [自由設定]'),
   ]),
   CommandCategory('別のキャラクター', [
-    _plain('別のキャラクターのリソースを表示', '?show master res', 'ほかのキャラクターのリソースを表示する'),
+    _typed(
+      '別のキャラクターのリソースを表示',
+      '?show master res',
+      'ほかのキャラクターのリソースを表示する',
+      '?show master res [キャラクター名]',
+    ),
     _typed(
       '別のキャラクターのHPを更新',
       '?master hp',
