@@ -131,8 +131,6 @@ class _AdventurePageState extends State<AdventurePage>
   /// 宣言の入力や確認の窓で「取消」を押したか（スキルなどの一覧から選んでいれば、一覧に戻る）。
   bool _cancelled = false;
 
-  /// もう見せた（または、画面を開く前からあった）宣言の結果の番号。新しい結果が届いたら、結果の窓で見せる。
-  String? _seenResultId;
   bool _resultSeeded = false;
 
   /// 結果の窓を出しているあいだ。
@@ -228,7 +226,7 @@ class _AdventurePageState extends State<AdventurePage>
       // 画面を開く前からあった結果は、見せない
       if (!_resultSeeded) {
         _resultSeeded = true;
-        _seenResultId = status.result?.id;
+        widget.session.seenResultId = status.result?.id;
       }
       if (_answeredKey != null && status.prompt?.key != _answeredKey) {
         _answeredKey = null;
@@ -1027,7 +1025,7 @@ class _AdventurePageState extends State<AdventurePage>
   /// ほかの窓を出しているあいだ・操作を送っているあいだは、終わってから見せる。
   Future<void> _showNewResult() async {
     final result = _status?.result;
-    if (result == null || result.id == _seenResultId) return;
+    if (result == null || result.id == widget.session.seenResultId) return;
     if (!mounted ||
         !widget.active ||
         _showingResult ||
@@ -1036,7 +1034,7 @@ class _AdventurePageState extends State<AdventurePage>
         _sheetPrompt != null) {
       return;
     }
-    _seenResultId = result.id;
+    widget.session.seenResultId = result.id;
     await _showResult(result);
   }
 
@@ -1110,7 +1108,8 @@ class _AdventurePageState extends State<AdventurePage>
         switch (outcome.status) {
           case 'done':
             // この結果は、宣言を終えたところで窓に出す（読み直しで届いても、もう一度は出さない）
-            if (outcome.resultId.isNotEmpty) _seenResultId = outcome.resultId;
+            if (outcome.resultId.isNotEmpty)
+              widget.session.seenResultId = outcome.resultId;
             _sending = true;
             try {
               await _refresh(fresh: true);
@@ -1927,8 +1926,10 @@ class _AdventurePageState extends State<AdventurePage>
       for (final (i, c) in choices.choices.indexed)
         // 移動は、施設の行き先から宣言する
         // 食事セット効果は、「セット効果」の入口から宣言する
+        // クエストの放棄は、活動の画面から行う
         if (!covered.contains(c.label) &&
             c.kind != 'mealSet' &&
+            c.service != 'questAbandon' &&
             !(c.area && c.label.startsWith('移動・')))
           all[i],
     ];
@@ -3051,8 +3052,8 @@ class _FacilityTile extends StatelessWidget {
               _FacilityActionButton(
                 action: a,
                 icon: facilityActionIcon(a, facility.serviceOf(a)),
-                declarable: facility.declares(a),
-                // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
+                declarable: facility.offers(a),
+                // 行き先を選ぶ行動と、宣言の一覧に無い行動は、説明の窓を開く（読むだけなので、いつでも押せる）
                 onTap: facility.declares(a)
                     ? (onDeclare == null ? null : () => onDeclare!(a))
                     : () => onInfo(a),
@@ -3073,7 +3074,7 @@ class _FacilityTile extends StatelessWidget {
   );
 }
 
-/// 施設の行動のボタン。宣言できるものは苺色。宣言の一覧に無いものは白で、押すと説明と行き先が開く。長い名前は折り返す。
+/// 施設の行動のボタン。宣言できるもの（行き先も）は苺色。宣言の一覧に無いものは白で、押すと説明が開く。長い名前は折り返す。
 class _FacilityActionButton extends StatelessWidget {
   const _FacilityActionButton({
     required this.action,
@@ -3085,7 +3086,7 @@ class _FacilityActionButton extends StatelessWidget {
   final String action;
   final IconData icon;
 
-  /// 宣言の一覧から宣言できる行動か（false は、説明と行き先を開く）。
+  /// 押した先で宣言できる行動か（false は、説明を開くだけ）。
   final bool declarable;
   final VoidCallback? onTap;
 

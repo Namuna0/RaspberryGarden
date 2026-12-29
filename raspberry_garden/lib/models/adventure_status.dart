@@ -319,6 +319,12 @@ class AdventureFacility {
     return service.isNotEmpty && service != 'travel';
   }
 
+  /// 押した先で宣言できる行動か（施設のボタンの色を決める）。
+  /// 行き先も、開いた窓で行き先を選ぶと移動を宣言するので、ほかの宣言と同じ色にする。
+  bool offers(String action) =>
+      serviceOf(action).isNotEmpty ||
+      (detailOf(action)?.destinations.isNotEmpty ?? false);
+
   /// 行き先を選ぶ行動か。
   bool travels(String action) =>
       serviceOf(action) == 'travel' || isTravelAction(action);

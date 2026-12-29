@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../models/activity_state.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
+import '../widgets/activity/quest_parts.dart';
 import '../widgets/character/character_login_form.dart';
+import '../widgets/character/sheet_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
 
 /// 活動の画面。今日の残り回数（宿・クエスト・採取）と、行動不能・最後に訪れた町を出す。
-/// 表示だけで、回数は宣言の処理が既存のコマンド（?inn・?quest・?gather）で記録する。
+/// 受注中のクエストは、進み具合を出し、押すと全文を見て放棄できる。
+/// 回数は表示だけで、宣言の処理が既存のコマンド（?inn・?quest・?gather）で記録する。
 class ActivityPage extends StatefulWidget {
   const ActivityPage({
     super.key,
@@ -37,6 +41,9 @@ class _ActivityPageState extends State<ActivityPage> {
   bool _needsLogin = false;
   String? _error;
   bool _loading = false;
+
+  /// クエストの放棄を送っているあいだ。
+  bool _abandoning = false;
 
   @override
   void initState() {
@@ -103,6 +110,72 @@ class _ActivityPageState extends State<ActivityPage> {
       debugPrint('accepted quests load error: $e');
       return (quests: const <AcceptedQuest>[], message: '受注中のクエストを読めませんでした');
     }
+  }
+
+  /// クエストの窓（全文と進み具合）を開く。放棄を選んで確かめたら、1個放棄する。
+  Future<void> _openQuest(AcceptedQuest quest) async {
+    final abandon = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => QuestSheet(
+        quest: quest,
+        onAbandon: quest.abandon.isEmpty
+            ? null
+            : () async {
+                final ok = await confirmAction(
+                  sheet,
+                  title: '《${quest.name}》を放棄する',
+                  body: [
+                    if (quest.count > 1) '受注中の${quest.count}個のうち、1個を放棄します。',
+                    'このクエストの進行状況は失われます。',
+                  ].join('\n'),
+                  action: '放棄する',
+                  color: AppColors.danger,
+                );
+                if (ok && sheet.mounted) Navigator.of(sheet).pop(true);
+              },
+      ),
+    );
+    if (abandon == true && mounted) await _abandon(quest);
+  }
+
+  /// クエストを1個放棄する。結果は必ず窓で見せてから、読み直す。
+  Future<void> _abandon(AcceptedQuest quest) async {
+    if (_abandoning) return;
+    setState(() => _abandoning = true);
+    final session = widget.session;
+    var ok = false;
+    String message;
+    var records = const <String>[];
+    try {
+      final outcome = await session.adventure.declare(
+        AdventureDeclareRequest(quest.abandon),
+        appUserId: session.userId,
+      );
+      ok = outcome.status == 'done';
+      message = ok ? outcome.log.join('\n') : outcome.message;
+      records = outcome.records;
+      // ここで見せるので、冒険の画面ではもう出さない
+      if (outcome.resultId.isNotEmpty && ok) {
+        session.seenResultId = outcome.resultId;
+      }
+    } on ApiException catch (e) {
+      message = e.message;
+    } catch (e) {
+      debugPrint('quest abandon error: $e');
+      message = '送信できませんでした。放棄できたかは、受注中のクエストを読み直して確かめてください。';
+    }
+    if (!mounted) return;
+    setState(() => _abandoning = false);
+    await showRunResult(
+      context,
+      title: 'クエストの放棄',
+      ok: ok,
+      message: message,
+      record: records.join('\n\n'),
+    );
+    if (mounted) await _load();
   }
 
   @override
@@ -233,10 +306,15 @@ class _ActivityPageState extends State<ActivityPage> {
                   style: TextStyle(color: AppColors.inkSoft, height: 1.6),
                 )
               else ...[
-                for (final q in _quests) _QuestTile(quest: q),
-                const SizedBox(height: 8),
+                for (final q in _quests) ...[
+                  QuestTile(
+                    quest: q,
+                    onTap: _abandoning ? null : () => _openQuest(q),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Text(
-                  '納品と放棄は、冒険ページの「宣言できること」から宣言できます',
+                  'クエストを押すと、全文の確認と放棄ができます。\n納品は、冒険ページの「宣言できること」から宣言します。',
                   style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                 ),
               ],
@@ -387,42 +465,6 @@ class _CountTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 受注中のクエスト1つ。押すと、依頼内容や報酬を開く。
-class _QuestTile extends StatelessWidget {
-  const _QuestTile({required this.quest});
-
-  final AcceptedQuest quest;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
-    child: ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsets.only(bottom: 10),
-      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-      shape: const Border(),
-      iconColor: AppColors.raspberry,
-      title: Text(
-        quest.count > 1 ? '${quest.name} ×${quest.count}' : quest.name,
-        style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
-      ),
-      subtitle: Text(
-        [
-          if (quest.place.isNotEmpty) quest.place,
-          if (quest.acceptedAt.isNotEmpty) '受注 ${quest.acceptedAt}',
-        ].join('\n'),
-        style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
-      ),
-      children: [
-        Text(
-          quest.text.isEmpty ? 'このクエストの内容は、まだ登録されていません' : quest.text,
-          style: TextStyle(fontSize: 13, height: 1.6, color: AppColors.ink),
-        ),
-      ],
-    ),
-  );
 }
 
 /// 状態の1行（行動不能・最後に訪れた町）。

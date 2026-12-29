@@ -369,10 +369,12 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         active: active,
         onOpenMenu: _open,
       ),
+      // キャラクター記録のステータスから開く画面
       AppSection.skillLearning => SkillLearningPage(
         session: session,
         active: active,
         onOpenMenu: _open,
+        onBack: () => _show(AppSection.status),
       ),
       AppSection.achievement => AchievementPage(
         session: session,
@@ -430,6 +432,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         ],
         editor: StatusEditor(session),
         showIcon: true,
+        onLearnSkills: () => _show(AppSection.skillLearning),
         showBetaSwitch: true,
         onOpenMenu: _open,
       ),

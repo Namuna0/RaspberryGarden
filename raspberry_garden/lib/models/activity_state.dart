@@ -34,6 +34,56 @@ class ActivityState {
   final String lastTown;
 }
 
+/// クエストの進み具合の1行。
+class QuestProgress {
+  const QuestProgress({
+    required this.label,
+    required this.need,
+    required this.done,
+    this.held = false,
+    this.detail = '',
+  });
+
+  factory QuestProgress.fromJson(Map<String, dynamic> json) => QuestProgress(
+    label: json['label']?.toString() ?? '',
+    need: (json['need'] as num?)?.toInt() ?? 1,
+    done: [
+      for (final d in json['done'] as List<dynamic>? ?? [])
+        (d as num?)?.toInt() ?? 0,
+    ],
+    held: json['held'] == true,
+    detail: json['detail']?.toString() ?? '',
+  );
+
+  final String label;
+
+  /// クエスト1個に要る数。
+  final int need;
+
+  /// 今の数。受注した1個ごとに、先に受注したものから並ぶ（[held] なら、持っている数を1つだけ）。
+  final List<int> done;
+
+  /// 納品するものを持っている数か（減れば戻る）。
+  final bool held;
+
+  /// 内訳や、確かめていない条件。無ければ空。
+  final String detail;
+
+  /// 受注中の [count] 個それぞれの、今の数。持っている数は、先に受注したものから割り当てる。
+  List<int> each(int count) {
+    if (!held) return done;
+    var left = done.isEmpty ? 0 : done.first;
+    return [
+      for (var i = 0; i < count; i++)
+        () {
+          final used = left < need ? left : need;
+          left -= used;
+          return used;
+        }(),
+    ];
+  }
+}
+
 /// 受注中のクエスト1つ。
 class AcceptedQuest {
   const AcceptedQuest({
@@ -42,6 +92,9 @@ class AcceptedQuest {
     this.acceptedAt = '',
     this.text = '',
     this.count = 1,
+    this.progress = const [],
+    this.note = '',
+    this.abandon = '',
   });
 
   factory AcceptedQuest.fromJson(Map<String, dynamic> json) => AcceptedQuest(
@@ -53,6 +106,12 @@ class AcceptedQuest {
     acceptedAt: json['acceptedAt']?.toString() ?? '',
     text: json['text']?.toString() ?? '',
     count: (json['count'] as num?)?.toInt() ?? 1,
+    progress: [
+      for (final p in json['progress'] as List<dynamic>? ?? [])
+        if (p is Map<String, dynamic>) QuestProgress.fromJson(p),
+    ],
+    note: json['note']?.toString() ?? '',
+    abandon: json['abandon']?.toString() ?? '',
   );
 
   final String name;
@@ -61,11 +120,23 @@ class AcceptedQuest {
   final String place;
   final String acceptedAt;
 
-  /// 依頼内容・報酬など。クエストのデータが無ければ空。
+  /// クエストの全文（依頼人の言葉まで）。クエストのデータが無ければ空。
   final String text;
 
   /// 受注中の数（同じクエストをまとめて受注したとき）。
   final int count;
+
+  /// 進み具合（討伐した数・納品するものの数）。数えられない依頼なら空。
+  final List<QuestProgress> progress;
+
+  /// 自動では数えていない依頼内容があることの知らせ。無ければ空。
+  final String note;
+
+  /// 1個放棄する宣言の名前（宣言できることの一覧の名前）。
+  final String abandon;
+
+  /// 「羊皮紙を集めて ×3」
+  String get title => count > 1 ? '$name ×$count' : name;
 }
 
 /// 特殊ステートの文章の、今日の残り回数（宿・クエスト・採取。無いものは飛ばす）。

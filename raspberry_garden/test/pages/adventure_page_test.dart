@@ -1799,6 +1799,8 @@ void main() {
           service: 'questDeliver',
           quest: '良依頼',
         ),
+        // 放棄は活動の画面から行うので、ここには出さない
+        _oneShot('クエスト放棄・やめる依頼', service: 'questAbandon', quest: 'やめる依頼'),
       ]
       ..unavailable = {'クエスト納品・別の依頼': '納品するものが足りません。'};
     server.onDeclare = (body) {
@@ -1827,6 +1829,8 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('納品するものが足りません。'), 200);
     expect(find.text('別の依頼'), findsOneWidget);
+    expect(find.textContaining('やめる依頼', skipOffstage: false), findsNothing);
+    expect(find.textContaining('クエスト放棄', skipOffstage: false), findsNothing);
     await tester.ensureVisible(find.text('良依頼'));
     await tester.pump();
     await tester.tap(find.text('良依頼'));
@@ -2441,6 +2445,8 @@ void main() {
 
     final button = find.text('行き先');
     await tester.scrollUntilVisible(button, 200);
+    // 開いた窓で移動を宣言できるので、ほかの宣言と同じ見た目にする
+    expect(find.byTooltip('行き先を宣言する'), findsOneWidget);
     await tester.tap(button);
     await _settle(tester, 10);
     expect(find.text('ルケルケ島：8ジルダ'), findsOneWidget);

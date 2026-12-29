@@ -15,7 +15,7 @@ import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 import '../widgets/section_bar.dart';
 
-/// 「スキル習得」。決意を消費して、ログイン中のキャラクターがスキルを習得する。
+/// 「スキル習得」（キャラクター記録のステータスから開く）。決意を消費して、ログイン中のキャラクターがスキルを習得する。
 /// 習得条件を満たしているか・消費する決意はサーバーが決め、習得もサーバーが既存の ?add sta と ?det で記録する。
 class SkillLearningPage extends StatefulWidget {
   const SkillLearningPage({
@@ -23,6 +23,7 @@ class SkillLearningPage extends StatefulWidget {
     required this.session,
     this.active = true,
     this.onOpenMenu,
+    this.onBack,
   });
 
   final AppSession session;
@@ -30,6 +31,9 @@ class SkillLearningPage extends StatefulWidget {
   /// 表示されているか。表示に切り替わったときに読み直す。
   final bool active;
   final VoidCallback? onOpenMenu;
+
+  /// キャラクター記録のステータスへ戻る。無ければ、戻るボタンを出さない。
+  final VoidCallback? onBack;
 
   @override
   State<SkillLearningPage> createState() => _SkillLearningPageState();
@@ -152,6 +156,8 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
       title: AppSection.skillLearning.label,
       icon: AppSection.skillLearning.icon,
       onMenu: widget.onOpenMenu,
+      onBack: widget.onBack,
+      backLabel: '${AppSection.status.tabLabel}へ戻る',
     ),
     body: _body(),
   );

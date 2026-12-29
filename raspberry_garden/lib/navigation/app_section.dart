@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 /// メニューに並ぶ画面。並びはメニューの上から下の順。
 /// キャラクター記録の仲間（[statusGroup]）は、メニューにはキャラクター記録だけを出し、その画面の中で選ぶ。
+/// スキル習得は、キャラクター記録のステータスから開く。
 enum AppSection {
   home('ホーム', Icons.home_rounded),
   chat('チャット', Icons.chat_bubble_rounded),
@@ -42,12 +43,13 @@ enum AppSection {
     achievement,
   ];
 
-  /// メニューに出す画面（キャラクター記録の仲間はキャラクター記録だけ）。
+  /// メニューに出す画面（キャラクター記録の中で開く画面は、キャラクター記録だけ）。
   static List<AppSection> get menu => [
     for (final s in values)
-      if (s == status || !statusGroup.contains(s)) s,
+      if (s.menuSection == s) s,
   ];
 
-  /// メニューで選ばれて見える画面（キャラクター記録の仲間はキャラクター記録）。
-  AppSection get menuSection => statusGroup.contains(this) ? status : this;
+  /// メニューで選ばれて見える画面（キャラクター記録の中で開く画面は、キャラクター記録）。
+  AppSection get menuSection =>
+      statusGroup.contains(this) || this == skillLearning ? status : this;
 }
