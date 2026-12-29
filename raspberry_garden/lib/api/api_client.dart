@@ -33,6 +33,9 @@ class ApiException implements Exception {
 String failureText(String head, Object error) =>
     error is ApiException ? '$head: ${error.message}' : head;
 
+/// 送ると、ログイン中のキャラクターが替わる発言か（チャットの ?login）。
+bool isLoginCommand(String message) => message.trimLeft().startsWith('?login');
+
 /// Bot の HTTP API を呼ぶ窓口。接続先と合言葉（X-API-KEY）はここにだけ置く。
 class ApiClient {
   ApiClient({
@@ -66,6 +69,44 @@ class ApiClient {
     (e) => e.key > mark && (_answered[e.value] ?? 0) <= mark,
   );
 
+  /// 宛先ごとの、最後に失敗した要求の番号。そのあと成功すれば消す。
+  final _failed = <String, int>{};
+
+  /// [mark] のあとに送った要求が、どれも返事を受け取り、失敗したままのものも無いか（中身を読み終えているか）。
+  bool readSince(int mark) =>
+      !busySince(mark) && !_failed.values.any((id) => id > mark);
+
+  /// ログイン中のキャラクターが最後に替わったときの印。これより前の [mark] で読んだものは、前のキャラクターのもの。
+  int get switchedAt => _switchedAt;
+  int _switchedAt = 0;
+
+  /// 先に読み始めた GET（宛先 → 送った時刻と返事）。
+  final _prepared = <String, (DateTime, Future<http.Response>)>{};
+  bool _preparing = false;
+
+  /// 先に読んだ返事を取っておく時間。過ぎたら古いので使わず、読み直す。
+  static const _preparedLife = Duration(seconds: 10);
+
+  /// これから要るものを、先に読み始める。[load] の中で頼んだ GET は、送るだけで中身は渡さない。
+  /// あとで同じ GET を頼んだところが、その返事を1回だけ受け取る（もう一度は送らない）。
+  /// 途中で何かを送ったら（POST）、結果が変わるので捨てる。
+  void prepare(void Function() load) {
+    _preparing = true;
+    try {
+      load();
+    } finally {
+      _preparing = false;
+    }
+  }
+
+  /// 先に読み始めた返事を取り出す。無いか、古ければ null。
+  Future<http.Response>? _takePrepared(String target) {
+    final known = _prepared.remove(target);
+    if (known == null) return null;
+    final (at, response) = known;
+    return DateTime.now().difference(at) < _preparedLife ? response : null;
+  }
+
   /// [query] の値は文字列か、同じ名前で繰り返して送る文字列の並び。
   Uri _uri(String path, [Map<String, Object>? query]) {
     final uri = Uri.parse('$baseUrl$path');
@@ -82,9 +123,17 @@ class ApiClient {
     Duration? timeout,
   }) async {
     final uri = _uri(path, query);
+    if (_preparing) {
+      _prepared['$uri'] = (
+        DateTime.now(),
+        _http.get(uri, headers: _headers)..ignore(),
+      );
+      // 返事は、あとで同じ GET を頼んだところが読む
+      return Completer<Object?>().future;
+    }
     final res = await _send(
       '$uri',
-      () => _http.get(uri, headers: _headers),
+      () => _takePrepared('$uri') ?? _http.get(uri, headers: _headers),
       timeout,
     );
     return _decode(res);
@@ -92,21 +141,30 @@ class ApiClient {
 
   /// JSON を POST して、JSON を読んで返す。
   /// [timeout] を渡すと、その要求だけ返事を待つ上限を変える（時間のかかる登録など）。
+  /// [switchesCharacter] は、ログイン中のキャラクターが替わるもの（ログインなど）。
   Future<Object?> post(
     String path,
     Map<String, Object?> body, {
     Duration? timeout,
+    bool switchesCharacter = false,
   }) async {
-    final res = await _send(
-      path,
-      () => _http.post(
-        _uri(path),
-        headers: {..._headers, 'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      ),
-      timeout,
-    );
-    return _decode(res);
+    _prepared.clear();
+    try {
+      final res = await _send(
+        path,
+        () => _http.post(
+          _uri(path),
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        ),
+        timeout,
+      );
+      return _decode(res);
+    } finally {
+      // 返事を待つあいだに先に読み始めたものも、送った結果が入っていないことがある
+      _prepared.clear();
+      if (switchesCharacter) _switchedAt = ++_sent;
+    }
   }
 
   /// 要求を送る。つながらない・返事が来ないときは、利用者に見せてよい文章の ApiException にする
@@ -118,8 +176,11 @@ class ApiClient {
   ]) async {
     final id = ++_sent;
     _waiting[id] = target;
+    var ok = false;
     try {
-      return await request().timeout(wait ?? timeout);
+      final res = await request().timeout(wait ?? timeout);
+      ok = res.statusCode == 200;
+      return res;
     } on TimeoutException {
       throw const ApiException(
         'サーバーからの返事がありません。時間をおいて、もう一度お試しください。',
@@ -131,6 +192,7 @@ class ApiClient {
     } finally {
       _waiting.remove(id);
       if (id > (_answered[target] ?? 0)) _answered[target] = id;
+      ok ? _failed.remove(target) : _failed[target] = id;
     }
   }
 

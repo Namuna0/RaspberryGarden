@@ -106,7 +106,7 @@ class AdventureApi {
     await _api.post('/api/adventure/send', {
       'message': message,
       'appUserId': appUserId,
-    });
+    }, switchesCharacter: isLoginCommand(message));
   }
 
   /// 現在地のエリアのチャンネルの最近の発言（古い順）。

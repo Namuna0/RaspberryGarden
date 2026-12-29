@@ -39,14 +39,16 @@ class CharacterApi {
               'appUserId': appUserId,
               'name': name,
               if (password.isNotEmpty) 'password': password,
-            })
+            }, switchesCharacter: true)
             as Map<String, dynamic>;
     return data['name']?.toString() ?? name;
   }
 
   /// この端末をログアウトする。キャラクターのデータは変わらない。
   Future<void> logout({required String appUserId}) async {
-    await _api.post('/api/character/logout', {'appUserId': appUserId});
+    await _api.post('/api/character/logout', {
+      'appUserId': appUserId,
+    }, switchesCharacter: true);
   }
 
   /// ログイン中のキャラクターに、もうパスワードがあるか。

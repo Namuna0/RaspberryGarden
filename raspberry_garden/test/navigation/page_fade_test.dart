@@ -26,6 +26,7 @@ void main() {
     AppSection initial, {
     bool still = false,
     Future<void> Function()? wait,
+    Future<http.Response> Function(http.Request req)? reply,
   }) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
@@ -40,7 +41,8 @@ void main() {
             api: ApiClient(
               baseUrl: 'https://example.test',
               apiKey: 'KEY',
-              httpClient: MockClient((_) async {
+              httpClient: MockClient((req) async {
+                if (reply != null) return reply(req);
                 await wait?.call();
                 return http.Response.bytes(
                   utf8.encode(jsonEncode({'message': 'ログインしてください。'})),
@@ -303,6 +305,130 @@ void main() {
     await run(tester, 2500);
     expect(veil(tester), isNull);
     reply.complete();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  /// ログイン中の、ごく小さな返事（宛先 → 中身）。
+  Object body(String path, {String text = 'レベル 1'}) => switch (path) {
+    '/api/character/current' => {'loggedIn': true, 'name': 'ゾルファ'},
+    '/api/adventure' => {
+      'name': 'ゾルファ',
+      'area': {'name': 'アルゼーペン', 'town': true},
+      'battle': false,
+      'channel': 'アルゼーペン',
+      'areaChannel': true,
+    },
+    '/api/adventure/choices' => {'choices': <Object>[]},
+    '/api/discord/messages' => <Object>[],
+    _ => {'name': 'ゾルファ', 'text': text},
+  };
+  http.Response json(Object data) =>
+      http.Response.bytes(utf8.encode(jsonEncode(data)), 200);
+
+  testWidgets('絵を重ね始めたときに読み始め、同じものは二度読まない', (tester) async {
+    for (final section in AppSection.menu) {
+      final sent = <String>[];
+      await open(
+        tester,
+        section == AppSection.rules ? AppSection.search : AppSection.rules,
+        reply: (req) async {
+          sent.add(req.url.path);
+          return json(body(req.url.path));
+        },
+      );
+      expect(sent, isEmpty, reason: section.label);
+      select(tester, section);
+      await tester.pump();
+      final early = [...sent];
+      await run(tester, 900);
+      expect(shown(tester), section);
+      expect(
+        sent.toSet().length,
+        sent.length,
+        reason: '${section.label} $sent',
+      );
+      // チャットは、開いてから場所が決まる。ほかは、開いてから読むものを全部、先に読み始める
+      if (section != AppSection.chat) {
+        expect(early.toSet(), sent.toSet(), reason: section.label);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
+  testWidgets('前に読み終えたページは、返事を待たずに前の内容で開き、届いたら替える', (tester) async {
+    var text = '一回目の内容';
+    Completer<void>? wait;
+    await open(
+      tester,
+      AppSection.rules,
+      reply: (req) async {
+        final now = text;
+        await wait?.future;
+        if (req.url.path == '/api/character/login') {
+          return json({'name': 'ルル'});
+        }
+        return json(body(req.url.path, text: now));
+      },
+    );
+    Future<void> go(AppSection section, int ms) async {
+      select(tester, section);
+      await tester.pump();
+      await run(tester, ms);
+    }
+
+    await go(AppSection.status, 1300);
+    expect(veil(tester), isNull);
+    expect(find.textContaining('一回目の内容'), findsOneWidget);
+    await go(AppSection.rules, 1300);
+    expect(shown(tester), AppSection.rules);
+
+    // 返事が来なくても、0.5秒＋0.15秒＋0.5秒で前の内容が見える
+    text = '二回目の内容';
+    wait = Completer<void>();
+    await go(AppSection.status, 1250);
+    expect(shown(tester), AppSection.status);
+    expect(veil(tester), isNull);
+    expect(find.textContaining('一回目の内容'), findsOneWidget);
+    wait.complete();
+    await run(tester, 100);
+    expect(find.textContaining('一回目の内容'), findsNothing);
+    expect(find.textContaining('二回目の内容'), findsOneWidget);
+    wait = null;
+    await go(AppSection.rules, 1300);
+
+    // キャラクターが替わったあとは、前のキャラクターの内容を見せずに待つ
+    final session = tester.widget<AppShell>(find.byType(AppShell)).session;
+    await session.character.login(appUserId: 'U1', name: 'ルル');
+    text = 'ルルの内容';
+    wait = Completer<void>();
+    await go(AppSection.status, 3000);
+    expect(veil(tester), 1);
+    wait.complete();
+    await run(tester, 700);
+    expect(veil(tester), isNull);
+    expect(find.textContaining('ルルの内容'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('前に読めなかったページは、読み終えるまで待つ', (tester) async {
+    Completer<void>? wait;
+    await open(tester, AppSection.rules, wait: () async => wait?.future);
+    select(tester, AppSection.playerRecord);
+    await tester.pump();
+    await run(tester, 1300);
+    expect(veil(tester), isNull);
+    select(tester, AppSection.rules);
+    await tester.pump();
+    await run(tester, 1300);
+    wait = Completer<void>();
+    select(tester, AppSection.playerRecord);
+    await tester.pump();
+    await run(tester, 3000);
+    expect(veil(tester), 1);
+    wait.complete();
+    await run(tester, 700);
+    expect(veil(tester), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
