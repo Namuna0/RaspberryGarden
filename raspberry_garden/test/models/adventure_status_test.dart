@@ -552,6 +552,23 @@ void main() {
     expect(BattlePrompt.declarationHeading('ゾルファ：交換・港・タイ×1'), '交換します');
   });
 
+  test('交換のレートは、同じ理由のものをまとめて出す', () {
+    const elf = ExchangeRate(row: '《銅》×2：《霊貨》×3', basis: '【宣言条件】〈魔法生物〉');
+    const other = ExchangeRate(row: '《卵》×3：《草》×1', basis: '【宣言条件】なし');
+    const more = ExchangeRate(row: '《茸》×2：《綿》×1', basis: '【宣言条件】なし');
+    expect(ExchangeRate.describe(const []), '');
+    expect(
+      ExchangeRate.describe(const [elf, elf]),
+      '【適用レート】\n《銅》×2：《霊貨》×3\n【宣言条件】〈魔法生物〉',
+    );
+    expect(
+      ExchangeRate.describe(const [elf, other, more, other]),
+      '【適用レート】\n《銅》×2：《霊貨》×3\n【宣言条件】〈魔法生物〉\n\n'
+      '【適用レート】\n《卵》×3：《草》×1\n《茸》×2：《綿》×1\n【宣言条件】なし',
+    );
+    expect(ExchangeRate.fromJson(null), isNull);
+  });
+
   test('購入する数は 1〜99 の整数、名前から ×N を外す', () {
     expect(isPurchaseLabel('購入・ポーション×1'), isTrue);
     expect(isPurchaseLabel('宿泊・宿屋'), isFalse);

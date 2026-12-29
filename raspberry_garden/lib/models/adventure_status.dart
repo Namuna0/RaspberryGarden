@@ -855,6 +855,39 @@ const maxPurchaseQuantity = 99;
 /// 宣言の一覧の名前が購入か（「購入・市場・ポーション×1（6ジルダ）」）。
 bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
 
+/// 適用された交換のレート。[row] は両側（「《ジルダ銅貨》×2：《フィファナ霊貨》×3」）、
+/// [basis] はそのレートになった理由（「【宣言条件】…」と「【自身の種族】…」）。
+class ExchangeRate {
+  const ExchangeRate({required this.row, this.basis = ''});
+
+  /// Bot が送ったレート。交換でなければ null。
+  static ExchangeRate? fromJson(Object? json) => json is Map<String, dynamic>
+      ? ExchangeRate(
+          row: json['row']?.toString() ?? '',
+          basis: json['basis']?.toString() ?? '',
+        )
+      : null;
+
+  final String row;
+  final String basis;
+
+  /// 窓に出す文章。同じ理由のレートは、理由を1回だけ書いて並べる。レートが無ければ空。
+  static String describe(Iterable<ExchangeRate> rates) {
+    final byBasis = <String, Set<String>>{};
+    for (final r in rates) {
+      byBasis.putIfAbsent(r.basis, () => {}).add(r.row);
+    }
+    return [
+      for (final MapEntry(key: basis, value: rows) in byBasis.entries)
+        [
+          // 見出しの行の端にはコピーのボタンが重なるので、レートは次の行から書く
+          '【適用レート】\n${rows.join('\n')}',
+          if (basis.isNotEmpty) basis,
+        ].join('\n'),
+    ].join('\n\n');
+  }
+}
+
 /// 施設の行動が交換か（渡すアイテムと受け取るアイテムを選ぶ。購入と違い、どちら向きにも交換できる）。
 bool isExchangeAction(String action) => action.contains('交換');
 

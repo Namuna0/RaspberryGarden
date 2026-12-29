@@ -43,6 +43,11 @@ class AdventureApi {
               (u['detail']?.toString() ?? '').isNotEmpty)
             u['label'].toString(): u['detail'].toString(),
       },
+      unavailableRates: {
+        for (final u in data['unavailable'] as List<dynamic>? ?? [])
+          if (u is Map<String, dynamic> && u['label'] != null)
+            u['label'].toString(): ?ExchangeRate.fromJson(u['rate']),
+      },
       choices: [
         for (final c in data['choices'] as List<dynamic>? ?? [])
           AdventureDeclaration.fromJson(c as Map<String, dynamic>),
@@ -132,6 +137,7 @@ class AdventureLog {
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
 /// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
 /// unavailableDetails は、そのうち中身も読めるもの（一覧の名前 → 納品できないクエストの全文）。
+/// unavailableRates は、そのうち交換に適用されたレート（一覧の名前 → レート）。
 /// foodSets はレシピ不要の食事セット効果の全部（今は選べないものも、理由つきで入る）。
 /// gatherLeft は今日の採取の残り回数（サーバーが数えていなければ null）。gatherLimit は1日の採取回数の上限。
 class AdventureChoices {
@@ -140,6 +146,7 @@ class AdventureChoices {
     this.message = '',
     this.unavailable = const {},
     this.unavailableDetails = const {},
+    this.unavailableRates = const {},
     this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
@@ -149,9 +156,15 @@ class AdventureChoices {
   final String message;
   final Map<String, String> unavailable;
   final Map<String, String> unavailableDetails;
+  final Map<String, ExchangeRate> unavailableRates;
   final List<FoodSet> foodSets;
   final int? gatherLeft;
   final int gatherLimit;
+
+  /// 交換 [label] に適用されたレート（今は宣言できないものも）。交換でなければ null。
+  ExchangeRate? rateOf(String label) =>
+      choices.where((c) => c.label == label).firstOrNull?.rate ??
+      unavailableRates[label];
 
   /// クエスト [quest] の、まだ選んでいない特別報酬。
   List<AdventureChoice> rewardsOf(String quest) => [
@@ -187,6 +200,7 @@ class AdventureDeclaration {
     this.service = '',
     this.maxQuantity = 1,
     this.quest = '',
+    this.rate,
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -214,6 +228,7 @@ class AdventureDeclaration {
         service: json['service']?.toString() ?? '',
         maxQuantity: (json['maxQuantity'] as num?)?.toInt() ?? 1,
         quest: json['quest']?.toString() ?? '',
+        rate: ExchangeRate.fromJson(json['rate']),
         books: [for (final b in json['books'] as List<dynamic>? ?? []) '$b'],
       );
 
@@ -228,6 +243,9 @@ class AdventureDeclaration {
 
   /// クエストの宣言なら、その名前。
   final String quest;
+
+  /// 適用された交換のレート。交換でなければ null。
+  final ExchangeRate? rate;
 
   /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
   final bool oneShot;

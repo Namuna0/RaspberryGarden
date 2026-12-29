@@ -126,6 +126,7 @@ Map<String, Object?> _oneShot(
   String service = '',
   String quest = '',
   int maxQuantity = 1,
+  Map<String, Object?>? rate,
 }) => {
   'label': label,
   'area': area,
@@ -141,6 +142,7 @@ Map<String, Object?> _oneShot(
   'service': service,
   'quest': quest,
   'maxQuantity': maxQuantity,
+  'rate': rate,
 };
 
 class _Server {
@@ -157,6 +159,9 @@ class _Server {
 
   /// 今は納品できないクエストの全文（一覧の名前 → 全文）。
   Map<String, String> unavailableDetails = {};
+
+  /// 今は宣言できない交換に適用されたレート（一覧の名前 → レート）。
+  Map<String, Map<String, Object?>> unavailableRates = {};
   String choicesMessage = '';
 
   /// 戦況（/api/battle/status）。冒険の画面の中で出す戦闘が読む。
@@ -222,6 +227,7 @@ class _Server {
                     'label': e.key,
                     'reason': e.value,
                     'detail': unavailableDetails[e.key] ?? '',
+                    'rate': unavailableRates[e.key],
                   },
               ],
             });
@@ -1928,12 +1934,19 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('施設の「交換」は、選べないものの理由も並べ、回数を聞いてからまとめて交換する', (tester) async {
+  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、回数を聞いてからまとめて交換する', (tester) async {
     const label = '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）';
     const reason = 'ジルダが足りません（2ジルダ必要・所持金0ジルダ）。';
+    const other = '交換・港・フィファナ霊貨×3（2ジルダ）';
+    const rate = {
+      'row': '《ジルダ銅貨》×2：《フィファナ霊貨》×3',
+      'basis': '【宣言条件】自身の種族が〈魔法生物〉であること\n【自身の種族】エルフ〈魔法生物〉',
+    };
+    final applied = _card('【適用レート】\n${rate['row']}\n${rate['basis']}');
     final server = _Server()
-      ..choices = [_oneShot(label, service: 'shop')]
-      ..unavailable = {'交換・港・フィファナ霊貨×3（2ジルダ）': reason};
+      ..choices = [_oneShot(label, service: 'shop', rate: rate)]
+      ..unavailable = {other: reason}
+      ..unavailableRates = {other: rate};
     final area = server.adventure['area'] as Map<String, dynamic>;
     area['facilities'] = [
       {
@@ -1962,6 +1975,7 @@ void main() {
     Finder inSheet(String text) =>
         find.descendant(of: sheet, matching: find.text(text));
     expect(inSheet('港・交換'), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: applied), findsOneWidget);
     expect(inSheet('3 個の《フィファナ霊貨》'), findsOneWidget);
     expect(inSheet('フィファナ霊貨×3'), findsOneWidget);
     expect(inSheet(reason), findsOneWidget);
@@ -1969,6 +1983,7 @@ void main() {
     await tester.tap(inSheet('ジルダ銅貨×2'));
     await _settle(tester, 10);
     expect(find.textContaining('交換する回数を入力してください'), findsOneWidget);
+    expect(applied, findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '2');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await _settle(tester, 10);

@@ -22,6 +22,7 @@ import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/creation/creation_parts.dart';
+import '../widgets/data/data_card.dart';
 import '../widgets/area_mini_map.dart';
 import '../models/area_map.dart';
 import '../widgets/page_header.dart';
@@ -614,6 +615,7 @@ class _AdventurePageState extends State<AdventurePage>
               title: isExchangeLabel(label)
                   ? '交換する回数を入力してください（1〜$maxPurchaseQuantity）。'
                   : '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
+              detail: ExchangeRate.describe([?info.rate]),
             ),
           )) {
         return;
@@ -1341,9 +1343,9 @@ class _AdventurePageState extends State<AdventurePage>
       ].where((f) => f.name == facility).firstOrNull;
       final service = place?.serviceOf(action) ?? '';
       // クエストと交換は、今は宣言できないものも理由をつけて一覧に出す
-      final blocked = [
+      final waiting = [
         if (service == 'quest' || isExchangeAction(action))
-          for (final c in choicesForFacility(
+          ...choicesForFacility(
             [
               for (final label in (_choices?.unavailable ?? const {}).keys)
                 BattleChoice(value: label, label: label),
@@ -1352,8 +1354,11 @@ class _AdventurePageState extends State<AdventurePage>
             action: action,
             area: status.area.name,
             facilities: [for (final f in status.area.facilities) f.name],
-          ))
-            (c.title, _choices?.unavailable[c.value] ?? ''),
+          ),
+      ];
+      final blocked = [
+        for (final c in waiting)
+          (c.title, _choices?.unavailable[c.value] ?? ''),
       ];
       if (matches.isEmpty && blocked.isEmpty) {
         // 今は宣言できない理由（進行ロールがまだ、など）を窓で見せる。手動の入力（ログで宣言）は勧めない
@@ -1396,6 +1401,11 @@ class _AdventurePageState extends State<AdventurePage>
               service,
               matches,
               blocked: blocked,
+              // 交換は、どのレートが適用されたかを必ず出す
+              rate: ExchangeRate.describe([
+                for (final c in [...matches, ...waiting])
+                  ?_choices?.rateOf(c.value),
+              ]),
             );
       if (chosen == null || !mounted) return;
       await _declare(chosen.value);
@@ -1442,6 +1452,7 @@ class _AdventurePageState extends State<AdventurePage>
     String service,
     List<AdventureChoice> choices, {
     List<(String, String)> blocked = const [],
+    String rate = '',
   }) {
     final (color, icon, _) = _kindStyle(_serviceKind(service));
     return showModalBottomSheet<AdventureChoice>(
@@ -1451,7 +1462,8 @@ class _AdventurePageState extends State<AdventurePage>
       builder: (sheetContext) => _FacilityChoiceSheet(
         title: '$facility・$action',
         choices: choices,
-        note: isExchangeAction(action)
+        rate: rate,
+        note: isExchangeAction(action) && choices.isNotEmpty
             ? '受け取るものを選んでください。黄色の札は、代わりに渡すものです。'
             : '',
         blocked: blocked,
@@ -3023,6 +3035,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
     required this.onChoose,
     this.onInfo,
     this.note = '',
+    this.rate = '',
     this.blocked = const [],
   });
 
@@ -3030,6 +3043,9 @@ class _FacilityChoiceSheet extends StatelessWidget {
 
   /// 選び方の説明（交換など）。無ければ出さない。
   final String note;
+
+  /// 適用された交換のレートと、その理由。交換でなければ空。
+  final String rate;
   final List<AdventureChoice> choices;
 
   /// 今は選べないもの（名前と理由）。選べるもののあとに並べる。
@@ -3055,19 +3071,23 @@ class _FacilityChoiceSheet extends StatelessWidget {
         children: [
           SectionTitle(icon: icon, title: title, color: color),
           const SizedBox(height: 8),
-          if (note.isNotEmpty)
-            Text(
-              note,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: AppColors.inkSoft,
-              ),
-            ),
           Flexible(
             child: ListView(
               shrinkWrap: true,
               children: [
+                if (rate.isNotEmpty) ...[
+                  DataCard(text: rate),
+                  const SizedBox(height: 8),
+                ],
+                if (note.isNotEmpty)
+                  Text(
+                    note,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
                 for (final c in choices)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
