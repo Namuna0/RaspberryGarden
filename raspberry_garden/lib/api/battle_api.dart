@@ -35,8 +35,9 @@ class BattleApi {
   }
 
   /// 戦闘を閉じる（?battle close）。閉じた結果の表示を返す（試しの戦闘では、HP などと状態を戦闘前に戻した記録も入る）。
-  Future<String> close({required String appUserId}) async {
-    final data = await _api.post('/api/battle/close', _body(appUserId)) as Map<String, dynamic>;
+  /// 進行ロールの途中の戦闘は、緊急停止（[force]）でだけ閉じられる。
+  Future<String> close({required String appUserId, bool force = false}) async {
+    final data = await _api.post('/api/battle/close', {..._body(appUserId), if (force) 'force': true}) as Map<String, dynamic>;
     return data['message']?.toString() ?? '';
   }
 

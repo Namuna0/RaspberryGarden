@@ -1783,9 +1783,8 @@ class _AdventurePageState extends State<AdventurePage>
               busy: busy,
               onDeclare: locked ? null : _declareFacility,
               onInfo: _showActionInfo,
-              onFoodSets: locked || (_choices?.foodSets.isEmpty ?? true)
-                  ? null
-                  : _openFoodSets,
+              foodSets: _choices?.foodSets ?? const [],
+              onFoodSets: locked ? null : _openFoodSets,
             ),
           ],
           if (area.commonShop.isNotEmpty) ...[
@@ -1805,7 +1804,11 @@ class _AdventurePageState extends State<AdventurePage>
               town: area.town,
               groups: _declarationGroups(status),
               onOpenList: locked ? null : _openDeclareList,
-              foodSets: _choices?.foodSets.isNotEmpty ?? false,
+              // 施設の食事のセット効果は、その施設のボタンから宣言する
+              foodSets: [
+                for (final s in _choices?.foodSets ?? const <FoodSet>[])
+                  if (s.facility.isEmpty) s,
+              ],
               onFoodSets: locked ? null : _openFoodSets,
               onSell: locked ? null : _sell,
               blocked: blockedQuests(_choices?.unavailable ?? const {}),
@@ -1950,7 +1953,7 @@ class _DeclarationCard extends StatelessWidget {
     required this.town,
     required this.groups,
     required this.onOpenList,
-    this.foodSets = false,
+    this.foodSets = const [],
     required this.onFoodSets,
     required this.onSell,
     this.blocked = const [],
@@ -1970,8 +1973,8 @@ class _DeclarationCard extends StatelessWidget {
   /// スキル・アイテム・レシピの一覧の窓を開く（null なら押せない）。
   final ValueChanged<AdventureChoiceKind>? onOpenList;
 
-  /// 食事の「セット効果」の入口を出すか。
-  final bool foodSets;
+  /// 持っている食べ物で受ける食事のセット効果（今は選べないものも入る）。1つも無ければ入口を出さず、どれも選べなければ押せない。
+  final List<FoodSet> foodSets;
   final VoidCallback? onFoodSets;
 
   /// 所有品を売る窓を開く（町エリアだけ）。
@@ -2004,6 +2007,7 @@ class _DeclarationCard extends StatelessWidget {
         key: ValueKey('declare-${kind.name}'),
         choice: AdventureChoice(value: '', title: _listTexts(kind).$1),
         caption: count == 0 ? '今使える$countedはありません' : '使える$counted：$count',
+        empty: count == 0,
         color: color,
         icon: icon,
         onTap: busy || onOpenList == null || count == 0
@@ -2015,6 +2019,7 @@ class _DeclarationCard extends StatelessWidget {
     final (foodColor, foodIcon, foodCaption) = _kindStyle(
       AdventureChoiceKind.foodSet,
     );
+    final eatable = FoodSet.anyAvailable(foodSets);
     final tiles = <Widget>[
       // エリアの行動
       for (final g in groups)
@@ -2032,13 +2037,15 @@ class _DeclarationCard extends StatelessWidget {
         entry(AdventureChoiceKind.item, 'アイテム'),
         if (groupOf(AdventureChoiceKind.recipe) != null)
           entry(AdventureChoiceKind.recipe, 'レシピ書'),
-        if (foodSets)
+        if (foodSets.isNotEmpty)
           _ChoiceTile(
+            key: const ValueKey('food-sets'),
             choice: const AdventureChoice(value: '', title: 'セット効果'),
-            caption: foodCaption,
+            caption: eatable ? foodCaption : FoodSet.blockedNote(foodSets),
+            empty: !eatable,
             color: foodColor,
             icon: foodIcon,
-            onTap: busy ? null : onFoodSets,
+            onTap: busy || !eatable ? null : onFoodSets,
           ),
       ],
       if (town)
@@ -2622,13 +2629,17 @@ class _ChoiceTile extends StatelessWidget {
     super.key,
     required this.choice,
     this.caption = '',
-    required this.color,
+    this.empty = false,
+    required Color color,
     required this.icon,
     required this.onTap,
     this.onInfo,
-  });
+  }) : color = empty ? const Color(0xFFB8A9AF) : color;
 
   final AdventureChoice choice;
+
+  /// 中に宣言できるものが1つも無い入口か（色を落として、押せないことを見せる）。
+  final bool empty;
 
   /// 名前の下に小さく出す説明（種類・使える数など）。
   final String caption;
@@ -2642,7 +2653,7 @@ class _ChoiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: Colors.white.withValues(alpha: empty ? 0.5 : 1),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -2678,7 +2689,7 @@ class _ChoiceTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.ink,
+                        color: empty ? AppColors.inkSoft : AppColors.ink,
                       ),
                     ),
                     if (caption.isNotEmpty)
@@ -2707,7 +2718,7 @@ class _ChoiceTile extends StatelessWidget {
                   onPressed: onInfo,
                   icon: Icon(Icons.info_outline_rounded, color: color),
                 )
-              else ...[
+              else if (!empty) ...[
                 const SizedBox(width: 4),
                 Icon(Icons.chevron_right_rounded, color: color),
               ],
@@ -2972,13 +2983,17 @@ class _FacilityList extends StatelessWidget {
     required this.busy,
     required this.onDeclare,
     required this.onInfo,
+    required this.foodSets,
     required this.onFoodSets,
   });
 
   final List<AdventureFacility> facilities;
   final bool town;
 
-  /// 食事のセット効果の一覧を開く（null なら、食事のできる施設にもボタンを出さない）。
+  /// 食事のセット効果の全部。1つも届いていなければ、食事のできる施設にもボタンを出さない。
+  final List<FoodSet> foodSets;
+
+  /// 食事のセット効果の一覧を開く（null なら押せない）。
   final void Function(String facility)? onFoodSets;
 
   /// 宣言を進めているあいだ（ボタンを押せない）。
@@ -3014,7 +3029,12 @@ class _FacilityList extends StatelessWidget {
                 ? null
                 : (action) => onDeclare!(f.name, action),
             onInfo: (action) => onInfo(f, action),
-            onFoodSets: onFoodSets == null ? null : () => onFoodSets!(f.name),
+            hasFoodSets: foodSets.isNotEmpty,
+            // この施設の食事も、持っている食べ物も、選べるセット効果が無ければ押せない
+            onFoodSets:
+                onFoodSets == null || !FoodSet.anyAvailable(foodSets, f.name)
+                ? null
+                : () => onFoodSets!(f.name),
           ),
         ],
       ],
@@ -3027,6 +3047,7 @@ class _FacilityTile extends StatelessWidget {
     required this.facility,
     required this.onDeclare,
     required this.onInfo,
+    this.hasFoodSets = false,
     this.onFoodSets,
   });
 
@@ -3034,7 +3055,10 @@ class _FacilityTile extends StatelessWidget {
   final ValueChanged<String>? onDeclare;
   final ValueChanged<String> onInfo;
 
-  /// 食事のできる施設に出す「セット効果」（null なら出さない）。
+  /// 食事のできる施設に「セット効果」を出すか。
+  final bool hasFoodSets;
+
+  /// 「セット効果」を押したとき（null なら押せない）。
   final VoidCallback? onFoodSets;
 
   @override
@@ -3059,7 +3083,7 @@ class _FacilityTile extends StatelessWidget {
                     : () => onInfo(a),
               ),
             // 食事のできる施設では、セット効果の一覧も開ける
-            if (onFoodSets != null &&
+            if (hasFoodSets &&
                 facility.actions.any((a) => facility.serviceOf(a) == 'meal'))
               _FacilityActionButton(
                 action: 'セット効果',

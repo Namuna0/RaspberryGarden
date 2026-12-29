@@ -413,6 +413,20 @@ class FoodSet {
   final String facility;
 
   bool get available => reason.isEmpty;
+
+  /// [facility] の窓（空なら、持っている食べ物で受けるものだけ）に、今選べるセット効果があるか。
+  static bool anyAvailable(Iterable<FoodSet> sets, [String facility = '']) =>
+      sets.any(
+        (s) => s.available && (s.facility.isEmpty || s.facility == facility),
+      );
+
+  /// どれも選べないときに、入口のボタンに出す文。理由がどれも同じなら（1日1回を使い切ったなど）、その理由。
+  static String blockedNote(Iterable<FoodSet> sets) {
+    final reasons = {for (final s in sets) s.reason};
+    return reasons.length == 1 && reasons.first.isNotEmpty
+        ? reasons.first
+        : '今選べるセット効果はありません';
+  }
 }
 
 /// 宣言できる手段のまとまり（宿泊・お店・進行・移動・採取・捕獲・スキル）。

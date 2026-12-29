@@ -968,6 +968,59 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('選べる食事のセット効果が1つも無ければ、「セット効果」は押せない', (tester) async {
+    Map<String, Object?> set(String name, String facility, String reason) => {
+      'label': '食事・$name',
+      'facility': facility,
+      'name': name,
+      'requirement': '〈飲み物〉',
+      'effect': '経験値+2',
+      'reason': reason,
+    };
+    final server = _Server()
+      ..foodSets = [
+        set('質素な食事', '', '所持品に〈飲み物〉がありません。'),
+        set('豪華な食事', '', '所持品に〈メインディッシュ〉がありません。'),
+        set('定番ディナー', '酒場宿', 'ジルダが足りません。'),
+        set('昼の膳', '別の店', ''),
+      ];
+    Map<String, Object?> eatery(String name) => {
+      'name': name,
+      'actions': ['食事'],
+      'details': [
+        {'name': '食事', 'kind': 'meal', 'text': ''},
+      ],
+    };
+    (server.adventure['area']! as Map)['facilities'] = [
+      eatery('酒場宿'),
+      eatery('別の店'),
+    ];
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 酒場宿・別の店・宣言できることの枠。選べるもののある「別の店」だけが開く
+    expect(find.text('セット効果'), findsNWidgets(3));
+    expect(find.text('今選べるセット効果はありません'), findsOneWidget);
+    for (final blocked in [
+      find.text('セット効果').first,
+      find.byKey(const ValueKey('food-sets')),
+    ]) {
+      await tester.tap(blocked);
+      await _settle(tester, 10);
+      expect(find.textContaining('決まった種類の食べ物を'), findsNothing);
+    }
+    await tester.tap(find.text('セット効果').at(1));
+    await _settle(tester, 10);
+    expect(find.text('《昼の膳》'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('食事のセット効果が届かなければ、入口を出さない', (tester) async {
     final server = _Server();
     await tester.pumpWidget(

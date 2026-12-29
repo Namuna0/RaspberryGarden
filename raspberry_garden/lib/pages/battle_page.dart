@@ -487,7 +487,7 @@ class _BattlePageState extends State<BattlePage>
   BattlePrompt _idleOperation() {
     if (_status.resultPhase) {
       final drops = _status.gains.isNotEmpty;
-      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。
+      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは緊急停止だけ）。
       // ドロップが記録待ちなら、「次へ進む」で記録先を選んでから進む（窓を閉じて選び直さなくてよい）
       if (_status.continues) {
         return BattlePrompt(
@@ -496,11 +496,6 @@ class _BattlePageState extends State<BattlePage>
               : '戦闘は終了しました。次の進行に進んでください。',
           buttons: const [
             BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
-            BattlePromptButton(
-              label: '探索を終了',
-              command: '?battle close',
-              style: 'danger',
-            ),
           ],
         );
       }
@@ -642,6 +637,10 @@ class _BattlePageState extends State<BattlePage>
     }
   }
 
+  /// 戦闘の途中か、勝ったあとも進行ロールが残っている（連続で行う）。この間に打ち切るのは緊急停止だけ。
+  bool get _unfinished =>
+      _status.inCombat && (!_status.resultPhase || _status.continues);
+
   /// 操作の窓を開く。自動で開いたものは、案内が消えたら閉じる。
   void _openSheet({required bool auto}) {
     if (sheetOpen) return;
@@ -660,8 +659,8 @@ class _BattlePageState extends State<BattlePage>
               readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
-              // 緊急停止は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
-              onEmergencyClose: _status.inCombat && !_status.resultPhase
+              // 緊急停止は、終われない間（_unfinished）だけ、窓の見出しの横に出す。押すと確かめてから終わる。
+              onEmergencyClose: _unfinished
                   ? () => _run('?battle close')
                   : null,
             );
@@ -770,8 +769,9 @@ class _BattlePageState extends State<BattlePage>
   /// 戦闘を閉じたら、その結果（試しの戦闘で HP などを戦闘前に戻した記録など）を窓で見せる。
   Future<void> _run(String command) async {
     if (command == '?battle close') {
-      if (!_status.resultPhase && !await _confirmClose()) return;
-      await _close();
+      final force = _unfinished;
+      if (force && !await _confirmClose()) return;
+      await _close(force: force);
       return;
     }
     if (command == '?dec') {
@@ -794,7 +794,7 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// ドロップの記録先を選んでもらって記録し、記録した内容と「次へ進む」を同じ窓で見せる。
-  /// 「次へ進む」を押したら、残りの進行に進む（?y）。閉じたら何も送らない。
+  /// 「次へ進む」を押したら、残りの進行に進む（?y）。
   Future<void> _fileGainsThenNext() async {
     if (_declaring || filingGains || localPrompt != null) return;
     String? reply;
@@ -813,11 +813,6 @@ class _BattlePageState extends State<BattlePage>
           kind: 'result',
           buttons: const [
             BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
-            BattlePromptButton(
-              label: '閉じる',
-              command: '?n',
-              style: 'secondary',
-            ),
           ],
         ),
       );
@@ -915,7 +910,7 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// 戦闘を閉じて、閉じた結果を窓で見せる。
-  Future<void> _close() async {
+  Future<void> _close({bool force = false}) async {
     _sending = true;
     setState(() {});
     _syncPrompt();
@@ -923,6 +918,7 @@ class _BattlePageState extends State<BattlePage>
     try {
       message = await _battle.close(
         appUserId: widget.session.userId,
+        force: force,
       );
     } catch (e) {
       debugPrint('battle close error: $e');
@@ -1145,9 +1141,10 @@ class _BattlePageState extends State<BattlePage>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('緊急停止しますか？'),
-        content: const Text(
+        content: Text(
           '今の戦闘（探索）を打ち切ります。通常のルールの操作ではありません。'
-          '進行が止まってしまったときなどに使ってください。',
+          '進行が止まってしまったときなどに使ってください。'
+          '${_status.continues ? '\n\n進行ロールが残っています。打ち切っても、残りの進行ロールを終えるまで、冒険のほかの宣言はできません。' : ''}',
         ),
         actions: [
           TextButton(
@@ -1219,7 +1216,7 @@ class _BattlePageState extends State<BattlePage>
       ],
       _utilityRow(
         // 終わった探索の結果は、結果の欄の「閉じる」で閉じる（緊急停止は出さない）
-        close: _status.inCombat && !_status.resultPhase,
+        close: _unfinished,
         // 処理中はログも開けない（緊急停止だけは押せる）。
         logEnabled: !processing,
       ),

@@ -689,13 +689,75 @@ void main() {
         await tester.tap(find.text('操作'));
         await tester.pumpAndSettle(const Duration(milliseconds: 100));
       }
-      expect(inSheet('探索を終了'), findsOneWidget);
+      // 進行ロールは連続で行うので、途中では終われない
+      expect(inSheet('探索を終了'), findsNothing);
       expect(inSheet('閉じる'), findsNothing);
       await tester.tap(inSheet('次へ進む'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
       expect(commands, ['?y']);
       await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('進行ロールの途中の戦闘を打ち切るのは、確かめたうえでの緊急停止だけ', (tester) async {
+      final closes = <Map<String, dynamic>>[];
+      var status = <String, Object?>{
+        ..._status(),
+        'resultPhase': true,
+        'continues': true,
+        'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
+      };
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            if (req.url.path == '/api/battle/close') {
+              closes.add(jsonDecode(req.body) as Map<String, dynamic>);
+              return _json({'message': 'このチャンネルの戦闘管理を終了しました。'});
+            }
+            return _json(status);
+          }),
+        ),
+        userId: 'U1',
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      await tester.tap(inSheet('緊急停止'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.textContaining('残りの進行ロールを終えるまで'), findsOneWidget);
+      await tester.tap(find.text('続ける'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(closes, isEmpty);
+
+      await tester.tap(inSheet('緊急停止'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('停止する'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(closes.single['force'], isTrue);
+      expect(inSheet('このチャンネルの戦闘管理を終了しました。'), findsOneWidget);
+      await tester.tap(inSheet('閉じる'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+      // 進行ロールの残りが無ければ、緊急停止ではなく「閉じる」で閉じる
+      status = {...status, 'continues': false};
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(find.text('緊急停止'), findsNothing);
+      await tester.tap(inSheet('閉じる'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(closes, hasLength(2));
+      expect(closes.last.containsKey('force'), isFalse);
 
       await tester.pumpWidget(const SizedBox());
     });
