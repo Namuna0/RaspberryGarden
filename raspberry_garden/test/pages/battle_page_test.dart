@@ -762,6 +762,86 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('降参は代表者だけに出て、確かめてから送り、全滅ロールまでの結果を窓で見せる', (tester) async {
+      final sent = <Map<String, dynamic>>[];
+      var status = <String, Object?>{..._status(), 'canSurrender': false};
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            if (req.url.path == '/api/battle/surrender') {
+              sent.add(jsonDecode(req.body) as Map<String, dynamic>);
+              status = {'inCombat': false};
+              return _json({
+                'ok': true,
+                'message': '',
+                'members': ['ゾルファ：HP 80→0、《戦闘不能》状態になりました。'],
+                'wipe': {'ok': true, 'headline': '1d6(4) => 4', 'records': ['?exp -3'], 'failure': null, 'message': ''},
+              });
+            }
+            return _json(status);
+          }),
+        ),
+        userId: 'U1',
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('降参'), findsNothing);
+
+      status = {...status, 'canSurrender': true};
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('降参').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.textContaining('全員HP0になり、永続的に《戦闘不能》'), findsOneWidget);
+      expect(find.textContaining('続けて全滅ロールを行い'), findsOneWidget);
+      await tester.tap(find.text('続ける'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(sent, isEmpty);
+
+      await tester.tap(find.text('降参').last);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('降参する'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(sent.single['appUserId'], 'U1');
+      expect(find.textContaining('ゾルファ：HP 80→0、《戦闘不能》状態になりました。'), findsOneWidget);
+      expect(find.textContaining('1d6(4) => 4'), findsOneWidget);
+      expect(find.textContaining('?exp -3'), findsOneWidget);
+      await tester.tap(inSheet('閉じる'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('降参'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ターンの開始時にACTが変わったら、理由を知らせて、詳細にも出す', (tester) async {
+      final base = _status();
+      final actors = [
+        for (final a in base['actors']! as List)
+          {...a as Map<String, Object?>, if (a['mine'] == true) ...{'act': 16, 'actNote': '《猪突猛進》+6'}},
+      ];
+      final mine = actors.firstWhere((a) => a['mine'] == true);
+      var status = <String, Object?>{...base, 'actors': actors, 'events': <Object>[], 'lastEventSeq': 1};
+      final session = AppSession(
+        api: ApiClient(baseUrl: 'https://example.test', apiKey: 'KEY', httpClient: MockClient((_) async => _json(status))),
+        userId: 'U1',
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      status = {
+        ...status,
+        'events': [{'seq': 2, 'kind': 'act', 'actorId': mine['id'], 'actor': mine['name'], 'skill': '', 'ok': null, 'text': '${mine['name']}：《猪突猛進》+6でACT 10→16'}],
+        'lastEventSeq': 2,
+      };
+      var seen = false;
+      for (var i = 0; i < 90 && !seen; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        seen = find.textContaining('《猪突猛進》+6でACT 10→16').evaluate().isNotEmpty;
+      }
+      expect(seen, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('進行の途中の戦闘でドロップがあれば、次へ進むで記録先を選び、同じ流れで次の進行に進む', (tester) async {
       final commands = <String>[];
       final posts = <Map<String, dynamic>>[];

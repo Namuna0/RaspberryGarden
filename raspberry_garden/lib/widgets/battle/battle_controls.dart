@@ -48,6 +48,28 @@ class BattleEmergencyClose extends StatelessWidget {
   }
 }
 
+/// 「降参」（代表者だけが宣言できる）。緊急停止と同じ、目立たない小さな文字にする。押すと確認を出す（確認は画面側）。
+class BattleSurrender extends StatelessWidget {
+  const BattleSurrender({super.key, required this.onTap});
+
+  /// null のときは押せない（処理中）。
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.flag_outlined, size: 14),
+      label: const Text('降参'),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.inkSoft,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
+      ),
+    );
+  }
+}
+
 /// 名前で選ぶ選択肢（スキル・対象・武器など）。押すと ?s 番号 を送る。
 /// 複数選べる案内（maxSelections が 2 以上）では、選んでから「決める」を押す。
 class BattleChoicePanel extends StatefulWidget {

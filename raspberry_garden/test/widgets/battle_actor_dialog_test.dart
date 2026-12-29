@@ -21,6 +21,30 @@ void main() {
     expect(stateNameOf('毒'), '毒');
   });
 
+  testWidgets('ACT がいつもと違うターンは、理由を並べて出す', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: BattleActorDialog(
+            actor: BattleActor(
+              id: 'A',
+              name: 'ゾルファ',
+              team: '味方',
+              isNpc: false,
+              mine: true,
+              state: '',
+              act: 16,
+              actNote: '《猪突猛進》+6',
+              resources: [],
+              buffs: [],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('16（《猪突猛進》+6）', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('状態の名前を押すと、その状態の効果を出す', (tester) async {
     final asked = <String>[];
     await tester.pumpWidget(

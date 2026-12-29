@@ -16,6 +16,8 @@ class BattleStatus {
     this.isHost = false,
     this.resultPhase = false,
     this.continues = false,
+    this.canSurrender = false,
+    this.test = false,
     this.gains = const [],
     this.result,
     this.turn = 0,
@@ -48,6 +50,8 @@ class BattleStatus {
       isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
       continues: json['continues'] == true,
+      canSurrender: json['canSurrender'] == true,
+      test: json['test'] == true,
       gains: PendingGain.listFrom(json['gains']),
       result: resultJson is Map<String, dynamic>
           ? BattleResult.fromJson(resultJson)
@@ -100,6 +104,12 @@ class BattleStatus {
 
   /// 結果のあと、進行ロールの残りに進めるか（勝てば続けて次の進行・戦闘を行う）。
   final bool continues;
+
+  /// 降参を宣言できるか（パーティーの代表者で、戦闘の決着がまだついていない）。
+  final bool canSurrender;
+
+  /// 試しの戦闘か（閉じると、HP や状態などが戦闘前の値に戻る）。
+  final bool test;
 
   /// 自分の記録待ちの入手（記録先のリストを、窓で選んでもらう）。
   final List<PendingGain> gains;
@@ -173,7 +183,7 @@ String? _nonEmpty(Object? value) {
 
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
 /// hit（攻撃を受けた。actorId は受けた人、text は「物理」か「魔法」）・
-/// phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
+/// act（ターンの開始時に効果で ACT が変わった。text は理由と変化）・phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
 /// injury（重症ロールの結果。skill は付いた重症で、付かなければ空。text は効果、roll は出目）は、閉じるまで消えない窓で出す。
 class BattleEvent {
   const BattleEvent({
@@ -547,6 +557,7 @@ class BattleActor {
     required this.mine,
     required this.state,
     required this.act,
+    this.actNote = '',
     required this.resources,
     required this.buffs,
     this.iconUrl,
@@ -563,6 +574,7 @@ class BattleActor {
     mine: json['mine'] == true,
     state: json['state']?.toString() ?? '',
     act: (json['act'] as num?)?.toDouble() ?? 0,
+    actNote: json['actNote']?.toString() ?? '',
     resources: (json['resources'] as List<dynamic>? ?? [])
         .map((e) => BattleResource.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -580,6 +592,9 @@ class BattleActor {
   final bool mine;
   final String state;
   final double act;
+
+  /// ターンの開始時に効果で変わった ACT の内訳（「《猪突猛進》+6」。無ければ空）。
+  final String actNote;
   final List<BattleResource> resources;
   final List<String> buffs;
 

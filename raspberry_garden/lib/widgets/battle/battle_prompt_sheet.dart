@@ -20,6 +20,7 @@ class BattlePromptSheet extends StatefulWidget {
     required this.onSendText,
     this.busy = false,
     this.onEmergencyClose,
+    this.onSurrender,
     this.readOnly = false,
   });
 
@@ -40,6 +41,9 @@ class BattlePromptSheet extends StatefulWidget {
 
   /// 緊急停止。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
   final VoidCallback? onEmergencyClose;
+
+  /// 降参。緊急停止の横に出す。無いとき（代表者でないとき）は出さない。処理中は押せない。
+  final VoidCallback? onSurrender;
 
   /// ほかの人宛ての案内か。見るだけで、選択肢・ボタン・入力欄は押せない。
   final bool readOnly;
@@ -131,6 +135,8 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                           ),
                         ),
                       ),
+                      if (widget.onSurrender != null)
+                        BattleSurrender(onTap: widget.busy ? null : widget.onSurrender),
                       if (widget.onEmergencyClose != null)
                         BattleEmergencyClose(onTap: widget.onEmergencyClose!),
                     ],
