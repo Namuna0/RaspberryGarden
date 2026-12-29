@@ -763,12 +763,12 @@ class _SkillLearningEntry extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '決意を消費して、新しいスキルを習得します。',
+              '決意を消費して、新しいスキルやクラスを習得します。',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
             ),
             const SizedBox(height: 10),
             BattlePillButton(
-              label: '習得するスキルを選ぶ',
+              label: '習得するスキル・クラスを選ぶ',
               style: 'primary',
               onTap: onTap,
             ),

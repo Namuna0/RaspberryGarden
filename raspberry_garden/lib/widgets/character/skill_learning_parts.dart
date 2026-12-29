@@ -6,111 +6,91 @@ import '../battle/battle_controls.dart';
 import '../data/data_text_view.dart';
 import '../garden_popup.dart';
 
-/// 分類の札（2列に並べる）。押すと、すぐ下にその分類のスキルを開く・閉じる。
-class SkillGroupTile extends StatelessWidget {
-  const SkillGroupTile({
+/// 大分類の札（一般・戦士・射手…）。5つずつ並べて、選んでいるものを塗る。
+class LearnKindTabs extends StatelessWidget {
+  const LearnKindTabs({
     super.key,
-    required this.name,
-    required this.ready,
-    required this.count,
-    required this.open,
-    required this.onTap,
+    required this.kinds,
+    required this.selected,
+    required this.has,
+    required this.onSelect,
   });
 
-  final String name;
+  final List<String> kinds;
+  final String selected;
 
-  /// 今習得できる数と、並べている数。
-  final int ready;
-  final int count;
-  final bool open;
-  final VoidCallback onTap;
+  /// 中身があるか（絞り込みで空になる札は薄くする）。
+  final bool Function(String kind) has;
+  final ValueChanged<String> onSelect;
 
-  /// 「ウォーリアスキル」は、並べると同じ語尾が続くので「ウォーリア」と出す。
-  static String shortName(String name) =>
-      name.length > 3 && name.endsWith('スキル')
-      ? name.substring(0, name.length - 3)
-      : name;
+  static const _columns = 5;
+  static const _gap = 6.0;
 
   @override
-  Widget build(BuildContext context) {
-    final some = ready > 0;
-    final main = open
-        ? AppColors.onAccent
-        : some
-        ? AppColors.ink
-        : AppColors.inkSoft;
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = box.maxWidth > 700 ? kinds.length : _columns;
+      // 段ごとに幅いっぱいに広げる（下の段は数が少ないので、長い名前も読める大きさになる）
+      return Column(
+        children: [
+          for (var i = 0; i < kinds.length; i += columns)
+            Padding(
+              padding: EdgeInsets.only(top: i > 0 ? _gap : 0),
+              child: Row(
+                spacing: _gap,
+                children: [
+                  for (final k in kinds.skip(i).take(columns))
+                    Expanded(child: _tab(k)),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _tab(String kind) {
+    final on = kind == selected;
+    final radius = BorderRadius.circular(12);
     return Semantics(
       container: true,
       button: true,
-      expanded: open,
-      label: '$name 習得できる$ready／$count',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
+      selected: on,
+      child: Opacity(
+        opacity: on || has(kind) ? 1 : .55,
+        child: Material(
+          type: MaterialType.transparency,
           child: Ink(
-            padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
-            decoration: open
-                ? BoxDecoration(
-                    gradient: AppColors.gradient,
-                    borderRadius: BorderRadius.circular(16),
-                  )
-                : glassCard(radius: 16, opacity: some ? .94 : .72),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 長い名前は、折り返さずに縮める（2列の高さをそろえる）
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          shortName(name),
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: main,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+            height: 38,
+            decoration: BoxDecoration(
+              gradient: on ? AppColors.gradient : null,
+              color: on ? null : AppColors.cream,
+              borderRadius: radius,
+              border: on
+                  ? null
+                  : Border.all(color: AppColors.blush, width: 1.5),
+            ),
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => onSelect(kind),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Center(
+                  // 長い名前は、折り返さずに縮める
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      kind,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: on ? AppColors.onAccent : AppColors.raspberry,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
                       ),
-                      const SizedBox(height: 1),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            if (some)
-                              TextSpan(
-                                text: '習得できる $ready',
-                                style: TextStyle(
-                                  color: open
-                                      ? AppColors.onAccent
-                                      : AppColors.raspberry,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            TextSpan(text: some ? ' / $count' : '全 $count'),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: open ? AppColors.onAccent : AppColors.inkSoft,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                Icon(
-                  open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                  size: 20,
-                  color: open ? AppColors.onAccent : AppColors.inkSoft,
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -119,21 +99,174 @@ class SkillGroupTile extends StatelessWidget {
   }
 }
 
-/// スキル1つの行。同じ分類の行をつなげて、1枚の紙に見せる（[first]・[last] の角だけ丸くする）。
-/// まだ習得できないものは、足りないものを名前の下に出す。
-class LearnableSkillRow extends StatelessWidget {
-  const LearnableSkillRow({
-    super.key,
-    required this.skill,
-    required this.determination,
+/// ランクの区切り。背景の模様の上でも読めるように、文字は紙の札に載せる。
+class LearnRankHeading extends StatelessWidget {
+  const LearnRankHeading(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6, bottom: 8),
+    child: Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.cream,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: AppColors.raspberry.withValues(alpha: .4),
+            ),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: AppColors.raspberry,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            height: 1.5,
+            color: AppColors.raspberry.withValues(alpha: .3),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// 1枚の紙の一部。上から順に重ねて、[first]・[last] の角だけ丸くする（件数が多いので、見えている行だけを組み立てる）。
+class _Paper extends StatelessWidget {
+  const _Paper({
+    required this.first,
+    required this.last,
     required this.onTap,
-    this.learning = false,
-    this.first = true,
-    this.last = true,
+    required this.child,
+    this.color,
   });
 
-  final LearnableSkill skill;
-  final int determination;
+  final bool first;
+  final bool last;
+  final VoidCallback onTap;
+  final Widget child;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.vertical(
+      top: Radius.circular(first ? 16 : 0),
+      bottom: Radius.circular(last ? 16 : 0),
+    );
+    return Material(
+      color: color ?? AppColors.cream,
+      borderRadius: radius,
+      child: InkWell(borderRadius: radius, onTap: onTap, child: child),
+    );
+  }
+}
+
+/// クラス1つ（か、共通スキルなどの見出し1つ）の行。押すと、すぐ下にその中身を開く・閉じる。
+class LearnSectionHeader extends StatelessWidget {
+  const LearnSectionHeader({
+    super.key,
+    required this.all,
+    required this.section,
+    required this.open,
+    required this.onTap,
+  });
+
+  final SkillLearning all;
+  final LearnSection section;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = section.entry;
+    final ready = section.skills.where(all.canLearn).length;
+    final small = TextStyle(color: AppColors.inkSoft, fontSize: 12);
+    return Semantics(
+      expanded: open,
+      child: _Paper(
+        first: true,
+        last: !open,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      section.name,
+                      style: TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 16,
+                        height: 1.3,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text.rich(
+                      TextSpan(
+                        children: section.skills.isEmpty
+                            ? const [TextSpan(text: '残りのスキルなし')]
+                            : [
+                                TextSpan(text: 'スキル ${section.skills.length}'),
+                                if (ready > 0)
+                                  TextSpan(
+                                    text: '　今習得できる $ready',
+                                    style: TextStyle(
+                                      color: AppColors.raspberry,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                              ],
+                      ),
+                      style: small,
+                    ),
+                  ],
+                ),
+              ),
+              if (entry != null) ...[
+                const SizedBox(width: 8),
+                _CostChip(all: all, entry: entry),
+              ],
+              const SizedBox(width: 4),
+              Icon(
+                open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 24,
+                color: AppColors.raspberry,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 習得するもの1つの行（クラスそのものか、スキル）。押すと、説明を見て習得する窓を開く。
+/// まだ習得できないものは、足りないものを名前の下に出す。
+class LearnEntryRow extends StatelessWidget {
+  const LearnEntryRow({
+    super.key,
+    required this.all,
+    required this.entry,
+    required this.onTap,
+    this.learning = false,
+    this.first = false,
+    this.last = false,
+  });
+
+  final SkillLearning all;
+  final LearnEntry entry;
 
   /// 習得を記録しているところか。
   final bool learning;
@@ -143,83 +276,84 @@ class LearnableSkillRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = skill;
-    final short = s.cost - determination;
-    final ready = s.met && short <= 0;
+    final e = entry;
+    final ready = all.canLearn(e);
     // 見出しと同じ分類は、もう出ているので繰り返さない
     final categories = [
-      for (final c in s.categories)
-        if (c != s.group) c,
+      if (!e.isClass)
+        for (final c in e.categories)
+          if (c != e.group) c,
     ];
     final small = TextStyle(
       color: AppColors.inkSoft,
       fontSize: 11.5,
       height: 1.4,
     );
-    final radius = BorderRadius.vertical(
-      top: Radius.circular(first ? 16 : 0),
-      bottom: Radius.circular(last ? 16 : 0),
-    );
-    return Material(
-      color: AppColors.cream.withValues(alpha: .94),
-      borderRadius: radius,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Column(
-          children: [
-            if (!first)
-              Divider(
-                height: 1,
-                thickness: 1,
-                indent: 14,
-                endIndent: 14,
-                color: AppColors.blush.withValues(alpha: .7),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 6, 9),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.name,
-                          style: TextStyle(
-                            color: ready ? AppColors.ink : AppColors.inkSoft,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
+    return _Paper(
+      first: first,
+      last: last,
+      onTap: onTap,
+      // クラスそのものの行は、スキルの行と見分けられるように色を敷く
+      color: e.isClass
+          ? Color.alphaBlend(
+              AppColors.blush.withValues(alpha: .45),
+              AppColors.cream,
+            )
+          : null,
+      child: Column(
+        children: [
+          if (!first)
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: AppColors.blush.withValues(alpha: .8),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 9, 8, 9),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        !e.isClass
+                            ? e.name
+                            : e.learned
+                            ? 'クラス《${e.name}》の説明'
+                            : 'クラス《${e.name}》を習得',
+                        style: TextStyle(
+                          color: ready || e.learned
+                              ? AppColors.ink
+                              : AppColors.inkSoft,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
                         ),
-                        if (categories.isNotEmpty)
-                          Text(categories.join('・'), style: small),
-                        for (final c in s.conditions)
+                      ),
+                      if (categories.isNotEmpty)
+                        Text(categories.join('・'), style: small),
+                      if (!e.learned)
+                        for (final c in e.conditions)
                           if (!c.met)
                             Text(
                               '× ${c.text}',
                               style: small.copyWith(color: AppColors.danger),
                             ),
-                      ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  _CostChip(
-                    skill: s,
-                    short: short,
-                    ready: ready,
-                    learning: learning,
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: ready ? AppColors.raspberry : AppColors.inkSoft,
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                _CostChip(all: all, entry: e, learning: learning),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 24,
+                  color: ready ? AppColors.raspberry : AppColors.inkSoft,
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -228,94 +362,98 @@ class LearnableSkillRow extends StatelessWidget {
 /// 消費する決意。クラスなどで変わったときはもとの値を上に、足りないときは足りない数を下に、小さく出す。
 class _CostChip extends StatelessWidget {
   const _CostChip({
-    required this.skill,
-    required this.short,
-    required this.ready,
-    required this.learning,
+    required this.all,
+    required this.entry,
+    this.learning = false,
   });
 
-  final LearnableSkill skill;
-
-  /// 足りない決意（足りていれば0以下）。
-  final int short;
-  final bool ready;
+  final SkillLearning all;
+  final LearnEntry entry;
   final bool learning;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      if (skill.cost != skill.baseCost)
-        Padding(
-          padding: const EdgeInsets.only(right: 9),
+  Widget build(BuildContext context) {
+    final e = entry;
+    final ready = all.canLearn(e);
+    final short = e.cost - all.determination;
+    final note = TextStyle(color: AppColors.inkSoft, fontSize: 11, height: 1.2);
+    // 決意で習得しないクラス（作成のときだけのものなど）に「消費なし」と出さない
+    final text = learning
+        ? '記録中…'
+        : e.learned
+        ? '習得済み'
+        : e.cost > 0
+        ? '決意 ${e.cost}'
+        : e.met
+        ? '消費なし'
+        : '習得不可';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (!e.learned && e.cost != e.baseCost)
+          Padding(
+            padding: const EdgeInsets.only(right: 9),
+            child: Text(
+              '${e.baseCost}',
+              style: note.copyWith(decoration: TextDecoration.lineThrough),
+            ),
+          ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: e.learned
+                ? AppColors.raspberry
+                : ready
+                ? AppColors.blush.withValues(alpha: .55)
+                : null,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: e.learned || ready
+                  ? AppColors.raspberry.withValues(alpha: .35)
+                  : AppColors.inkSoft.withValues(alpha: .3),
+            ),
+          ),
           child: Text(
-            '${skill.baseCost}',
+            text,
             style: TextStyle(
-              color: AppColors.inkSoft,
-              fontSize: 11,
-              height: 1.2,
-              decoration: TextDecoration.lineThrough,
+              color: e.learned
+                  ? AppColors.onAccent
+                  : ready
+                  ? AppColors.raspberry
+                  : AppColors.inkSoft,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(
-          color: ready ? AppColors.blush.withValues(alpha: .55) : null,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: ready
-                ? AppColors.raspberry.withValues(alpha: .35)
-                : AppColors.inkSoft.withValues(alpha: .3),
+        if (!e.learned && short > 0)
+          Padding(
+            padding: const EdgeInsets.only(right: 9, top: 1),
+            child: Text('あと$short', style: note),
           ),
-        ),
-        child: Text(
-          learning
-              ? '記録中…'
-              : skill.cost == 0
-              ? '消費なし'
-              : '決意 ${skill.cost}',
-          style: TextStyle(
-            color: ready ? AppColors.raspberry : AppColors.inkSoft,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      if (short > 0)
-        Padding(
-          padding: const EdgeInsets.only(right: 9, top: 1),
-          child: Text(
-            'あと$short',
-            style: TextStyle(
-              color: AppColors.inkSoft,
-              fontSize: 11,
-              height: 1.2,
-            ),
-          ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
-/// スキル1つの窓。説明と、習得すると決意がどうなるかを見てから、一番下のボタンで習得する。
+/// スキルかクラス1つの窓。説明と、習得すると決意がどうなるかを見てから、一番下のボタンで習得する。
 /// 習得を選んだら true で閉じる。条件か決意が足りなければ、ボタンは押せない。
 class SkillLearnSheet extends StatefulWidget {
   const SkillLearnSheet({
     super.key,
     required this.all,
-    required this.skill,
+    required this.entry,
     required this.load,
     this.enabled = true,
   });
 
   final SkillLearning all;
-  final LearnableSkill skill;
+  final LearnEntry entry;
 
-  /// スキルの説明を読む。見つからなければ null。
+  /// 説明を読む。見つからなければ null。
   final Future<String?> Function(String name) load;
 
-  /// ほかのスキルを記録しているあいだは、押せなくする。
+  /// ほかのものを記録しているあいだは、押せなくする。
   final bool enabled;
 
   @override
@@ -323,12 +461,12 @@ class SkillLearnSheet extends StatefulWidget {
 }
 
 class _SkillLearnSheetState extends State<SkillLearnSheet> {
-  late final _text = widget.load(widget.skill.name);
+  late final _text = widget.load(widget.entry.name);
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.skill.name;
-    final ready = widget.all.canLearn(widget.skill);
+    final name = widget.entry.name;
+    final ready = widget.all.canLearn(widget.entry);
     return SafeArea(
       child: GardenPopup(
         constraints: BoxConstraints(
@@ -369,7 +507,7 @@ class _SkillLearnSheetState extends State<SkillLearnSheet> {
               ),
             ),
             const SizedBox(height: 10),
-            _Terms(all: widget.all, skill: widget.skill),
+            _Terms(all: widget.all, entry: widget.entry),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -399,17 +537,18 @@ class _SkillLearnSheetState extends State<SkillLearnSheet> {
   }
 }
 
-/// 誰の決意がいくつになるか・決意が変わった理由・習得条件。
+/// 誰の決意がいくつになるか・決意が変わった理由・習得条件・もらえるアイテム。
 class _Terms extends StatelessWidget {
-  const _Terms({required this.all, required this.skill});
+  const _Terms({required this.all, required this.entry});
 
   final SkillLearning all;
-  final LearnableSkill skill;
+  final LearnEntry entry;
 
   @override
   Widget build(BuildContext context) {
-    final s = skill;
+    final s = entry;
     final left = all.determination - s.cost;
+    final who = all.name.isEmpty ? '' : '${all.name}の';
     final soft = TextStyle(color: AppColors.inkSoft, fontSize: 12, height: 1.5);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -418,26 +557,30 @@ class _Terms extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            [
-              if (all.name.isNotEmpty) '${all.name}の',
-              s.cost == 0
-                  ? '決意は消費しません'
-                  : left < 0
-                  ? '決意 ${all.determination}（${s.cost}必要・あと${-left}足りません）'
-                  : '決意 ${all.determination} → $left（${s.cost}消費）',
-            ].join(),
+            s.learned
+                ? '習得済みのクラスです'
+                : s.cost == 0
+                ? (s.met ? '$who決意は消費しません' : '決意では習得できません')
+                : left < 0
+                ? '$who決意 ${all.determination}（${s.cost}必要・あと${-left}足りません）'
+                : '$who決意 ${all.determination} → $left（${s.cost}消費）',
             style: TextStyle(
               color: AppColors.ink,
               fontSize: 14,
               fontWeight: FontWeight.bold,
             ),
           ),
-          for (final note in s.notes) Text(note, style: soft),
-          for (final c in s.conditions)
-            Text(
-              '${c.met ? '✓' : '×'} ${c.text}',
-              style: c.met ? soft : soft.copyWith(color: AppColors.danger),
-            ),
+          if (!s.learned) ...[
+            for (final note in s.notes) Text(note, style: soft),
+            for (final c in s.conditions)
+              Text(
+                '${c.met ? '✓' : '×'} ${c.text}',
+                style: c.met ? soft : soft.copyWith(color: AppColors.danger),
+              ),
+            for (final item in s.items)
+              Text('習得すると《$item》を取得します。', style: soft),
+          ],
+          if (s.isClass) Text('クラス能力値は、ステータスで設定クラスに選ぶと反映されます。', style: soft),
           if (s.cost > 0 && all.canLearn(s)) Text('消費した決意は戻りません。', style: soft),
         ],
       ),

@@ -14,8 +14,9 @@ import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
-/// 「スキル習得」（キャラクター記録のステータスから開く）。決意を消費して、ログイン中のキャラクターがスキルを習得する。
-/// 分類の札を押すと、その下にスキルが並ぶ。スキルを押すと、説明を見て習得する窓が開く。
+/// 「スキル習得」（キャラクター記録のステータスから開く）。決意を消費して、ログイン中のキャラクターがスキルかクラスを習得する。
+/// 大分類の札（一般・戦士・射手・魔術師・支援…）で切り替え、クラスはランクの順に縦に並べる。
+/// クラスを押すと、その下にクラスの習得とそのスキルが並び、それを押すと、説明を見て習得する窓が開く。
 /// 習得条件を満たしているか・消費する決意はサーバーが決め、習得もサーバーが既存の ?add sta と ?det で記録する。
 class SkillLearningPage extends StatefulWidget {
   const SkillLearningPage({
@@ -46,13 +47,19 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
   bool _needsLogin = false;
   bool _loading = false;
 
-  /// 習得を送っているスキル（送っているあいだは、ほかも押せない）。
-  String? _learning;
+  /// 習得を送っているもの（送っているあいだは、ほかも押せない）。
+  LearnEntry? _learning;
 
   /// 今すぐ習得できるものだけを出すか。
   bool _onlyReady = false;
 
-  /// 開いている分類。
+  /// 選んでいる大分類（まだ選んでいなければ null で、最初のもの）。
+  String? _kind;
+
+  String _kindOf(SkillLearning all) =>
+      all.kinds.contains(_kind) ? _kind! : all.kinds.firstOrNull ?? '';
+
+  /// 開いているクラス（LearnSection.key）。
   final _open = <String>{};
 
   @override
@@ -104,26 +111,29 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
   }
 
   /// 説明と、決意がどうなるかを窓で見せてから習得する。結果は必ず窓で見せてから、一覧を読み直す。
-  Future<void> _openSkill(SkillLearning all, LearnableSkill skill) async {
+  Future<void> _openEntry(SkillLearning all, LearnEntry entry) async {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => SkillLearnSheet(
         all: all,
-        skill: skill,
-        load: widget.session.database.text,
+        entry: entry,
+        // 同じ名前のスキルとクラスがあるので、種類を決めて読む
+        load: (name) => widget.session.database.text(
+          name,
+          kind: entry.isClass ? 'class' : 'skill',
+        ),
         enabled: _learning == null,
       ),
     );
     if (ok != true || !mounted || _learning != null) return;
-    setState(() => _learning = skill.name);
+    setState(() => _learning = entry);
     CharacterRunResult result;
     try {
-      result = await widget.session.character.learnSkill(
+      result = await widget.session.character.learn(
         appUserId: widget.session.userId,
-        skill: skill.name,
-        cost: skill.cost,
+        entry: entry,
       );
     } on ApiException catch (e) {
       result = CharacterRunResult(ok: false, message: e.message);
@@ -138,7 +148,7 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
     setState(() => _learning = null);
     await showRunResult(
       context,
-      title: 'スキルの習得',
+      title: entry.isClass ? 'クラスの習得' : 'スキルの習得',
       ok: result.ok,
       message: result.message,
       record: result.record,
@@ -197,150 +207,112 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
           onOnlyReady: (value) => setState(() => _onlyReady = value),
         ),
         const SizedBox(height: 8),
+        if (_search.text.trim().isEmpty) ...[
+          LearnKindTabs(
+            kinds: all.kinds,
+            selected: _kindOf(all),
+            has: (kind) =>
+                all.unlearned.any((e) => e.kind == kind && _shows(all, e)),
+            onSelect: (kind) => setState(() => _kind = kind),
+          ),
+          const SizedBox(height: 8),
+        ],
         Expanded(child: _list(all)),
       ],
     );
   }
 
+  /// 今の絞り込みと検索で出すものか。
+  bool _shows(SkillLearning all, LearnEntry e) {
+    if (_onlyReady && !all.canLearn(e)) return false;
+    final query = _search.text.trim();
+    return query.isEmpty || e.matches(query);
+  }
+
   Widget _list(SkillLearning all) {
     final query = _search.text.trim();
-    final shown = [
-      for (final s in all.skills)
-        if ((!_onlyReady || all.canLearn(s)) &&
-            (query.isEmpty || s.matches(query)))
-          s,
+    // 絞っていないときは、中身の残っていないクラスも出す
+    final narrowed = _onlyReady || query.isNotEmpty;
+    final show = narrowed ? (LearnEntry e) => _shows(all, e) : null;
+    // 探しているあいだは、大分類をまたいで、見つかったものをそのまま並べる
+    final sections = [
+      for (final kind in query.isEmpty ? [_kindOf(all)] : all.kinds)
+        ...all.sections(kind, show: show),
     ];
-    if (shown.isEmpty) {
+    if (sections.isEmpty) {
       return ListView(
         padding: EdgeInsets.zero,
         children: [
           InfoCard(
             text: query.isNotEmpty
-                ? '「$query」に当てはまるスキルはありません。'
+                ? '「$query」に当てはまるスキル・クラスはありません。'
                 : _onlyReady
-                ? '今習得できるスキルはありません。'
-                : '決意で習得できるスキルは、もう残っていません。',
+                ? '「${_kindOf(all)}」に、今習得できるスキル・クラスはありません。'
+                : '習得できるスキル・クラスはありません。',
           ),
         ],
       );
     }
-    final searching = query.isNotEmpty;
-    final groups = all.groups(shown);
-    final own = [
-      for (final e in groups.entries)
-        if (e.value.any((s) => s.byClass)) e.key,
-    ];
-    final others = [
-      for (final name in groups.keys)
-        if (!own.contains(name)) name,
-    ];
-    List<Widget Function()> skills(String name) => [
-      for (final (i, s) in groups[name]!.indexed)
-        () => LearnableSkillRow(
-          skill: s,
-          determination: all.determination,
-          learning: _learning == s.name,
-          first: i == 0,
-          last: i == groups[name]!.length - 1,
-          onTap: () => _openSkill(all, s),
-        ),
-      () => const SizedBox(height: 12),
-    ];
+    // 件数が多いので、見えている行だけを組み立てる
+    final rows = <Widget Function()>[];
+    int? rank;
+    for (final s in sections) {
+      final entries = [
+        if (s.entry case final c? when show?.call(c) ?? true) c,
+        ...s.skills,
+      ];
+      if (query.isNotEmpty) {
+        rows.add(
+          () => LearnRankHeading(
+            [s.kind, if (s.rank > 0) 'ランク${s.rank}', s.name].join('・'),
+          ),
+        );
+      } else {
+        if (s.rank != rank) {
+          rank = s.rank;
+          if (s.rank > 0) rows.add(() => LearnRankHeading('ランク${s.rank}'));
+        }
+        final open = _open.contains(s.key);
+        rows.add(
+          () => LearnSectionHeader(
+            all: all,
+            section: s,
+            open: open,
+            onTap: () =>
+                setState(() => open ? _open.remove(s.key) : _open.add(s.key)),
+          ),
+        );
+        if (!open) {
+          rows.add(() => const SizedBox(height: 8));
+          continue;
+        }
+      }
+      for (final (i, e) in entries.indexed) {
+        rows.add(
+          () => LearnEntryRow(
+            all: all,
+            entry: e,
+            learning: _learning == e,
+            first: query.isNotEmpty && i == 0,
+            last: i == entries.length - 1,
+            onTap: () => _openEntry(all, e),
+          ),
+        );
+      }
+      rows.add(() => const SizedBox(height: 12));
+    }
     return RefreshIndicator(
       color: AppColors.raspberry,
       onRefresh: _load,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final columns = (box.maxWidth / 220).floor().clamp(2, 4);
-          // 件数が多いので、見えている行だけを組み立てる
-          final rows = <Widget Function()>[
-            if (searching)
-              // 探しているあいだは、分類の札を挟まず、見つかったスキルをそのまま並べる
-              for (final name in groups.keys) ...[
-                () => _Heading('$name（${groups[name]!.length}）'),
-                ...skills(name),
-              ]
-            else
-              for (final (title, names) in [
-                ('習得しているクラスのスキル', own),
-                (own.isEmpty ? 'スキルの分類' : 'ほかのスキル', others),
-              ])
-                if (names.isNotEmpty) ...[
-                  () => _Heading(title),
-                  for (var i = 0; i < names.length; i += columns) ...[
-                    () => _tiles(all, groups, names, i, columns),
-                    for (final name in names.skip(i).take(columns))
-                      if (_open.contains(name)) ...skills(name),
-                  ],
-                  () => const SizedBox(height: 6),
-                ],
-          ];
-          return ListView.builder(
-            padding: const EdgeInsets.only(bottom: 20),
-            itemCount: rows.length,
-            itemBuilder: (_, i) => rows[i](),
-          );
-        },
+      child: ListView.builder(
+        // 大分類を替えたら、一番上から見せる
+        key: ValueKey(query.isEmpty ? _kindOf(all) : ''),
+        padding: const EdgeInsets.only(bottom: 20),
+        itemCount: rows.length,
+        itemBuilder: (_, i) => rows[i](),
       ),
     );
   }
-
-  /// 分類の札の1段（[start] から [columns] 個）。
-  Widget _tiles(
-    SkillLearning all,
-    Map<String, List<LearnableSkill>> groups,
-    List<String> names,
-    int start,
-    int columns,
-  ) {
-    final line = names.skip(start).take(columns).toList();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          for (var c = 0; c < columns; c++) ...[
-            if (c > 0) const SizedBox(width: 8),
-            Expanded(
-              child: c < line.length
-                  ? SkillGroupTile(
-                      name: line[c],
-                      ready: groups[line[c]]!.where(all.canLearn).length,
-                      count: groups[line[c]]!.length,
-                      open: _open.contains(line[c]),
-                      // 同じ段では1つだけ開く（どの札の中身か、すぐ上を見れば分かるように）
-                      onTap: () => setState(() {
-                        final open = _open.contains(line[c]);
-                        _open.removeAll(line);
-                        if (!open) _open.add(line[c]);
-                      }),
-                    )
-                  : const SizedBox(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 一覧の区切りの見出し。
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: AppColors.raspberry,
-        fontSize: 13,
-        fontWeight: FontWeight.bold,
-      ),
-    ),
-  );
 }
 
 /// 検索・今の決意・絞り込み。一覧を広く使えるように、2段にまとめる。
@@ -389,7 +361,7 @@ class _Summary extends StatelessWidget {
           children: [
             Expanded(
               child: BattlePillButton(
-                label: 'すべて ${all.skills.length}',
+                label: 'すべて ${all.unlearned.length}',
                 style: onlyReady ? 'secondary' : 'primary',
                 compact: true,
                 onTap: () => onOnlyReady(false),
@@ -398,7 +370,7 @@ class _Summary extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: BattlePillButton(
-                label: '今習得できる ${all.skills.where(all.canLearn).length}',
+                label: '今習得できる ${all.unlearned.where(all.canLearn).length}',
                 style: onlyReady ? 'primary' : 'secondary',
                 compact: true,
                 onTap: () => onOnlyReady(true),

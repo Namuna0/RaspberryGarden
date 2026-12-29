@@ -162,12 +162,12 @@ void main() {
     await settle();
     // 入口は、ステータスの一番下
     expect(
-      tester.getTopLeft(find.text('習得するスキルを選ぶ')).dy,
+      tester.getTopLeft(find.text('習得するスキル・クラスを選ぶ')).dy,
       greaterThan(tester.getBottomLeft(find.text('βテストスイッチ')).dy),
     );
-    await tester.ensureVisible(find.text('習得するスキルを選ぶ'));
+    await tester.ensureVisible(find.text('習得するスキル・クラスを選ぶ'));
     await tester.pump();
-    await tester.tap(find.text('習得するスキルを選ぶ'));
+    await tester.tap(find.text('習得するスキル・クラスを選ぶ'));
     await settle();
     expect(find.byType(SkillLearningPage), findsOneWidget);
     expect(find.byType(CharacterTextPage), findsNothing);

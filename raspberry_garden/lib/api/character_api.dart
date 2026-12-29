@@ -156,23 +156,22 @@ class CharacterApi {
     return CharacterRunResult.fromJson(data);
   }
 
-  /// 決意を消費して習得できるスキルの一覧と、今の決意。
+  /// 決意を消費して習得できるスキル・クラスの一覧と、今の決意。
   Future<SkillLearning> learnableSkills({required String me}) async =>
       SkillLearning.fromJson(
         await _api.get('/api/character/skills', query: {'me': me})
             as Map<String, dynamic>,
       );
 
-  /// スキルを習得する。[cost] は画面に出していた決意で、今の値と違えばサーバーが断る。
-  Future<CharacterRunResult> learnSkill({
+  /// スキルかクラスを習得する。画面に出していた決意も送り、今の値と違えばサーバーが断る。
+  Future<CharacterRunResult> learn({
     required String appUserId,
-    required String skill,
-    required int cost,
+    required LearnEntry entry,
   }) async => CharacterRunResult.fromJson(
     await _api.post('/api/character/skills', {
           'appUserId': appUserId,
-          'skill': skill,
-          'cost': cost,
+          entry.isClass ? 'class' : 'skill': entry.name,
+          'cost': entry.cost,
         })
         as Map<String, dynamic>,
   );
