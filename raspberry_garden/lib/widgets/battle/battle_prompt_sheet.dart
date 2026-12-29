@@ -198,6 +198,16 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                               onSend: widget.onAnswer,
                             ),
                           ],
+                          // 続けて宣言する回数（採取・製作）は、何の宣言かを見ながら、同じ窓で選ぶ。
+                          if (prompt.maxCount > 1) ...[
+                            const SizedBox(height: 10),
+                            BattleCountPanel(
+                              label: prompt.countLabel,
+                              count: prompt.count,
+                              maxCount: prompt.maxCount,
+                              onSend: widget.onAnswer,
+                            ),
+                          ],
                           if (_buttons.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             BattleButtonRow(

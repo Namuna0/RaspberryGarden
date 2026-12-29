@@ -252,6 +252,9 @@ class BattlePrompt {
     this.forMe = true,
     this.detail = '',
     this.area = false,
+    this.countLabel = '',
+    this.count = 1,
+    this.maxCount = 1,
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -331,6 +334,11 @@ class BattlePrompt {
   /// エリア・施設の行動の宣言か（スキルではないので、見出しを変える）。
   final bool area;
 
+  /// 続けて宣言する回数（採取・製作）。[maxCount] が2以上なら、宣言の確認の窓の中で選べる（押すと「?count 回数」）。
+  final String countLabel;
+  final int count;
+  final int maxCount;
+
   bool get multi => maxSelections > 1;
 
   /// 宣言の確認の見出し。購入・交換・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
@@ -342,6 +350,8 @@ class BattlePrompt {
     r'|《[^《》]+》×\d+)）$',
   );
 
+  static final _recipeLine = RegExp(r'^レシピ：(.+)$', multiLine: true);
+
   static String declarationHeading(String text, {bool area = false}) {
     final first = text.trimLeft().split('\n').first;
     final at = first.indexOf('：');
@@ -350,6 +360,9 @@ class BattlePrompt {
     if (name.startsWith('販売・')) return '販売します';
     if (name.startsWith('交換・')) return '交換します';
     if (area) return '行動を宣言します';
+    // レシピは、スキルの名前（《鍛冶》など）だけでは何を作るか分からないので、作るものを見出しに出す
+    final recipe = _recipeLine.firstMatch(text)?.group(1);
+    if (recipe != null) return 'レシピを宣言します：$recipe';
     const actions = [
       '宿泊',
       '修理',

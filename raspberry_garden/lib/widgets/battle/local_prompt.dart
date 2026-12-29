@@ -18,6 +18,9 @@ class LocalPrompt {
     String input = '',
     String detail = '',
     bool area = false,
+    String countLabel = '',
+    int count = 1,
+    int maxCount = 1,
     List<BattlePromptButton> buttons = const [],
   }) : values = [for (final c in choices) c.value],
        labels = [for (final c in choices) c.label],
@@ -37,6 +40,9 @@ class LocalPrompt {
          input: input,
          detail: detail,
          area: area,
+         countLabel: countLabel,
+         count: count,
+         maxCount: maxCount,
          buttons: buttons,
          forMe: true,
        );
@@ -91,6 +97,12 @@ class LocalPrompt {
           labels.elementAtOrNull(values.indexOf(v)) ?? v,
       ].join('、');
 }
+
+/// 窓で選んだ回数（「?count 3」）。違えば null。
+int? readPromptCount(String? reply) =>
+    reply != null && reply.startsWith('?count ')
+    ? int.tryParse(reply.substring('?count '.length))
+    : null;
 
 /// 取消のボタン（押すと ?n）。
 const cancelButton = BattlePromptButton(

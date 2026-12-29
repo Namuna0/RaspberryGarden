@@ -421,12 +421,20 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   /// 宣言に要る入力を、Bot の案内と同じ文面で窓に出して答えてもらう。やめたら null。
+  /// 何の宣言の入力かが分かるように、宣言するもの（[request]）の名前を文章の上に出す。
   /// 振った判定から選ぶとき（rollPick）は、もう振ってあるので、窓を閉じても聞き直す。
-  Future<AdventureAnswer?> _askNeed(AdventureNeed need) async {
+  Future<AdventureAnswer?> _askNeed(
+    AdventureNeed need,
+    AdventureDeclareRequest request,
+  ) async {
     final fixed = need.kind == 'rollMode' || need.kind == 'rollPick';
     while (mounted) {
       final local = LocalPrompt(
-        text: '>> ${need.title}',
+        text: [
+          request.label,
+          if (request.recipe case final recipe?) 'レシピ：$recipe',
+          '>> ${need.title}',
+        ].join('\n'),
         choices: need.choices,
         max: need.max,
         detail: need.detail,
@@ -468,11 +476,6 @@ class _AdventurePageState extends State<AdventurePage>
       'rollMode' => '判定方法',
       'quantity' => need.title.startsWith('交換') ? '交換する回数' : '購入する数',
       'questCount' => '受注する数',
-      'recipe' => 'レシピ',
-      'material' => '素材',
-      'gatherCount' => '採取する回数',
-      'craftCount' => '製作する回数',
-      'recipeBook' => 'レシピ書',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -540,7 +543,7 @@ class _AdventurePageState extends State<AdventurePage>
   /// 1回で宣言できないもの（完成品に名前を付けるレシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
   /// 宣言を終えたら、結果（判定の成否・入手と、データベースに記録した内容）を窓で見せる。
   /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
-  /// 採取は、先に続けて宣言する回数（今日の残り回数まで）を選んでもらい、確認のあと、その回数だけ続けて宣言する。
+  /// 採取・製作は、続けて宣言する回数（採取は今日の残り回数まで）を宣言の確認の窓の中で選べ、その回数だけ続けて宣言する。
   /// 途中で宣言できなくなったら（回数を使い切った・ジルダが足りないなど）そこで止め、結果はまとめて窓で見せる。
   /// 宣言の一覧で選んだものを宣言する。レシピ書の入口なら、そのレシピ書を開いたところから始める。
   /// 「セット効果」なら、内容の一覧を開いて選んだものを宣言する。
@@ -576,7 +579,7 @@ class _AdventurePageState extends State<AdventurePage>
     final results = <AdventureResult>[];
     var stopped = '';
     Future<bool> ask(AdventureNeed need) async {
-      final answer = await _askNeed(need);
+      final answer = await _askNeed(need, request);
       if (answer == null || !mounted) return false;
       request.answer(need, answer);
       picks.add(_pickText(need, answer));
@@ -584,30 +587,6 @@ class _AdventurePageState extends State<AdventurePage>
     }
 
     try {
-      // 採取は、続けて宣言する回数を先に聞く（残りが1回なら聞かない）
-      var times = 1;
-      if (!quick && isGatheringLabel(label)) {
-        final limit = _choices?.gatherLimit ?? defaultGatherLimit;
-        final left = _choices?.gatherLeft;
-        final counts = gatherCounts(left, limit);
-        if (counts.length > 1) {
-          final need = AdventureNeed(
-            kind: 'gatherCount',
-            title: left == null
-                ? '続けて採取する回数を選択してください。'
-                : '続けて採取する回数を選択してください（今日の残り$left/$limit回）。',
-            choices: [
-              for (final c in counts)
-                AdventureNeedChoice(value: '$c', label: '$c回'),
-            ],
-            detail: info.held,
-          );
-          final answer = await _askNeed(need);
-          if (answer == null || !mounted) return;
-          times = int.tryParse(answer.values.firstOrNull ?? '') ?? 1;
-          picks.add(_pickText(need, answer));
-        }
-      }
       // 購入・交換は、数を先に聞く（料金と入手する数を掛けて、1回で行う）
       final trade = info.service == 'shop' || isPurchaseLabel(label);
       if (trade &&
@@ -683,43 +662,50 @@ class _AdventurePageState extends State<AdventurePage>
       // 支払いのあるものは、選んだ内容での確認の文章（今持っている数と予定の数・料金の合計）を受け取る
       var (preview, detail) = (info.preview, info.detail);
       final paid = trade || info.held.isNotEmpty || info.dishes.isNotEmpty;
+      var once = false;
       if (info.recipe || paid) {
-        if (times > 1) request.times = times;
+        final confirm = await _previewDeclaration(request);
+        if (confirm == null || !mounted) return;
+        (preview, detail) = (confirm.message, confirm.detail);
+        once = confirm.once;
+      }
+      // 採取・製作は、続けて宣言する回数を、確認の窓の中で選べる（何の宣言かを見てから決められるように、先には聞かない）
+      // （食事セット効果は、レシピ書のものも1日に1回なので、出さない）
+      final (countLabel, maxCount) = quick || once
+          ? ('', 1)
+          : _countOf(label, info);
+      var times = 1;
+      // 支払いがあれば、続けての採取でも確認を出す（支払う前に、必ず今の数と予定の数を見せる）
+      while (!quick || paid) {
+        // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
+        final reply = await askLocal(
+          LocalPrompt(
+            text: [preview.isEmpty ? label : preview, ...picks].join('\n'),
+            kind: 'declaration',
+            detail: detail,
+            area: info.area,
+            countLabel: countLabel,
+            count: times,
+            maxCount: maxCount,
+            buttons: const [
+              BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
+              cancelButton,
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (reply == '?y') break;
+        final count = readPromptCount(reply);
+        if (count == null) return;
+        if (count == times) continue;
+        times = count;
+        if (!paid) continue;
+        // 支払いがあれば、予定の数をその回数分に直す
+        request.times = times;
         final confirm = await _previewDeclaration(request);
         request.times = null;
         if (confirm == null || !mounted) return;
         (preview, detail) = (confirm.message, confirm.detail);
-        // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
-        // （食事セット効果は、レシピ書のものも1日に1回なので、聞かない）
-        if (info.recipe && !quick && !confirm.once) {
-          final need = AdventureNeed(
-            kind: 'craftCount',
-            title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
-            choices: [
-              for (var c = 1; c <= maxCraftCount; c++)
-                AdventureNeedChoice(value: '$c', label: '$c回'),
-            ],
-          );
-          final answer = await _askNeed(need);
-          if (answer == null || !mounted) return;
-          times = int.tryParse(answer.values.firstOrNull ?? '') ?? 1;
-          if (times > 1) picks.add(_pickText(need, answer));
-        }
-      }
-      // 支払いがあれば、続けての採取でも確認を出す（支払う前に、必ず今の数と予定の数を見せる）
-      if (!quick || paid) {
-        // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
-        final local = LocalPrompt(
-          text: [preview.isEmpty ? label : preview, ...picks].join('\n'),
-          kind: 'declaration',
-          detail: detail,
-          area: info.area,
-          buttons: const [
-            BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
-            cancelButton,
-          ],
-        );
-        if (await askLocal(local) != '?y' || !mounted) return;
       }
       done = await _submitDeclaration(request);
       if (done != null) results.add(done.result);
@@ -750,6 +736,21 @@ class _AdventurePageState extends State<AdventurePage>
       reuse: quick,
     );
     if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
+  }
+
+  /// 続けて宣言できる回数の、窓に出す見出しと上限（採取・製作。ほかは1回だけ）。
+  (String, int) _countOf(String label, AdventureDeclaration info) {
+    if (isGatheringLabel(label)) {
+      final left = _choices?.gatherLeft;
+      final limit = _choices?.gatherLimit ?? defaultGatherLimit;
+      return (
+        left == null ? '続けて採取する回数' : '続けて採取する回数（今日の残り$left/$limit回）',
+        maxGatherCount(left, limit),
+      );
+    }
+    return info.recipe
+        ? ('続けて製作する回数（SPや素材が足りなくなったら、そこで止まります）', maxCraftCount)
+        : ('', 1);
   }
 
   /// 所有品を売る：売れるものと値段を読み、売るものと数を窓で選んでから、確認して1回で宣言する。
@@ -1011,7 +1012,7 @@ class _AdventurePageState extends State<AdventurePage>
               _notice('宣言できませんでした。');
               return null;
             }
-            final answer = await _askNeed(need);
+            final answer = await _askNeed(need, request);
             if (answer == null || !mounted) return null;
             request.answer(need, answer);
           case 'stepwise':
@@ -1067,7 +1068,7 @@ class _AdventurePageState extends State<AdventurePage>
               return null;
             }
             // やめたら、サーバーには何も送らない
-            final answer = await _askNeed(need);
+            final answer = await _askNeed(need, request);
             if (answer == null || !mounted) return null;
             request.answer(need, answer);
           case 'stepwise':

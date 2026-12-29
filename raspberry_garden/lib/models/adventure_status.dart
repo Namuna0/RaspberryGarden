@@ -923,11 +923,8 @@ String purchaseItemName(String title) =>
 /// 宣言の一覧の名前が採取か（「採取・浜辺の貝殻」「採取（…）」など）。
 bool isGatheringLabel(String label) => label.trim().startsWith('採取');
 
-/// 続けて採取する回数として選べる数（1〜今日の残り回数）。サーバーが数えていなければ、1日の上限まで。
-List<int> gatherCounts(int? left, int limit) {
-  final n = (left ?? limit).clamp(0, limit);
-  return [for (var i = 1; i <= n; i++) i];
-}
+/// 続けて採取できる回数の上限（今日の残り回数）。サーバーが数えていなければ、1日の上限まで。
+int maxGatherCount(int? left, int limit) => (left ?? limit).clamp(0, limit);
 
 /// 採取の名前の、見出しを外した部分（「採取・浜辺の貝殻（…）」→「浜辺の貝殻」）。
 String gatheringTitle(String label) {

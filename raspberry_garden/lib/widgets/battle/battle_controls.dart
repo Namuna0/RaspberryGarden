@@ -156,7 +156,8 @@ class _ChoiceChip extends StatelessWidget {
             gradient: selected ? AppColors.gradient : null,
             color: selected ? null : Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: selected ? null : Border.all(color: AppColors.blush, width: 1.5),
+            // 選んでも大きさが変わらないように、枠の幅は残す
+            border: Border.all(color: selected ? Colors.transparent : AppColors.blush, width: 1.5),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
@@ -174,6 +175,56 @@ class _ChoiceChip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 続けて宣言する回数を選ぶ欄（宣言の確認の窓の中。選んだ回数に色を付ける）。
+class BattleCountPanel extends StatelessWidget {
+  const BattleCountPanel({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.maxCount,
+    required this.onSend,
+  });
+
+  final String label;
+  final int count;
+  final int maxCount;
+
+  /// 送るコマンド（例：?count 3）。
+  final ValueChanged<String> onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: glassCard(radius: 16, opacity: 0.54),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var n = 1; n <= maxCount; n++)
+                _ChoiceChip(
+                  label: '$n回',
+                  selected: n == count,
+                  onTap: () => onSend('?count $n'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
