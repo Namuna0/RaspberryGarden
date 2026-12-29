@@ -441,7 +441,7 @@ class _AdventurePageState extends State<AdventurePage>
         choices: need.choices,
         max: need.max,
         detail: need.detail,
-        input: need.kind == 'number' || need.kind == 'quantity'
+        input: need.kind == 'number'
             ? 'number'
             : need.freeText
             ? 'text'
@@ -463,10 +463,6 @@ class _AdventurePageState extends State<AdventurePage>
           num.tryParse(answer.values.firstOrNull ?? '') == null) {
         continue;
       }
-      if (need.kind == 'quantity' &&
-          !isPurchaseQuantity(answer.values.firstOrNull ?? '')) {
-        continue;
-      }
       return answer;
     }
     return null;
@@ -480,7 +476,6 @@ class _AdventurePageState extends State<AdventurePage>
       'dish' => '〈${need.category}〉',
       'option' => '使用方法',
       'rollMode' => '判定方法',
-      'quantity' => need.title.startsWith('交換') ? '交換する回数' : '購入する数',
       _ => need.title,
     };
     final labels = answer.text != null
@@ -635,23 +630,6 @@ class _AdventurePageState extends State<AdventurePage>
     }
 
     try {
-      // 購入・交換は、数を先に聞く（料金と入手する数を掛けて、1回で行う）
-      final trade = info.service == 'shop' || isPurchaseLabel(label);
-      if (trade &&
-          !await ask(
-            AdventureNeed(
-              kind: 'quantity',
-              title: isExchangeLabel(label)
-                  ? '交換する回数を入力してください（1〜$maxPurchaseQuantity）。'
-                  : '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
-              detail: [
-                ExchangeRate.describe([?info.rate]),
-                info.held,
-              ].where((t) => t.isNotEmpty).join('\n'),
-            ),
-          )) {
-        return;
-      }
       if (info.number &&
           !await ask(
             const AdventureNeed(
@@ -694,6 +672,7 @@ class _AdventurePageState extends State<AdventurePage>
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
       // 支払いのあるものは、選んだ内容での確認の文章（今持っている数と予定の数・料金の合計）を受け取る
       var (preview, detail) = (info.preview, info.detail);
+      final trade = _isTrade(label, info);
       final paid = trade || info.held.isNotEmpty || info.dishes.isNotEmpty;
       var once = false;
       if (info.recipe || paid) {
@@ -702,14 +681,14 @@ class _AdventurePageState extends State<AdventurePage>
         (preview, detail) = (confirm.message, confirm.detail);
         once = confirm.once;
       }
-      // 採取・製作は続けて宣言する回数を、クエストはまとめて受注する数を、確認の窓の中で選べる
+      // 採取・製作は続けて宣言する回数を、購入・交換とクエストの受注はまとめて行う数を、確認の窓の中で選べる
       // （何の宣言かを見てから決められるように、先には聞かない）
       // （食事セット効果は、レシピ書のものも1日に1回なので、出さない）
       final bundle = info.maxQuantity > 1;
       final (countLabel, countUnit, maxCount) = quick || (once && !bundle)
           ? ('', '回', 1)
           : _countOf(label, info);
-      var (count, times) = (1, 1);
+      var (count, times, note) = (1, 1, '');
       // 支払いがあれば、続けての採取でも確認を出す（支払う前に、必ず今の数と予定の数を見せる）
       while (!quick || paid) {
         // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
@@ -721,6 +700,7 @@ class _AdventurePageState extends State<AdventurePage>
             area: info.area,
             countLabel: countLabel,
             countUnit: countUnit,
+            countNote: note,
             count: count,
             maxCount: maxCount,
             buttons: const [
@@ -736,21 +716,31 @@ class _AdventurePageState extends State<AdventurePage>
           _cancelled = reply == '?n';
           return;
         }
+        note = '';
         if (picked == count) continue;
-        count = picked;
-        if (bundle) {
-          // まとめて受注する数は、1回の宣言で送る
-          request.quantity = count;
-          continue;
+        // まとめて行う数は、1回の宣言で送る
+        final together = trade || bundle;
+        final before = request.quantity;
+        if (together) request.quantity = picked;
+        if (paid) {
+          // 支払いがあれば、予定の数をその数（回数）の分に直す。断られたら、理由を出して前の数に戻す
+          if (!together) request.times = picked;
+          final confirm = await _previewDeclaration(
+            request,
+            onRefused: (reason) => note = '$picked$countUnitにはできません。$reason',
+          );
+          request.times = null;
+          // 数え直すあいだに窓を閉じたら、やめる
+          if (!mounted || !sheetOpen) return;
+          if (confirm == null) {
+            if (note.isEmpty) return;
+            request.quantity = before;
+            continue;
+          }
+          (preview, detail) = (confirm.message, confirm.detail);
         }
-        times = count;
-        if (!paid) continue;
-        // 支払いがあれば、予定の数をその回数分に直す
-        request.times = times;
-        final confirm = await _previewDeclaration(request);
-        request.times = null;
-        if (confirm == null || !mounted) return;
-        (preview, detail) = (confirm.message, confirm.detail);
+        count = picked;
+        if (!together) times = picked;
       }
       done = await _submitDeclaration(request);
       if (done != null) results.add(done.result);
@@ -789,7 +779,11 @@ class _AdventurePageState extends State<AdventurePage>
     if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
   }
 
-  /// 確認の窓の中で選ぶ数の、見出し・単位・上限（採取・製作の回数と、クエストを受注する数。ほかは1回だけ）。
+  /// 購入・交換か（料金と入手する数に、選んだ数を掛けて、1回で行う）。
+  static bool _isTrade(String label, AdventureDeclaration info) =>
+      info.service == 'shop' || isPurchaseLabel(label);
+
+  /// 確認の窓の中で選ぶ数の、見出し・単位・上限（採取・製作・交換の回数と、購入・受注する数。ほかは1回だけ）。
   (String, String, int) _countOf(String label, AdventureDeclaration info) {
     if (isGatheringLabel(label)) {
       final left = _choices?.gatherLeft;
@@ -799,6 +793,14 @@ class _AdventurePageState extends State<AdventurePage>
         '回',
         maxGatherCount(left, limit),
       );
+    }
+    if (_isTrade(label, info)) {
+      if (isExchangeLabel(label)) return ('交換する回数', '回', maxPurchaseQuantity);
+      // 「土×4」のようにまとめて売る品は、選ぶ数が何個ずつかを書く
+      final pack = purchasePack(label);
+      return pack > 1
+          ? ('購入する数・1組は$pack個', '組', maxPurchaseQuantity)
+          : ('購入する数', '個', maxPurchaseQuantity);
     }
     if (info.maxQuantity > 1) {
       return ('受注する数（達成は1個ずつです。討伐する数なども、受注した数だけ必要です）', '個', info.maxQuantity);
@@ -1050,8 +1052,10 @@ class _AdventurePageState extends State<AdventurePage>
   /// まだ何も振らず、何も記録しない。やめた・宣言できないときは null。
   /// 完成品に名前を付けるものなど、手元で済ませられないものは、Bot の案内に答えながら宣言する。
   Future<AdventureDeclareOutcome?> _previewDeclaration(
-    AdventureDeclareRequest request,
-  ) async {
+    AdventureDeclareRequest request, {
+    void Function(String reason)? onRefused,
+  }) async {
+    final refuse = onRefused ?? _notice;
     var fallback = false;
     request.preview = true;
     try {
@@ -1064,7 +1068,7 @@ class _AdventurePageState extends State<AdventurePage>
           case 'need':
             final need = outcome.need;
             if (need == null) {
-              _notice('宣言できませんでした。');
+              refuse('宣言できませんでした。');
               return null;
             }
             final answer = await _askNeed(need, request);
@@ -1074,14 +1078,14 @@ class _AdventurePageState extends State<AdventurePage>
             fallback = true;
             return null;
           default:
-            _notice(outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message);
+            refuse(outcome.message.isEmpty ? '宣言できませんでした。' : outcome.message);
             unawaited(_loadChoices());
             return null;
         }
       }
     } catch (e) {
       debugPrint('adventure preview error: $e');
-      if (mounted) _notice(failureText('宣言できませんでした', e));
+      if (mounted) refuse(failureText('宣言できませんでした', e));
     } finally {
       request.preview = null;
       if (fallback && mounted) {

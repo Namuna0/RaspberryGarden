@@ -2116,7 +2116,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、回数を聞いてから、今の数と予定の数を見せてまとめて交換する', (
+  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、今の数と予定の数を見ながら、窓の中で回数を決めてまとめて交換する', (
     tester,
   ) async {
     const label = '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）';
@@ -2127,8 +2127,11 @@ void main() {
       'basis': '【宣言条件】自身の種族が〈魔法生物〉であること\n【自身の種族】エルフ〈魔法生物〉',
     };
     const held = '【今持っている数】\n《フィファナ霊貨》7（所有品）\n【所持金】432ジルダ';
+    const first =
+        '戦士：交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）\n【今持っている数 → 予定の数】\n《フィファナ霊貨》7 → 4（所有品）\n【所持金】432ジルダ → 434ジルダ';
     const confirm =
         '戦士：交換・港・ジルダ銅貨×4（《フィファナ霊貨》×6）\n【今持っている数 → 予定の数】\n《フィファナ霊貨》7 → 1（所有品）\n【所持金】432ジルダ → 436ジルダ';
+    const short = '所有品の《フィファナ霊貨》が足りません（36枚必要・所有7枚）。';
     final rateText = '【適用レート】\n${rate['row']}\n${rate['basis']}';
     final applied = _card(rateText);
     final server = _Server()
@@ -2136,7 +2139,11 @@ void main() {
       ..unavailable = {other: reason}
       ..unavailableRates = {other: rate}
       ..onDeclare = (body) => body['preview'] == true
-          ? {'status': 'confirm', 'message': confirm}
+          ? switch (body['quantity']) {
+              null || 1 => {'status': 'confirm', 'message': first},
+              2 => {'status': 'confirm', 'message': confirm},
+              _ => {'status': 'error', 'message': short},
+            }
           : {
               'status': 'done',
               'log': ['4ジルダ獲得'],
@@ -2176,19 +2183,38 @@ void main() {
 
     await tester.tap(inSheet('ジルダ銅貨×2'));
     await _settle(tester, 10);
-    expect(find.textContaining('交換する回数を入力してください'), findsOneWidget);
-    expect(_card('$rateText\n$held'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, '2');
-    await tester.testTextInput.receiveAction(TextInputAction.send);
-    await _settle(tester, 10);
+    // 先に回数は聞かず、1回分の確認を出す
     expect(find.text('交換します'), findsOneWidget);
-    // 今持っている数と予定の数は、選んだ回数でサーバーが数えたものを出す
     expect(server.declares.single['preview'], isTrue);
-    expect(server.declares.single['quantity'], 2);
-    expect(_card('$confirm\n交換する回数：2'), findsOneWidget);
+    expect(server.declares.single.containsKey('quantity'), isFalse);
+    expect(_card(first), findsOneWidget);
+    expect(find.text('交換する回数（1〜99）'), findsOneWidget);
+
+    // 続けて押しても、手が止まってから1回だけ数え直す。足りなければ、理由を出して前の回数に戻す
+    await tester.tap(find.text('+10'));
+    await tester.tap(find.text('+1'));
+    await tester.pump();
+    expect(find.widgetWithText(TextField, '12'), findsOneWidget);
+    // 予定の数が選んだ回数のものになるまで、宣言は押せない
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     expect(server.declares, hasLength(2));
+    expect(server.declares.last['quantity'], 12);
+    expect(server.declares.last['preview'], isTrue);
+    expect(find.text('12回にはできません。$short'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '1'), findsOneWidget);
+    expect(_card(first), findsOneWidget);
+
+    // 数字の入力でも決められる。今持っている数と予定の数は、選んだ回数でサーバーが数えたものを出す
+    await tester.enterText(find.byType(TextField).last, '2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _settle(tester, 10);
+    expect(server.declares, hasLength(3));
+    expect(_card(confirm), findsOneWidget);
+    expect(find.textContaining('にはできません'), findsNothing);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares, hasLength(4));
     expect(server.declares.last['label'], label);
     expect(server.declares.last['quantity'], 2);
     expect(server.declares.last.containsKey('preview'), isFalse);

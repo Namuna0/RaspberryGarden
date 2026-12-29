@@ -191,6 +191,9 @@ class BattleCountPanel extends StatelessWidget {
     required this.onSend,
   });
 
+  /// この数までは、すべての数を並べる。もっと多ければ、増減と入力で決める（BattleCountStepper）。
+  static const listLimit = 10;
+
   final String label;
   final String unit;
   final int count;
@@ -234,10 +237,13 @@ class BattleCountPanel extends StatelessWidget {
 
 /// 名前つきのボタンを並べる（案内が出したボタン・戦闘の開始や終了など）。
 class BattleButtonRow extends StatelessWidget {
-  const BattleButtonRow({super.key, required this.buttons, required this.onSend});
+  const BattleButtonRow({super.key, required this.buttons, required this.onSend, this.enabled});
 
   final List<BattlePromptButton> buttons;
   final ValueChanged<String> onSend;
+
+  /// 押せるか。無ければ、どれも押せる。
+  final bool Function(BattlePromptButton)? enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -250,7 +256,7 @@ class BattleButtonRow extends StatelessWidget {
           BattlePillButton(
             label: button.label,
             style: button.style,
-            onTap: () => onSend(button.command),
+            onTap: enabled?.call(button) ?? true ? () => onSend(button.command) : null,
           ),
       ],
     );
@@ -265,10 +271,14 @@ class BattlePillButton extends StatelessWidget {
     required this.style,
     required this.onTap,
     this.onLongPress,
+    this.compact = false,
   });
 
   final String label;
   final String style;
+
+  /// 1行にいくつも並べる短い名前のボタンか（左右の余白を詰める）。
+  final bool compact;
 
   /// null のときは押せない（薄く表示する）。
   final VoidCallback? onTap;
@@ -305,10 +315,11 @@ class BattlePillButton extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 14),
               child: Center(
                 child: Text(
                   label,
+                  softWrap: !compact,
                   style: TextStyle(color: foreground, fontSize: 13, fontWeight: FontWeight.bold),
                 ),
               ),

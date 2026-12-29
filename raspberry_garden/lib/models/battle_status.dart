@@ -254,6 +254,7 @@ class BattlePrompt {
     this.area = false,
     this.countLabel = '',
     this.countUnit = '回',
+    this.countNote = '',
     this.count = 1,
     this.maxCount = 1,
     this.title = '',
@@ -339,6 +340,9 @@ class BattlePrompt {
   /// 続けて宣言する回数（採取・製作）や、まとめて受注する数（クエスト）。[countUnit] は数の単位。[maxCount] が2以上なら、宣言の確認の窓の中で選べる（押すと「?count 回数」）。
   final String countLabel;
   final String countUnit;
+
+  /// 選んだ数にできなかった理由（所持金が足りないなど）。
+  final String countNote;
   final int count;
   final int maxCount;
 
@@ -407,12 +411,12 @@ class BattlePrompt {
   };
 
   /// 同じ案内かを見分ける鍵。同じ案内が続くあいだは、窓を開き直さない。
+  /// 窓の中で数を選ぶ案内は、数を変えると文章（予定の数）も変わるが、同じ案内とする。
   String get key => [
     kind,
     typed,
     input,
-    text,
-    detail,
+    if (maxCount > 1) countLabel else ...[text, detail],
     for (final b in buttons) b.command,
     for (final c in choices) c.value,
   ].join('|');

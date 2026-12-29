@@ -6,6 +6,7 @@ import '../garden_popup.dart';
 import '../data/data_card.dart';
 import '../pill_input_bar.dart';
 import 'battle_controls.dart';
+import 'battle_count_stepper.dart';
 
 /// 操作の窓（ポップアップ）。Bot が今求めている案内（スキルの宣言・実行処理など）を、
 /// 文章と選択肢・ボタンで出す。押したコマンドを返す。戦場の上に重ねるので、戦場の並びは動かない。
@@ -179,6 +180,16 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                     ),
                   ],
+                  // 選べる数が多いとき（購入・交換）は、増減と入力で決める（数え直しているあいだも、続けて変えられる）。
+                  if (prompt.maxCount > BattleCountPanel.listLimit) ...[
+                    const SizedBox(height: 10),
+                    BattleCountStepper(
+                      prompt: prompt,
+                      buttons: _buttons,
+                      busy: widget.busy || widget.readOnly,
+                      onSend: widget.onAnswer,
+                    ),
+                  ] else
                   // 処理中・見るだけの案内は、選択肢・ボタン・入力欄を押せないようにする（見た目も薄くする）。
                   IgnorePointer(
                     ignoring: widget.busy || widget.readOnly,

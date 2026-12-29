@@ -860,6 +860,11 @@ const maxPurchaseQuantity = 99;
 /// 宣言の一覧の名前が購入か（「購入・市場・ポーション×1（6ジルダ）」）。
 bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
 
+/// 購入の宣言で、1回に買える数（「購入・道具屋・土×4（1ジルダ）」なら4）。書いてなければ1。
+int purchasePack(String label) => int.parse(
+  RegExp(r'×(\d+)(?=（[^（）]*）$|$)').firstMatch(label.trim())?.group(1) ?? '1',
+);
+
 /// 適用された交換のレート。[row] は両側（「《ジルダ銅貨》×2：《フィファナ霊貨》×3」）、
 /// [basis] はそのレートになった理由（「【宣言条件】…」と「【自身の種族】…」）。
 class ExchangeRate {
@@ -899,12 +904,6 @@ bool isExchangeAction(String action) => action.contains('交換');
 /// 宣言の一覧の名前が交換か（「交換・港・フィファナ霊貨×3（2ジルダ）」）。
 bool isExchangeLabel(String label) =>
     isExchangeAction(label.trim().split('・').first);
-
-/// 購入する数として受け付けられるか（1〜[maxPurchaseQuantity] の整数）。
-bool isPurchaseQuantity(String text) {
-  final n = int.tryParse(text.trim());
-  return n != null && n >= 1 && n <= maxPurchaseQuantity;
-}
 
 /// 続けて製作できる回数の上限。
 const maxCraftCount = 10;

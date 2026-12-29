@@ -569,14 +569,13 @@ void main() {
     expect(ExchangeRate.fromJson(null), isNull);
   });
 
-  test('購入する数は 1〜99 の整数、名前から ×N を外す', () {
+  test('購入の宣言かを名前で見分け、1回に買える数を読み、品の名前から ×N を外す', () {
     expect(isPurchaseLabel('購入・ポーション×1'), isTrue);
     expect(isPurchaseLabel('宿泊・宿屋'), isFalse);
-    expect(isPurchaseQuantity('1'), isTrue);
-    expect(isPurchaseQuantity('99'), isTrue);
-    expect(isPurchaseQuantity('0'), isFalse);
-    expect(isPurchaseQuantity('100'), isFalse);
-    expect(isPurchaseQuantity('a'), isFalse);
+    expect(purchasePack('購入・共通商店：道具屋・土×4（1ジルダ）'), 4);
+    expect(purchasePack('購入・市場・トマト×1（1ジルダ）'), 1);
+    expect(purchasePack('購入・港・卵×2（《フィファナ霊貨》×18）'), 2);
+    expect(purchasePack('購入・市場・トマト'), 1);
     expect(purchaseItemName('ポーション×3'), 'ポーション');
   });
 
