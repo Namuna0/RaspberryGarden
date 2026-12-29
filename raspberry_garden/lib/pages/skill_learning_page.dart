@@ -6,16 +6,16 @@ import '../models/skill_learning.dart';
 import '../navigation/app_section.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adventure/area_parts.dart';
+import '../widgets/battle/battle_controls.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/character/sheet_parts.dart';
-import '../widgets/creation/creation_parts.dart';
+import '../widgets/character/skill_learning_parts.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
-import '../widgets/section_bar.dart';
 
 /// 「スキル習得」（キャラクター記録のステータスから開く）。決意を消費して、ログイン中のキャラクターがスキルを習得する。
+/// 分類の札を押すと、その下にスキルが並ぶ。スキルを押すと、説明を見て習得する窓が開く。
 /// 習得条件を満たしているか・消費する決意はサーバーが決め、習得もサーバーが既存の ?add sta と ?det で記録する。
 class SkillLearningPage extends StatefulWidget {
   const SkillLearningPage({
@@ -52,7 +52,7 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
   /// 今すぐ習得できるものだけを出すか。
   bool _onlyReady = false;
 
-  /// 開いている見出し。
+  /// 開いている分類。
   final _open = <String>{};
 
   @override
@@ -103,24 +103,20 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
     }
   }
 
-  /// 確かめてから習得する。結果は必ず窓で見せてから、一覧を読み直す。
-  Future<void> _learn(SkillLearning all, LearnableSkill skill) async {
-    if (_learning != null) return;
-    final ok = await confirmAction(
-      context,
-      title: '《${skill.name}》を習得する',
-      body: [
-        '${all.name}が習得します。',
-        if (skill.cost == 0)
-          '決意は消費しません。'
-        else
-          '決意 ${all.determination} → ${all.determination - skill.cost}（${skill.cost}消費）',
-        if (skill.notes.isNotEmpty) '（${skill.notes.join('、')}）',
-        if (skill.cost > 0) '\n消費した決意は戻りません。',
-      ].join('\n'),
-      action: '習得する',
+  /// 説明と、決意がどうなるかを窓で見せてから習得する。結果は必ず窓で見せてから、一覧を読み直す。
+  Future<void> _openSkill(SkillLearning all, LearnableSkill skill) async {
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SkillLearnSheet(
+        all: all,
+        skill: skill,
+        load: widget.session.database.text,
+        enabled: _learning == null,
+      ),
     );
-    if (!ok || !mounted) return;
+    if (ok != true || !mounted || _learning != null) return;
     setState(() => _learning = skill.name);
     CharacterRunResult result;
     try {
@@ -228,50 +224,126 @@ class _SkillLearningPageState extends State<SkillLearningPage> {
         ],
       );
     }
-    // 件数が多いので、見えている行だけを組み立てる。検索しているあいだは、すべての見出しを開く
-    final rows = <Widget Function()>[
-      for (final MapEntry(key: name, value: list)
-          in all.groups(shown).entries) ...[
-        () => SectionBar(
-          name: name,
-          mark: list.any((s) => s.byClass) ? '習得しているクラスのスキル' : null,
-          count: '習得可 ${list.where(all.canLearn).length}/${list.length}',
-          open: query.isNotEmpty || _open.contains(name),
-          onTap: () => setState(
-            () => _open.contains(name) ? _open.remove(name) : _open.add(name),
-          ),
+    final searching = query.isNotEmpty;
+    final groups = all.groups(shown);
+    final own = [
+      for (final e in groups.entries)
+        if (e.value.any((s) => s.byClass)) e.key,
+    ];
+    final others = [
+      for (final name in groups.keys)
+        if (!own.contains(name)) name,
+    ];
+    List<Widget Function()> skills(String name) => [
+      for (final (i, s) in groups[name]!.indexed)
+        () => LearnableSkillRow(
+          skill: s,
+          determination: all.determination,
+          learning: _learning == s.name,
+          first: i == 0,
+          last: i == groups[name]!.length - 1,
+          onTap: () => _openSkill(all, s),
         ),
-        if (query.isNotEmpty || _open.contains(name))
-          for (final s in list)
-            () => _SkillCard(
-              skill: s,
-              determination: all.determination,
-              learning: _learning == s.name,
-              onLearn: all.canLearn(s) && _learning == null
-                  ? () => _learn(all, s)
-                  : null,
-              onDetail: () => showCreationDetail(
-                context,
-                s.name,
-                widget.session.database.text,
-              ),
-            ),
-      ],
+      () => const SizedBox(height: 12),
     ];
     return RefreshIndicator(
       color: AppColors.raspberry,
       onRefresh: _load,
-      child: ListView.separated(
-        padding: const EdgeInsets.only(bottom: 20),
-        itemCount: rows.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (_, i) => rows[i](),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final columns = (box.maxWidth / 220).floor().clamp(2, 4);
+          // 件数が多いので、見えている行だけを組み立てる
+          final rows = <Widget Function()>[
+            if (searching)
+              // 探しているあいだは、分類の札を挟まず、見つかったスキルをそのまま並べる
+              for (final name in groups.keys) ...[
+                () => _Heading('$name（${groups[name]!.length}）'),
+                ...skills(name),
+              ]
+            else
+              for (final (title, names) in [
+                ('習得しているクラスのスキル', own),
+                (own.isEmpty ? 'スキルの分類' : 'ほかのスキル', others),
+              ])
+                if (names.isNotEmpty) ...[
+                  () => _Heading(title),
+                  for (var i = 0; i < names.length; i += columns) ...[
+                    () => _tiles(all, groups, names, i, columns),
+                    for (final name in names.skip(i).take(columns))
+                      if (_open.contains(name)) ...skills(name),
+                  ],
+                  () => const SizedBox(height: 6),
+                ],
+          ];
+          return ListView.builder(
+            padding: const EdgeInsets.only(bottom: 20),
+            itemCount: rows.length,
+            itemBuilder: (_, i) => rows[i](),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 分類の札の1段（[start] から [columns] 個）。
+  Widget _tiles(
+    SkillLearning all,
+    Map<String, List<LearnableSkill>> groups,
+    List<String> names,
+    int start,
+    int columns,
+  ) {
+    final line = names.skip(start).take(columns).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          for (var c = 0; c < columns; c++) ...[
+            if (c > 0) const SizedBox(width: 8),
+            Expanded(
+              child: c < line.length
+                  ? SkillGroupTile(
+                      name: line[c],
+                      ready: groups[line[c]]!.where(all.canLearn).length,
+                      count: groups[line[c]]!.length,
+                      open: _open.contains(line[c]),
+                      // 同じ段では1つだけ開く（どの札の中身か、すぐ上を見れば分かるように）
+                      onTap: () => setState(() {
+                        final open = _open.contains(line[c]);
+                        _open.removeAll(line);
+                        if (!open) _open.add(line[c]);
+                      }),
+                    )
+                  : const SizedBox(),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// 今の決意と、検索・絞り込み。
+/// 一覧の区切りの見出し。
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: AppColors.raspberry,
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+  );
+}
+
+/// 検索・今の決意・絞り込み。一覧を広く使えるように、2段にまとめる。
 class _Summary extends StatelessWidget {
   const _Summary({
     required this.all,
@@ -286,23 +358,16 @@ class _Summary extends StatelessWidget {
   final ValueChanged<bool> onOnlyReady;
 
   @override
-  Widget build(BuildContext context) => AreaCard(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: descriptionCard(radius: 22),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(
-              child: Text(
-                all.name,
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            Expanded(child: _searchField()),
+            const SizedBox(width: 12),
             Text(
               '決意 ',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
@@ -316,184 +381,76 @@ class _Summary extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            const SizedBox(width: 6),
           ],
-        ),
-        const SizedBox(height: 8),
-        Material(
-          color: Colors.transparent,
-          child: TextField(
-            controller: search,
-            textInputAction: TextInputAction.search,
-            style: TextStyle(color: AppColors.ink, fontSize: 15),
-            decoration: InputDecoration(
-              hintText: 'スキル・クラスの名前で探す',
-              hintStyle: TextStyle(color: AppColors.inkSoft, fontSize: 14),
-              isDense: true,
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.7),
-              contentPadding: const EdgeInsets.symmetric(vertical: 11),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: AppColors.inkSoft,
-                size: 20,
-              ),
-              suffixIcon: search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: '検索をやめる',
-                      onPressed: search.clear,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        color: AppColors.inkSoft,
-                        size: 20,
-                      ),
-                    ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(22),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
         ),
         const SizedBox(height: 8),
         Row(
           children: [
-            ChoiceChip(
-              label: const Text('すべて'),
-              selected: !onlyReady,
-              onSelected: (_) => onOnlyReady(false),
+            Expanded(
+              child: BattlePillButton(
+                label: 'すべて ${all.skills.length}',
+                style: onlyReady ? 'secondary' : 'primary',
+                compact: true,
+                onTap: () => onOnlyReady(false),
+              ),
             ),
             const SizedBox(width: 8),
-            ChoiceChip(
-              label: Text('今習得できる ${all.skills.where(all.canLearn).length}'),
-              selected: onlyReady,
-              onSelected: (_) => onOnlyReady(true),
+            Expanded(
+              child: BattlePillButton(
+                label: '今習得できる ${all.skills.where(all.canLearn).length}',
+                style: onlyReady ? 'primary' : 'secondary',
+                compact: true,
+                onTap: () => onOnlyReady(true),
+              ),
             ),
           ],
         ),
       ],
     ),
   );
-}
 
-/// スキル1つ。押すと説明を出し、条件と決意が足りていれば習得のボタンを押せる。
-class _SkillCard extends StatelessWidget {
-  const _SkillCard({
-    required this.skill,
-    required this.determination,
-    required this.learning,
-    required this.onDetail,
-    this.onLearn,
-  });
-
-  final LearnableSkill skill;
-  final int determination;
-  final bool learning;
-  final VoidCallback onDetail;
-  final VoidCallback? onLearn;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = skill;
-    final short = s.cost - determination;
-    final changed = s.cost != s.baseCost;
-    // 見出しと同じ分類は、もう出ているので繰り返さない
-    final categories = [
-      for (final c in s.categories)
-        if (c != s.group) c,
-    ];
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onDetail,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        decoration: descriptionCard(radius: 18),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: '${s.name} '),
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: Icon(
-                            Icons.info_outline_rounded,
-                            size: 15,
-                            color: AppColors.inkSoft,
-                            semanticLabel: '詳しく見る',
-                          ),
-                        ),
-                      ],
-                    ),
-                    style: TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  if (categories.isNotEmpty)
-                    Text(
-                      categories.join('・'),
-                      style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
-                    ),
-                  const SizedBox(height: 3),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: s.cost == 0 ? '決意の消費なし' : '決意 ${s.cost}',
-                          style: TextStyle(
-                            color: AppColors.raspberry,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        if (changed) ...[
-                          const TextSpan(text: '  '),
-                          TextSpan(
-                            text: '${s.baseCost}',
-                            style: const TextStyle(
-                              decoration: TextDecoration.lineThrough,
-                            ),
-                          ),
-                        ],
-                        if (short > 0) TextSpan(text: '  あと$short足りません'),
-                      ],
-                    ),
-                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
-                  ),
-                  if (changed)
-                    for (final note in s.notes)
-                      Text(
-                        note,
-                        style: TextStyle(
-                          color: AppColors.inkSoft,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                  for (final c in s.conditions)
-                    Text(
-                      '${c.met ? '✓' : '×'} ${c.text}',
-                      style: TextStyle(
-                        color: c.met ? AppColors.inkSoft : AppColors.danger,
-                        fontSize: 12,
-                        height: 1.5,
-                      ),
-                    ),
-                ],
+  Widget _searchField() => Material(
+    color: Colors.transparent,
+    child: TextField(
+      controller: search,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(color: AppColors.ink, fontSize: 14),
+      decoration: InputDecoration(
+        hintText: '名前・クラスで探す',
+        hintStyle: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.8),
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        prefixIcon: Icon(
+          Icons.search_rounded,
+          color: AppColors.inkSoft,
+          size: 20,
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 38),
+        // 「×」が出ても、欄の高さを変えない
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 38,
+          maxHeight: 38,
+        ),
+        suffixIcon: search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: '検索をやめる',
+                padding: EdgeInsets.zero,
+                onPressed: search.clear,
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: AppColors.inkSoft,
+                  size: 20,
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            FilledButton(
-              onPressed: onLearn,
-              child: Text(learning ? '記録中…' : '習得'),
-            ),
-          ],
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide.none,
         ),
       ),
-    );
-  }
+    ),
+  );
 }

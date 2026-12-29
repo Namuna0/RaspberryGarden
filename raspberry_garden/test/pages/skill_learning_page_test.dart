@@ -7,7 +7,9 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/skill_learning_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
+import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/character/character_login_form.dart';
+import 'package:raspberry_garden/widgets/character/skill_learning_parts.dart';
 
 Map<String, Object> _skill(
   String name,
@@ -71,20 +73,26 @@ void main() {
     'skills': skills,
   };
 
-  /// 「習得」のボタンのうち、押せるもの。
-  Finder ready() => find.byWidgetPredicate(
-    (w) =>
-        w is FilledButton &&
-        w.onPressed != null &&
-        w.child is Text &&
-        (w.child! as Text).data == '習得',
-  );
+  /// 窓の「習得する」が押せるか。
+  bool ready(WidgetTester tester) =>
+      tester
+          .widget<BattlePillButton>(
+            find.widgetWithText(BattlePillButton, '習得する'),
+          )
+          .onTap !=
+      null;
+
+  /// 分類の札（名前は、語尾の「スキル」を省いて出る）。
+  Finder tile(String name) => find.widgetWithText(SkillGroupTile, name);
 
   testWidgets('確かめてから習得し、結果を窓で見せて、一覧と決意を読み直す', (tester) async {
     var learned = false;
     Object? sent;
     await tester.pumpWidget(
       _page((req) {
+        if (req.url.path.startsWith('/api/database/')) {
+          return _json({'id': 'アックスマスタリー', 'text': '《アックスマスタリー》\n〈斧〉'});
+        }
         expect(req.url.path, '/api/character/skills');
         if (req.method == 'POST') {
           sent = jsonDecode(utf8.decode(req.bodyBytes));
@@ -102,20 +110,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 習得しているクラスの見出しが先に並び、習得できる数が見える
-    final own = tester.getTopLeft(find.text('❖ ウォーリアスキル')).dy;
-    expect(own, lessThan(tester.getTopLeft(find.text('❖ シーフスキル')).dy));
-    expect(find.text('習得可 1/1'), findsNWidgets(2));
-    expect(find.text('習得可 0/2'), findsOneWidget);
+    // 習得しているクラスの札が先に並び、習得できる数が見える
+    expect(
+      tester.getTopLeft(tile('ウォーリア')).dy,
+      lessThan(tester.getTopLeft(tile('シーフ')).dy),
+    );
+    // ほかの札は2列に並ぶ
+    expect(tester.getTopLeft(tile('シーフ')).dy, tester.getTopLeft(tile('語学')).dy);
+    expect(find.text('習得できる 1 / 1'), findsNWidgets(2));
+    expect(find.text('全 2'), findsOneWidget);
     expect(find.text('80'), findsOneWidget);
 
-    await tester.tap(find.text('❖ ウォーリアスキル'));
+    await tester.tap(tile('ウォーリア'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('アックスマスタリー'));
+    await tester.pumpAndSettle();
+    // 窓で、決意がどうなるか・理由・説明を見てから、一番下のボタンで習得する
+    expect(find.text('ゾルファの決意 80 → 50（30消費）'), findsOneWidget);
     expect(find.text('クラス《ウォーリア》で30'), findsOneWidget);
-    await tester.tap(ready());
-    await tester.pumpAndSettle();
-    expect(find.textContaining('決意 80 → 50（30消費）'), findsOneWidget);
+    expect(find.text('消費した決意は戻りません。'), findsOneWidget);
     expect(sent, isNull);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    expect(sent, isNull);
+    await tester.tap(find.text('アックスマスタリー'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('習得する'));
     await tester.pumpAndSettle();
     expect(sent, {'appUserId': 'U1', 'skill': 'アックスマスタリー', 'cost': 30});
@@ -124,28 +143,53 @@ void main() {
 
     await tester.tap(find.text('閉じる'));
     await tester.pumpAndSettle();
-    expect(find.text('❖ ウォーリアスキル'), findsNothing);
+    expect(tile('ウォーリア'), findsNothing);
     expect(find.text('50'), findsOneWidget);
   });
 
   testWidgets('決意や条件が足りないスキルは、足りないものを見せて押せない', (tester) async {
     await tester.pumpWidget(_page((_) => _json(list(skills, 80))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('❖ シーフスキル'));
+    await tester.tap(tile('シーフ'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('あと10足りません'), findsNWidgets(2));
+    expect(find.text('あと10'), findsNWidgets(2));
     expect(find.text('× 《隠れる》の習得'), findsOneWidget);
-    expect(find.text('習得'), findsNWidgets(2));
-    expect(ready(), findsNothing);
+    await tester.tap(find.text('サイレントステップ'));
+    await tester.pumpAndSettle();
+    expect(find.text('ゾルファの決意 80（90必要・あと10足りません）'), findsOneWidget);
+    expect(find.text('× 《隠れる》の習得'), findsNWidgets(2));
+    expect(ready(tester), isFalse);
+  });
+
+  testWidgets('同じ段の札は、1つだけ開く', (tester) async {
+    await tester.pumpWidget(_page((_) => _json(list(skills, 80))));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('ウォーリア'));
+    await tester.tap(tile('シーフ'));
+    await tester.pumpAndSettle();
+    expect(find.text('隠れる'), findsOneWidget);
+    await tester.tap(tile('語学'));
+    await tester.pumpAndSettle();
+    expect(find.text('隠れる'), findsNothing);
+    expect(find.text('エルフ語'), findsOneWidget);
+    // ほかの段は、開いたまま
+    expect(find.text('アックスマスタリー'), findsOneWidget);
+    await tester.tap(tile('語学'));
+    await tester.pumpAndSettle();
+    expect(find.text('エルフ語'), findsNothing);
   });
 
   testWidgets('名前や分類で探せて、今習得できるものだけにも絞れる', (tester) async {
     await tester.pumpWidget(_page((_) => _json(list(skills, 80))));
     await tester.pumpAndSettle();
 
-    // 探しているあいだは、見出しを押さなくても中が見える
+    // 探しているあいだは、札を押さなくても中が見える。「×」が出ても、上の欄の高さは変わらない
+    final height = tester.getSize(find.byType(TextField)).height;
     await tester.enterText(find.byType(TextField), 'シーフ 隠れ');
     await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(TextField)).height, height);
+    expect(find.text('シーフスキル（1）'), findsOneWidget);
+    expect(find.byType(SkillGroupTile), findsNothing);
     expect(find.textContaining('隠れる'), findsOneWidget);
     expect(find.textContaining('アックスマスタリー'), findsNothing);
     await tester.enterText(find.byType(TextField), 'ありません');
@@ -156,11 +200,15 @@ void main() {
 
     await tester.tap(find.text('今習得できる 2'));
     await tester.pumpAndSettle();
-    expect(find.text('❖ シーフスキル'), findsNothing);
-    await tester.tap(find.text('❖ 語学スキル'));
+    expect(tile('シーフ'), findsNothing);
+    await tester.tap(tile('語学'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('決意の消費なし'), findsWidgets);
-    expect(ready(), findsOneWidget);
+    expect(find.text('消費なし'), findsOneWidget);
+    await tester.tap(find.text('エルフ語'));
+    await tester.pumpAndSettle();
+    expect(find.text('ゾルファの決意は消費しません'), findsOneWidget);
+    expect(find.text('消費した決意は戻りません。'), findsNothing);
+    expect(ready(tester), isTrue);
   });
 
   testWidgets('スキルを押すと説明を見られる', (tester) async {
@@ -175,9 +223,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('❖ 語学スキル'));
+    await tester.tap(tile('語学'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('エルフ語'));
+    await tester.tap(find.text('エルフ語'));
     await tester.pumpAndSettle();
     expect(find.textContaining('エルフ語を読み書きできる。'), findsOneWidget);
   });
@@ -210,6 +258,6 @@ void main() {
     status = 200;
     await tester.tap(find.text('読み直す'));
     await tester.pumpAndSettle();
-    expect(find.text('❖ ウォーリアスキル'), findsOneWidget);
+    expect(tile('ウォーリア'), findsOneWidget);
   });
 }

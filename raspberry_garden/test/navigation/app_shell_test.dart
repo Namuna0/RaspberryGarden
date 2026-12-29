@@ -160,7 +160,14 @@ void main() {
       ),
     );
     await settle();
-    await tester.tap(find.text('決意を消費して、スキルを習得します。'));
+    // 入口は、ステータスの一番下
+    expect(
+      tester.getTopLeft(find.text('習得するスキルを選ぶ')).dy,
+      greaterThan(tester.getBottomLeft(find.text('βテストスイッチ')).dy),
+    );
+    await tester.ensureVisible(find.text('習得するスキルを選ぶ'));
+    await tester.pump();
+    await tester.tap(find.text('習得するスキルを選ぶ'));
     await settle();
     expect(find.byType(SkillLearningPage), findsOneWidget);
     expect(find.byType(CharacterTextPage), findsNothing);
