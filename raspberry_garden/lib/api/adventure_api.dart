@@ -201,6 +201,7 @@ class AdventureDeclaration {
     this.maxQuantity = 1,
     this.quest = '',
     this.rate,
+    this.held = '',
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -229,6 +230,7 @@ class AdventureDeclaration {
         maxQuantity: (json['maxQuantity'] as num?)?.toInt() ?? 1,
         quest: json['quest']?.toString() ?? '',
         rate: ExchangeRate.fromJson(json['rate']),
+        held: json['held']?.toString() ?? '',
         books: [for (final b in json['books'] as List<dynamic>? ?? []) '$b'],
       );
 
@@ -246,6 +248,9 @@ class AdventureDeclaration {
 
   /// 適用された交換のレート。交換でなければ null。
   final ExchangeRate? rate;
+
+  /// 購入・交換で入手するものと支払うものの、今持っている数（数を選ぶ窓に出す）。購入・交換でなければ空。
+  final String held;
 
   /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
   final bool oneShot;

@@ -127,6 +127,7 @@ Map<String, Object?> _oneShot(
   String quest = '',
   int maxQuantity = 1,
   Map<String, Object?>? rate,
+  String held = '',
 }) => {
   'label': label,
   'area': area,
@@ -143,6 +144,7 @@ Map<String, Object?> _oneShot(
   'quest': quest,
   'maxQuantity': maxQuantity,
   'rate': rate,
+  'held': held,
 };
 
 class _Server {
@@ -1934,7 +1936,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、回数を聞いてからまとめて交換する', (tester) async {
+  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、回数を聞いてから、今の数と予定の数を見せてまとめて交換する', (
+    tester,
+  ) async {
     const label = '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）';
     const reason = 'ジルダが足りません（2ジルダ必要・所持金0ジルダ）。';
     const other = '交換・港・フィファナ霊貨×3（2ジルダ）';
@@ -1942,11 +1946,21 @@ void main() {
       'row': '《ジルダ銅貨》×2：《フィファナ霊貨》×3',
       'basis': '【宣言条件】自身の種族が〈魔法生物〉であること\n【自身の種族】エルフ〈魔法生物〉',
     };
-    final applied = _card('【適用レート】\n${rate['row']}\n${rate['basis']}');
+    const held = '【今持っている数】\n《フィファナ霊貨》7（所有品）\n【所持金】432ジルダ';
+    const confirm =
+        '戦士：交換・港・ジルダ銅貨×4（《フィファナ霊貨》×6）\n【今持っている数 → 予定の数】\n《フィファナ霊貨》7 → 1（所有品）\n【所持金】432ジルダ → 436ジルダ';
+    final rateText = '【適用レート】\n${rate['row']}\n${rate['basis']}';
+    final applied = _card(rateText);
     final server = _Server()
-      ..choices = [_oneShot(label, service: 'shop', rate: rate)]
+      ..choices = [_oneShot(label, service: 'shop', rate: rate, held: held)]
       ..unavailable = {other: reason}
-      ..unavailableRates = {other: rate};
+      ..unavailableRates = {other: rate}
+      ..onDeclare = (body) => body['preview'] == true
+          ? {'status': 'confirm', 'message': confirm}
+          : {
+              'status': 'done',
+              'log': ['4ジルダ獲得'],
+            };
     final area = server.adventure['area'] as Map<String, dynamic>;
     area['facilities'] = [
       {
@@ -1983,16 +1997,21 @@ void main() {
     await tester.tap(inSheet('ジルダ銅貨×2'));
     await _settle(tester, 10);
     expect(find.textContaining('交換する回数を入力してください'), findsOneWidget);
-    expect(applied, findsOneWidget);
+    expect(_card('$rateText\n$held'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '2');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await _settle(tester, 10);
     expect(find.text('交換します'), findsOneWidget);
-    expect(find.textContaining('交換する回数：2'), findsOneWidget);
+    // 今持っている数と予定の数は、選んだ回数でサーバーが数えたものを出す
+    expect(server.declares.single['preview'], isTrue);
+    expect(server.declares.single['quantity'], 2);
+    expect(_card('$confirm\n交換する回数：2'), findsOneWidget);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
+    expect(server.declares, hasLength(2));
     expect(server.declares.last['label'], label);
     expect(server.declares.last['quantity'], 2);
+    expect(server.declares.last.containsKey('preview'), isFalse);
 
     await tester.pumpWidget(const SizedBox());
   });

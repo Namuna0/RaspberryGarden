@@ -608,14 +608,18 @@ class _AdventurePageState extends State<AdventurePage>
         }
       }
       // 購入・交換は、数を先に聞く（料金と入手する数を掛けて、1回で行う）
-      if ((info.service == 'shop' || isPurchaseLabel(label)) &&
+      final trade = info.service == 'shop' || isPurchaseLabel(label);
+      if (trade &&
           !await ask(
             AdventureNeed(
               kind: 'quantity',
               title: isExchangeLabel(label)
                   ? '交換する回数を入力してください（1〜$maxPurchaseQuantity）。'
                   : '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
-              detail: ExchangeRate.describe([?info.rate]),
+              detail: [
+                ExchangeRate.describe([?info.rate]),
+                info.held,
+              ].where((t) => t.isNotEmpty).join('\n'),
             ),
           )) {
         return;
@@ -675,14 +679,15 @@ class _AdventurePageState extends State<AdventurePage>
         return;
       }
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
+      // 購入・交換は、選んだ数での確認の文章（今持っている数と予定の数・料金の合計）を受け取る
       var (preview, detail) = (info.preview, info.detail);
-      if (info.recipe) {
+      if (info.recipe || trade) {
         final confirm = await _previewDeclaration(request);
         if (confirm == null || !mounted) return;
         (preview, detail) = (confirm.message, confirm.detail);
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
         // （食事セット効果は、レシピ書のものも1日に1回なので、聞かない）
-        if (!quick && !confirm.once) {
+        if (info.recipe && !quick && !confirm.once) {
           final need = AdventureNeed(
             kind: 'craftCount',
             title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
@@ -909,6 +914,8 @@ class _AdventurePageState extends State<AdventurePage>
       } finally {
         _sending = false;
       }
+      // 持っている数が変わったので、宣言できることも読み直す
+      unawaited(_loadChoices());
     }
     return filing;
   }
