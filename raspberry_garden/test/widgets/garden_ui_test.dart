@@ -11,6 +11,7 @@ import 'package:raspberry_garden/widgets/chat/chat_message_list.dart';
 import 'package:raspberry_garden/widgets/command_list_sheet.dart';
 import 'package:raspberry_garden/widgets/creation/creation_parts.dart';
 import 'package:raspberry_garden/widgets/data/data_card.dart';
+import 'package:raspberry_garden/widgets/data/data_text_view.dart';
 import 'package:raspberry_garden/widgets/garden_ornament.dart';
 import 'package:raspberry_garden/widgets/garden_page.dart';
 import 'package:raspberry_garden/widgets/info_card.dart';
@@ -53,6 +54,32 @@ void main() {
       final paper = tester.widget<Container>(card).decoration! as BoxDecoration;
       expect(paper.color, AppColors.cream.withValues(alpha: AppColors.descriptionOpacity), reason: '$type');
     }
+  });
+
+  testWidgets('データの囲みの文章は、スクロールしてもコピーのボタンの印に重ならない', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final long = '長い行の文章' * 12;
+    await tester.pumpWidget(
+      _screen(
+        Center(
+          child: DataCard(text: '$long\n【料金】$long\n《精霊石》$long\n$long\n$long', maxHeight: 200),
+        ),
+      ),
+    );
+    final icon = tester.getRect(find.byIcon(Icons.content_copy_rounded));
+    void clear() {
+      for (final e in find.descendant(of: find.byType(DataTextView), matching: find.byType(RichText)).evaluate()) {
+        expect(tester.getRect(find.byWidget(e.widget)).right, lessThanOrEqualTo(icon.left));
+      }
+    }
+
+    clear();
+    await tester.drag(find.byType(DataTextView), const Offset(0, -80));
+    await tester.pump();
+    clear();
+    expect(tester.getRect(find.byIcon(Icons.content_copy_rounded)), icon);
   });
 
   testWidgets('チャットのアイコンには花を重ねず、画像のない人の頭文字を表示する', (tester) async {
