@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raspberry_garden/api/adventure_api.dart';
 import 'package:raspberry_garden/models/adventure_status.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 
@@ -33,7 +34,35 @@ void main() {
     expect(group.choices.single.title, '夢・見る人');
   });
 
-  test('クエストの納品と特別報酬は、まとまりを分けて出し、達成したクエストの特別報酬を選べる', () {
+  test('クエストの特別報酬は、達成したクエストのものだけを選べる', () {
+    const choices = AdventureChoices(
+      choices: [
+        AdventureDeclaration(
+          label: 'クエスト報酬・夢・見る人・《堕落の種》×1獲得',
+          service: 'questClaim',
+          quest: '夢・見る人',
+        ),
+        AdventureDeclaration(
+          label: 'クエスト報酬・夢・何もなし。',
+          service: 'questClaim',
+          quest: '夢',
+        ),
+        AdventureDeclaration(
+          label: 'クエスト納品・夢',
+          service: 'questDeliver',
+          quest: '夢',
+        ),
+      ],
+    );
+    expect(
+      [for (final c in choices.rewardsOf('夢・見る人')) (c.value, c.title)],
+      [('クエスト報酬・夢・見る人・《堕落の種》×1獲得', '《堕落の種》×1獲得')],
+    );
+    expect(choices.rewardsOf('夢').single.title, '何もなし。');
+    expect(choices.rewardsOf('別の依頼'), isEmpty);
+  });
+
+  test('クエストの納品と特別報酬は、まとまりを分けて出す', () {
     const choices = [
       BattleChoice(value: '1', label: 'クエスト納品・夢・見る人'),
       BattleChoice(value: '2', label: 'クエスト報酬・夢・見る人・《堕落の種》×1獲得'),
@@ -46,14 +75,6 @@ void main() {
         (AdventureChoiceKind.quest, 'クエスト報酬'),
       ],
     );
-    expect(
-      [
-        for (final c in questRewardsFor(choices, 'クエスト納品・夢・見る人'))
-          (c.value, c.title),
-      ],
-      [('2', '《堕落の種》×1獲得')],
-    );
-    expect(questRewardsFor(choices, '進行・探索'), isEmpty);
     expect(
       blockedDeliveries(const {'クエスト納品・夢・見る人': '足りません', '購入・市場・薬': '料金'}),
       [('夢・見る人', '足りません')],
@@ -503,6 +524,49 @@ void main() {
     expect(BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1\n…'), '購入します');
     expect(BattlePrompt.declarationHeading('ゾルファ：宿泊・宿屋'), '行動を宣言します');
     expect(BattlePrompt.declarationHeading('ゾルファ：リファインドスラッシュ'), 'スキルを宣言します');
+    expect(BattlePrompt.declarationHeading('ゾルファ：クエスト納品・良依頼'), '行動を宣言します');
+    // 名前で見分けられない行動も、エリアの行動と分かっていればスキルとは呼ばない
+    expect(
+      BattlePrompt.declarationHeading('ゾルファ：掲示板・村・良依頼', area: true),
+      '行動を宣言します',
+    );
+    expect(
+      BattlePrompt.declarationHeading('ゾルファ：購入・ポーション×1', area: true),
+      '購入します',
+    );
+  });
+
+  test('交換は、その施設のまとまりに出し、渡すアイテムと見出しを分ける', () {
+    const choices = [
+      BattleChoice(value: '1', label: '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）'),
+      BattleChoice(value: '2', label: '交換・港・フィファナ霊貨×3（2ジルダ）'),
+    ];
+    final group = groupAdventureChoices(choices).single;
+    expect((group.kind, group.title), (AdventureChoiceKind.shop, '港'));
+    expect(
+      [for (final c in group.choices) (c.title, c.price, c.paysItem)],
+      [('ジルダ銅貨×2に交換', 3, true), ('フィファナ霊貨×3に交換', 2, false)],
+    );
+    expect(isExchangeLabel(choices.first.label), isTrue);
+    expect(isExchangeLabel('購入・交換所・ポーション×1（2ジルダ）'), isFalse);
+    expect(BattlePrompt.declarationHeading('ゾルファ：交換・港・タイ×1'), '交換します');
+  });
+
+  test('交換のレートは、同じ理由のものをまとめて出す', () {
+    const elf = ExchangeRate(row: '《銅》×2：《霊貨》×3', basis: '【宣言条件】〈魔法生物〉');
+    const other = ExchangeRate(row: '《卵》×3：《草》×1', basis: '【宣言条件】なし');
+    const more = ExchangeRate(row: '《茸》×2：《綿》×1', basis: '【宣言条件】なし');
+    expect(ExchangeRate.describe(const []), '');
+    expect(
+      ExchangeRate.describe(const [elf, elf]),
+      '【適用レート】\n《銅》×2：《霊貨》×3\n【宣言条件】〈魔法生物〉',
+    );
+    expect(
+      ExchangeRate.describe(const [elf, other, more, other]),
+      '【適用レート】\n《銅》×2：《霊貨》×3\n【宣言条件】〈魔法生物〉\n\n'
+      '【適用レート】\n《卵》×3：《草》×1\n《茸》×2：《綿》×1\n【宣言条件】なし',
+    );
+    expect(ExchangeRate.fromJson(null), isNull);
   });
 
   test('購入する数は 1〜99 の整数、名前から ×N を外す', () {

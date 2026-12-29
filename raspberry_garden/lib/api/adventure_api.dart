@@ -1,5 +1,6 @@
 import '../models/adventure_status.dart';
 import '../models/discord_message.dart';
+import '../models/sale.dart';
 import 'api_client.dart';
 
 /// 冒険の画面の読み書き。宣言の操作は、現在地のエリアのチャンネルで処理される。
@@ -35,6 +36,18 @@ class AdventureApi {
           if (u is Map<String, dynamic> && u['label'] != null)
             u['label'].toString(): u['reason']?.toString() ?? '',
       },
+      unavailableDetails: {
+        for (final u in data['unavailable'] as List<dynamic>? ?? [])
+          if (u is Map<String, dynamic> &&
+              u['label'] != null &&
+              (u['detail']?.toString() ?? '').isNotEmpty)
+            u['label'].toString(): u['detail'].toString(),
+      },
+      unavailableRates: {
+        for (final u in data['unavailable'] as List<dynamic>? ?? [])
+          if (u is Map<String, dynamic> && u['label'] != null)
+            u['label'].toString(): ?ExchangeRate.fromJson(u['rate']),
+      },
       choices: [
         for (final c in data['choices'] as List<dynamic>? ?? [])
           AdventureDeclaration.fromJson(c as Map<String, dynamic>),
@@ -45,6 +58,16 @@ class AdventureApi {
       ],
     );
   }
+
+  /// 今いる町で売れる所有品と、その値段（読むだけ）。
+  Future<SaleOffer> sale({required String me}) async => SaleOffer.fromJson(
+    await _api.get(
+          '/api/adventure/sale',
+          query: {'me': me},
+          timeout: const Duration(seconds: 90),
+        )
+        as Map<String, dynamic>,
+  );
 
   /// 1回で宣言する。処理はサーバーだけで済み、結果（処理結果の行）がそのまま返る。
   /// 入力が足りなければ need、アプリではまだ1回で宣言できないものは stepwise が返る。
@@ -62,13 +85,16 @@ class AdventureApi {
   }
 
   /// 宣言の操作（?dec・?dec 行動名・?s 番号・?y・?n）を送る。結果は現在地のエリアのチャンネルに出る。
+  /// [join] は、ほかの人の戦闘に参加するとき（?add party）の、そこにいる人の名前。
   Future<void> command({
     required String command,
     required String appUserId,
+    String? join,
   }) async {
     await _api.post('/api/adventure/command', {
       'message': command,
       'appUserId': appUserId,
+      'with': ?join,
     });
   }
 
@@ -110,6 +136,8 @@ class AdventureLog {
 
 /// 今宣言できること。message は宣言できない理由（戦闘中など。無ければ空）。
 /// unavailable は、エリア・施設の行動のうち今は宣言できないもの（一覧の名前 → 理由。ジルダが足りないなど）。
+/// unavailableDetails は、そのうち中身も読めるもの（一覧の名前 → 納品できないクエストの全文）。
+/// unavailableRates は、そのうち交換に適用されたレート（一覧の名前 → レート）。
 /// foodSets はレシピ不要の食事セット効果の全部（今は選べないものも、理由つきで入る）。
 /// gatherLeft は今日の採取の残り回数（サーバーが数えていなければ null）。gatherLimit は1日の採取回数の上限。
 class AdventureChoices {
@@ -117,6 +145,8 @@ class AdventureChoices {
     required this.choices,
     this.message = '',
     this.unavailable = const {},
+    this.unavailableDetails = const {},
+    this.unavailableRates = const {},
     this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
@@ -125,9 +155,26 @@ class AdventureChoices {
   final List<AdventureDeclaration> choices;
   final String message;
   final Map<String, String> unavailable;
+  final Map<String, String> unavailableDetails;
+  final Map<String, ExchangeRate> unavailableRates;
   final List<FoodSet> foodSets;
   final int? gatherLeft;
   final int gatherLimit;
+
+  /// 交換 [label] に適用されたレート（今は宣言できないものも）。交換でなければ null。
+  ExchangeRate? rateOf(String label) =>
+      choices.where((c) => c.label == label).firstOrNull?.rate ??
+      unavailableRates[label];
+
+  /// クエスト [quest] の、まだ選んでいない特別報酬。
+  List<AdventureChoice> rewardsOf(String quest) => [
+    for (final c in choices)
+      if (c.service == 'questClaim' && c.quest == quest)
+        AdventureChoice(
+          value: c.label,
+          title: c.label.replaceFirst('クエスト報酬・$quest・', ''),
+        ),
+  ];
 }
 
 /// 1日の採取回数の上限（通常5回）。サーバーが上限を返さないときに使う。
@@ -146,10 +193,15 @@ class AdventureDeclaration {
     this.options = const [],
     this.rollChoices = 0,
     this.preview = '',
+    this.detail = '',
     this.recipe = false,
     this.kind = 'skill',
     this.books = const [],
     this.service = '',
+    this.maxQuantity = 1,
+    this.quest = '',
+    this.rate,
+    this.held = '',
   });
 
   factory AdventureDeclaration.fromJson(Map<String, dynamic> json) =>
@@ -171,9 +223,14 @@ class AdventureDeclaration {
         ],
         rollChoices: (json['rollChoices'] as num?)?.toInt() ?? 0,
         preview: json['preview']?.toString() ?? '',
+        detail: json['detail']?.toString() ?? '',
         recipe: json['recipe'] == true,
         kind: json['kind']?.toString() ?? 'skill',
         service: json['service']?.toString() ?? '',
+        maxQuantity: (json['maxQuantity'] as num?)?.toInt() ?? 1,
+        quest: json['quest']?.toString() ?? '',
+        rate: ExchangeRate.fromJson(json['rate']),
+        held: json['held']?.toString() ?? '',
         books: [for (final b in json['books'] as List<dynamic>? ?? []) '$b'],
       );
 
@@ -182,6 +239,18 @@ class AdventureDeclaration {
 
   /// エリアの行動の中身の種類（shop なら、買う数を選べる）。
   final String service;
+
+  /// まとめて宣言できる数（クエストの受注。1なら聞かない）。
+  final int maxQuantity;
+
+  /// クエストの宣言なら、その名前。
+  final String quest;
+
+  /// 適用された交換のレート。交換でなければ null。
+  final ExchangeRate? rate;
+
+  /// 支払うもの（購入・交換なら入手するものも）の、今持っている数（数を選ぶ窓に出す）。支払いが無ければ空。
+  final String held;
 
   /// 1回で宣言できるか（できなければ ?dec 行動名 で、Bot の案内に答えながら宣言する）。
   final bool oneShot;
@@ -204,6 +273,9 @@ class AdventureDeclaration {
   /// 宣言の窓に出す文章（スキルと処理予定）。
   final String preview;
 
+  /// 宣言の窓で、文章とは別の囲みに出すもの（納品するクエストの全文）。無ければ空。
+  final String detail;
+
   /// レシピと素材を選んでから宣言するもの（製作）。
   /// 入力はサーバーに聞きながら集め、確認の文章を受け取ってから宣言する。
   final bool recipe;
@@ -224,6 +296,7 @@ class AdventureNeed {
     this.max = 1,
     this.freeText = false,
     this.category = '',
+    this.detail = '',
   });
 
   factory AdventureNeed.fromJson(Map<String, dynamic> json) => AdventureNeed(
@@ -236,6 +309,7 @@ class AdventureNeed {
     max: (json['max'] as num?)?.toInt() ?? 1,
     freeText: json['freeText'] == true,
     category: json['category']?.toString() ?? '',
+    detail: json['detail']?.toString() ?? '',
   );
 
   final String kind;
@@ -250,6 +324,9 @@ class AdventureNeed {
 
   /// 料理の区分。
   final String category;
+
+  /// 選ぶあいだ、窓に出しておく文章（納品するクエストの全文）。無ければ空。
+  final String detail;
 }
 
 class AdventureNeedChoice {
@@ -278,8 +355,11 @@ class AdventureDeclareRequest {
   bool? chooseRoll;
   int? rollPick;
 
-  /// 購入する数（購入だけ。省略は1）。
+  /// 購入する数・受注する数（省略は1）。
   int? quantity;
+
+  /// 続けて宣言する回数（[preview] だけ。確認に出す予定の数を、その回数分にする）。
+  int? times;
 
   /// 選んだレシピ書（製作だけ）。
   String? book;
@@ -289,6 +369,9 @@ class AdventureDeclareRequest {
 
   /// 選んだ素材（製作だけ。先頭から順）。
   List<String>? materials;
+
+  /// 売るもの（所有品の名前 → 数。販売だけ）。
+  Map<String, int>? sales;
 
   /// true なら宣言せず、確認に出す文章だけを受け取る。
   bool? preview;
@@ -317,7 +400,7 @@ class AdventureDeclareRequest {
         chooseRoll = answer.values.firstOrNull == 'choose';
       case 'rollPick':
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
-      case 'quantity':
+      case 'quantity' || 'questCount':
         quantity = int.tryParse(answer.values.firstOrNull ?? '');
       case 'recipeBook':
         book = answer.values.firstOrNull;
@@ -343,9 +426,11 @@ class AdventureDeclareRequest {
     'chooseRoll': ?chooseRoll,
     'rollPick': ?rollPick,
     'quantity': ?quantity,
+    'times': ?times,
     'book': ?book,
     'recipe': ?recipe,
     'materials': ?materials,
+    'sales': ?sales,
     'preview': ?preview,
   };
 }
@@ -367,6 +452,7 @@ class AdventureDeclareOutcome {
     this.records = const [],
     this.resultId = '',
     this.once = false,
+    this.detail = '',
     this.need,
   });
 
@@ -382,6 +468,7 @@ class AdventureDeclareOutcome {
         ],
         resultId: json['resultId']?.toString() ?? '',
         once: json['once'] == true,
+        detail: json['detail']?.toString() ?? '',
         need: json['need'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
             : null,
@@ -399,6 +486,9 @@ class AdventureDeclareOutcome {
 
   /// 1日に1回までの宣言か（食事セット効果）。続ける回数を聞かない。
   final bool once;
+
+  /// 確認の文章（message）とは別の囲みに出すもの（納品するクエストの全文）。無ければ空。
+  final String detail;
   final AdventureNeed? need;
 
   /// 処理済みの結果（結果の窓に出す）。

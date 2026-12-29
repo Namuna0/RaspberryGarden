@@ -205,8 +205,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      // 右上のコピーのボタンに重ならないようにする
-      padding: const EdgeInsets.only(right: 20, bottom: 5),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

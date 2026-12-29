@@ -22,7 +22,8 @@ class DataCard extends StatelessWidget {
         children: [
           // 文章が短いときはその高さに、長いときは上限の高さでスクロールする。
           SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+            // 右側は、コピーのボタンの印の幅を空ける（スクロールしても、どの行も隠れない）。
+            padding: const EdgeInsets.fromLTRB(18, 14, 34, 16),
             child: GestureDetector(
               onLongPress: () => copyToClipboard(context, text),
               child: DataTextView(text: text),
@@ -30,9 +31,10 @@ class DataCard extends StatelessWidget {
           ),
           Positioned(
             top: 4,
-            right: 4,
+            right: 2,
             child: IconButton(
               tooltip: 'コピー',
+              visualDensity: VisualDensity.compact,
               icon: Icon(Icons.content_copy_rounded, size: 18, color: AppColors.inkSoft),
               onPressed: () => copyToClipboard(context, text),
             ),

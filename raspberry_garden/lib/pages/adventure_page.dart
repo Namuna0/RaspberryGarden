@@ -14,6 +14,7 @@ import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/adventure/area_parts.dart';
 import '../widgets/adventure/food_set_sheet.dart';
 import '../widgets/adventure/log_slide_page.dart';
+import '../widgets/adventure/sale_sheet.dart';
 import '../widgets/battle/battle_controls.dart';
 import 'battle_page.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
@@ -21,6 +22,7 @@ import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/creation/creation_parts.dart';
+import '../widgets/data/data_card.dart';
 import '../widgets/area_mini_map.dart';
 import '../models/area_map.dart';
 import '../widgets/page_header.dart';
@@ -427,6 +429,7 @@ class _AdventurePageState extends State<AdventurePage>
         text: '>> ${need.title}',
         choices: need.choices,
         max: need.max,
+        detail: need.detail,
         input: need.kind == 'number' || need.kind == 'quantity'
             ? 'number'
             : need.freeText
@@ -463,7 +466,8 @@ class _AdventurePageState extends State<AdventurePage>
       'dish' => '〈${need.category}〉',
       'option' => '使用方法',
       'rollMode' => '判定方法',
-      'quantity' => '購入する数',
+      'quantity' => need.title.startsWith('交換') ? '交換する回数' : '購入する数',
+      'questCount' => '受注する数',
       'recipe' => 'レシピ',
       'material' => '素材',
       'gatherCount' => '採取する回数',
@@ -485,8 +489,8 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   /// 宣言の操作を送る（現在地のエリアのチャンネルで処理される）。Bot の返事を読み直して画面を更新する。
-  /// 送れたら true。
-  Future<bool> _send(String command) async {
+  /// 送れたら true。[join] は、ほかの人の戦闘に参加するときの、そこにいる人の名前。
+  Future<bool> _send(String command, {String? join}) async {
     if (_sending) return false;
     _sending = true;
     final before = _status?.prompt?.key;
@@ -498,6 +502,7 @@ class _AdventurePageState extends State<AdventurePage>
       await widget.session.adventure.command(
         command: command,
         appUserId: widget.session.userId,
+        join: join,
       );
     } catch (e) {
       debugPrint('adventure send error: $e');
@@ -595,6 +600,7 @@ class _AdventurePageState extends State<AdventurePage>
               for (final c in counts)
                 AdventureNeedChoice(value: '$c', label: '$c回'),
             ],
+            detail: info.held,
           );
           final answer = await _askNeed(need);
           if (answer == null || !mounted) return;
@@ -602,12 +608,34 @@ class _AdventurePageState extends State<AdventurePage>
           picks.add(_pickText(need, answer));
         }
       }
-      // 購入は、買う数を先に聞く（料金と入手する数を掛けて、1回で買う）
-      if ((info.service == 'shop' || isPurchaseLabel(label)) &&
+      // 購入・交換は、数を先に聞く（料金と入手する数を掛けて、1回で行う）
+      final trade = info.service == 'shop' || isPurchaseLabel(label);
+      if (trade &&
           !await ask(
-            const AdventureNeed(
+            AdventureNeed(
               kind: 'quantity',
-              title: '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
+              title: isExchangeLabel(label)
+                  ? '交換する回数を入力してください（1〜$maxPurchaseQuantity）。'
+                  : '購入する数を入力してください（1〜$maxPurchaseQuantity）。',
+              detail: [
+                ExchangeRate.describe([?info.rate]),
+                info.held,
+              ].where((t) => t.isNotEmpty).join('\n'),
+            ),
+          )) {
+        return;
+      }
+      // クエストの受注は、まとめて受注する数を先に聞く
+      if (info.maxQuantity > 1 &&
+          !await ask(
+            AdventureNeed(
+              kind: 'questCount',
+              title:
+                  '《${info.quest}》を受注する数を選択してください。\nまとめて受注しても、達成は1個ずつです（討伐する数なども、受注した数だけ必要です）。',
+              choices: [
+                for (var c = 1; c <= info.maxQuantity; c++)
+                  AdventureNeedChoice(value: '$c', label: '$c個'),
+              ],
             ),
           )) {
         return;
@@ -652,14 +680,18 @@ class _AdventurePageState extends State<AdventurePage>
         return;
       }
       // 製作は、レシピと素材をサーバーに聞きながら選び、選んだ内容の確認の文章を受け取る
-      var preview = info.preview;
-      if (info.recipe) {
+      // 支払いのあるものは、選んだ内容での確認の文章（今持っている数と予定の数・料金の合計）を受け取る
+      var (preview, detail) = (info.preview, info.detail);
+      final paid = trade || info.held.isNotEmpty || info.dishes.isNotEmpty;
+      if (info.recipe || paid) {
+        if (times > 1) request.times = times;
         final confirm = await _previewDeclaration(request);
+        request.times = null;
         if (confirm == null || !mounted) return;
-        preview = confirm.message;
+        (preview, detail) = (confirm.message, confirm.detail);
         // 製作も、採取と同じく続けて宣言する回数を選べる（SP や素材が足りなくなったら、そこで止まる）
         // （食事セット効果は、レシピ書のものも1日に1回なので、聞かない）
-        if (!quick && !confirm.once) {
+        if (info.recipe && !quick && !confirm.once) {
           final need = AdventureNeed(
             kind: 'craftCount',
             title: '続けて製作する回数を選択してください（SPや素材が足りなくなったら、そこで止まります）。',
@@ -674,11 +706,14 @@ class _AdventurePageState extends State<AdventurePage>
           if (times > 1) picks.add(_pickText(need, answer));
         }
       }
-      if (!quick) {
+      // 支払いがあれば、続けての採取でも確認を出す（支払う前に、必ず今の数と予定の数を見せる）
+      if (!quick || paid) {
         // 宣言の確認：Bot の確認と同じく、スキルと処理予定に「宣言」「取消」
         final local = LocalPrompt(
           text: [preview.isEmpty ? label : preview, ...picks].join('\n'),
           kind: 'declaration',
+          detail: detail,
+          area: info.area,
           buttons: const [
             BattlePromptButton(label: '宣言', command: '?y', style: 'success'),
             cancelButton,
@@ -714,17 +749,90 @@ class _AdventurePageState extends State<AdventurePage>
           : AdventureResult.combine(results, stopped: stopped),
       reuse: quick,
     );
-    await _pickQuestReward(label);
+    if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
+  }
+
+  /// 所有品を売る：売れるものと値段を読み、売るものと数を窓で選んでから、確認して1回で宣言する。
+  Future<void> _sell() async {
+    if (_declaring || _processing || localPrompt != null) return;
+    setState(() => _declaring = true);
+    AdventureDeclareOutcome? done;
+    try {
+      final offer = await widget.session.adventure.sale(
+        me: widget.session.userId,
+      );
+      if (!mounted) return;
+      if (offer.message.isNotEmpty) {
+        _notice(offer.message);
+        return;
+      }
+      final sales = await showSaleSheet(
+        context,
+        offer,
+        onInfo: (sheetContext, name) => showCreationDetail(
+          sheetContext,
+          name,
+          widget.session.database.text,
+        ),
+      );
+      if (sales == null || !mounted) return;
+      final request = AdventureDeclareRequest(offer.label)..sales = sales;
+      final confirm = await _previewDeclaration(request);
+      if (confirm == null || !mounted) return;
+      final answer = await askLocal(
+        LocalPrompt(
+          text: confirm.message,
+          kind: 'declaration',
+          area: true,
+          buttons: const [
+            BattlePromptButton(label: '売る', command: '?y', style: 'success'),
+            cancelButton,
+          ],
+        ),
+      );
+      if (answer != '?y' || !mounted) return;
+      done = await _submitDeclaration(request);
+    } catch (e) {
+      debugPrint('adventure sale error: $e');
+      if (mounted) _notice(failureText('所有品を読み込めませんでした', e));
+    } finally {
+      _endLocal();
+      if (mounted) setState(() => _declaring = false);
+    }
+    if (done != null && mounted) await _showResult(done.result);
+  }
+
+  /// 今は納品できないクエストの全文。届いていなければ空。
+  String _blockedDetail(String name) =>
+      _choices?.unavailableDetails['$questDeliveryPrefix$name'] ?? '';
+
+  /// 今は納品できないクエストの全文と、納品できない理由（今持っている数など）を窓で見せる。
+  Future<void> _showBlockedDelivery(String name) async {
+    final detail = _blockedDetail(name);
+    if (detail.isEmpty || _processing || _declaring || localPrompt != null) {
+      return;
+    }
+    await askLocal(
+      LocalPrompt(
+        text: _choices?.unavailable['$questDeliveryPrefix$name'] ?? '',
+        kind: 'blocked',
+        detail: detail,
+        buttons: const [
+          BattlePromptButton(label: '閉じる', command: '?n', style: 'secondary'),
+        ],
+      ),
+    );
+    _endLocal();
   }
 
   /// 納品で「1つ選べる特別報酬」が出たら、続けて選んでもらう。閉じても、あとで「宣言できること」から選べる。
-  Future<void> _pickQuestReward(String delivered) async {
+  Future<void> _pickQuestReward(String quest) async {
     final choices = _choices;
     if (!mounted || choices == null || (_status?.battle ?? false)) return;
-    final rewards = questRewardsFor(_asChoices(choices), delivered);
+    final rewards = choices.rewardsOf(quest);
     if (rewards.isEmpty) return;
     final chosen = await _pickFacilityChoice(
-      delivered.substring(questDeliveryPrefix.length),
+      quest,
       '特別報酬を1つ選択',
       'quest',
       rewards,
@@ -790,7 +898,7 @@ class _AdventurePageState extends State<AdventurePage>
       _showingResult = false;
       _endLocal();
     }
-    // 施設のボタンからの宣言の途中でも続けられるように、ここから同じ採取を宣言する（確認は出さない）
+    // 施設のボタンからの宣言の途中でも続けられるように、ここから同じ採取を宣言する（確認は、支払いがあるときだけ出す）
     if (again && mounted && gather != null) {
       _autoConfirm = true;
       await _declare(gather, quick: true);
@@ -811,6 +919,8 @@ class _AdventurePageState extends State<AdventurePage>
       } finally {
         _sending = false;
       }
+      // 持っている数が変わったので、宣言できることも読み直す
+      unawaited(_loadChoices());
     }
     return filing;
   }
@@ -1244,10 +1354,10 @@ class _AdventurePageState extends State<AdventurePage>
         ...status.area.commonShop,
       ].where((f) => f.name == facility).firstOrNull;
       final service = place?.serviceOf(action) ?? '';
-      // クエストは、今は受注できないものも理由をつけて一覧に出す
-      final blocked = [
-        if (service == 'quest')
-          for (final c in choicesForFacility(
+      // クエストと交換は、今は宣言できないものも理由をつけて一覧に出す
+      final waiting = [
+        if (service == 'quest' || isExchangeAction(action))
+          ...choicesForFacility(
             [
               for (final label in (_choices?.unavailable ?? const {}).keys)
                 BattleChoice(value: label, label: label),
@@ -1256,8 +1366,11 @@ class _AdventurePageState extends State<AdventurePage>
             action: action,
             area: status.area.name,
             facilities: [for (final f in status.area.facilities) f.name],
-          ))
-            (c.title, _choices?.unavailable[c.value] ?? ''),
+          ),
+      ];
+      final blocked = [
+        for (final c in waiting)
+          (c.title, _choices?.unavailable[c.value] ?? ''),
       ];
       if (matches.isEmpty && blocked.isEmpty) {
         // 今は宣言できない理由（進行ロールがまだ、など）を窓で見せる。手動の入力（ログで宣言）は勧めない
@@ -1300,6 +1413,11 @@ class _AdventurePageState extends State<AdventurePage>
               service,
               matches,
               blocked: blocked,
+              // 交換は、どのレートが適用されたかを必ず出す
+              rate: ExchangeRate.describe([
+                for (final c in [...matches, ...waiting])
+                  ?_choices?.rateOf(c.value),
+              ]),
             );
       if (chosen == null || !mounted) return;
       await _declare(chosen.value);
@@ -1346,6 +1464,7 @@ class _AdventurePageState extends State<AdventurePage>
     String service,
     List<AdventureChoice> choices, {
     List<(String, String)> blocked = const [],
+    String rate = '',
   }) {
     final (color, icon, _) = _kindStyle(_serviceKind(service));
     return showModalBottomSheet<AdventureChoice>(
@@ -1355,11 +1474,15 @@ class _AdventurePageState extends State<AdventurePage>
       builder: (sheetContext) => _FacilityChoiceSheet(
         title: '$facility・$action',
         choices: choices,
+        rate: rate,
+        note: isExchangeAction(action) && choices.isNotEmpty
+            ? '受け取るものを選んでください。黄色の札は、代わりに渡すものです。'
+            : '',
         blocked: blocked,
         color: color,
-        icon: icon,
+        icon: isExchangeAction(action) ? Icons.swap_horiz_rounded : icon,
         onChoose: (choice) => Navigator.of(sheetContext).pop(choice),
-        // 購入の品は、データの詳細を見られる
+        // 購入・交換の品は、データの詳細を見られる
         onInfo: service == 'shop'
             ? (choice) => showCreationDetail(
                 sheetContext,
@@ -1614,6 +1737,10 @@ class _AdventurePageState extends State<AdventurePage>
               onInfo: _showActionInfo,
             ),
           ],
+          if (area.town) ...[
+            const SizedBox(height: 14),
+            _SaleCard(busy: busy, onSell: locked ? null : _sell),
+          ],
           if (!status.battle) ...[
             const SizedBox(height: 14),
             _DeclarationCard(
@@ -1631,6 +1758,9 @@ class _AdventurePageState extends State<AdventurePage>
               ],
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
               blocked: blockedDeliveries(_choices?.unavailable ?? const {}),
+              onBlocked: (name) => _blockedDetail(name).isEmpty
+                  ? null
+                  : () => _showBlockedDelivery(name),
               progressBlocked: _choices == null
                   ? ''
                   : progressBlockedReason(
@@ -1643,6 +1773,20 @@ class _AdventurePageState extends State<AdventurePage>
               busy: busy,
               onChoose: locked ? null : _chooseDeclaration,
               onReload: _loadChoices,
+            ),
+          ],
+          if (!status.battle && status.others.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _OtherBattlesCard(
+              battles: status.others,
+              // 自分のパーティーに入っているあいだと、宣言の途中は、ほかの戦闘に参加しない
+              onJoin:
+                  _processing ||
+                      _declaring ||
+                      prompt != null ||
+                      status.party.joined
+                  ? null
+                  : (member) => _send('?add party', join: member),
             ),
           ],
           if (!status.battle) ...[
@@ -1707,6 +1851,7 @@ class _DeclarationCard extends StatelessWidget {
     this.recipes = const [],
     this.foodSets = false,
     this.blocked = const [],
+    required this.onBlocked,
     this.progressBlocked = '',
     required this.message,
     required this.loaded,
@@ -1730,6 +1875,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// 今は納品できない受注中のクエスト（名前と理由）。
   final List<(String, String)> blocked;
+
+  /// 今は納品できないクエスト（名前）の全文を窓で見せる。全文が届いていなければ null。
+  final VoidCallback? Function(String name) onBlocked;
 
   /// 進行ロールを今は振れない理由（達成済みなど。振れる・進行ロールが無いなら空）。
   final String progressBlocked;
@@ -1852,7 +2000,11 @@ class _DeclarationCard extends StatelessWidget {
               ),
             ),
             for (final (name, reason) in blocked)
-              _BlockedChoice(name: name, reason: reason),
+              _BlockedChoice(
+                name: name,
+                reason: reason,
+                onTap: onBlocked(name),
+              ),
           ],
         ],
       ),
@@ -1860,12 +2012,13 @@ class _DeclarationCard extends StatelessWidget {
   }
 }
 
-/// 今は宣言できないもの1つ（名前と理由）。押せない。
+/// 今は宣言できないもの1つ（名前と理由）。[onTap] があれば「クエストの全文を見る」を出す。
 class _BlockedChoice extends StatelessWidget {
-  const _BlockedChoice({required this.name, required this.reason});
+  const _BlockedChoice({required this.name, required this.reason, this.onTap});
 
   final String name;
   final String reason;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1886,6 +2039,17 @@ class _BlockedChoice extends StatelessWidget {
           reason,
           style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkSoft),
         ),
+        if (onTap != null)
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.raspberry,
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 32),
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('クエストの全文を見る', style: TextStyle(fontSize: 12)),
+          ),
       ],
     ),
   );
@@ -1958,6 +2122,44 @@ class _CommonShopCard extends StatelessWidget {
               onInfo: (action) => onInfo(f, action),
             ),
           ],
+      ],
+    ),
+  );
+}
+
+/// 所有品の販売（町エリアなら何処でも）。ボタンで、売るものを選ぶ窓を開く。
+class _SaleCard extends StatelessWidget {
+  const _SaleCard({required this.busy, required this.onSell});
+
+  final bool busy;
+  final VoidCallback? onSell;
+
+  @override
+  Widget build(BuildContext context) => AreaCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle(icon: Icons.balance_rounded, title: '所有品の販売'),
+        const SizedBox(height: 4),
+        Text(
+          '町エリアなら何処でも、価値と同じ値段で売れます。',
+          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('sell-button'),
+          onPressed: busy ? null : onSell,
+          icon: const Icon(Icons.balance_rounded, size: 18),
+          label: const Text('所有品を売る'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.ink,
+            backgroundColor: Colors.white,
+            side: BorderSide(color: AppColors.blush),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -2381,46 +2583,27 @@ class _ChoiceTile extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  choice.title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      choice.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    if (choice.paysItem) ...[
+                      const SizedBox(height: 4),
+                      _PriceTag(choice: choice),
+                    ],
+                  ],
                 ),
               ),
-              if (choice.price != null) ...[
+              if (choice.price != null && !choice.paysItem) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3D6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.toll_rounded,
-                        size: 13,
-                        color: Color(0xFFD9A021),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '${choice.price} ${choice.unit}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFB07A12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _PriceTag(choice: choice),
               ],
               if (onInfo != null)
                 IconButton(
@@ -2439,6 +2622,39 @@ class _ChoiceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 手段の料金の札。アイテムで払う対価は名前が長いので、折り返せるようにする。
+class _PriceTag extends StatelessWidget {
+  const _PriceTag({required this.choice});
+
+  final AdventureChoice choice;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF3D6),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.toll_rounded, size: 13, color: Color(0xFFD9A021)),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            '${choice.price} ${choice.unit}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFFB07A12),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// ほかの人の宣言の途中。宣言した人が離れて止まったときのために、だれでも閉じられる。
@@ -2505,6 +2721,61 @@ class _WaitingCard extends StatelessWidget {
   );
 }
 
+/// 同じエリアで、ほかの人が始めている戦闘。自分の操作は止めず、戦闘を始める前なら参加できる。
+class _OtherBattlesCard extends StatelessWidget {
+  const _OtherBattlesCard({required this.battles, required this.onJoin});
+
+  final List<OtherBattle> battles;
+
+  /// 参加する（そこにいる人の名前を渡す）。null なら今は参加できない。
+  final void Function(String member)? onJoin;
+
+  @override
+  Widget build(BuildContext context) => AreaCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(icon: Icons.shield_rounded, title: 'ほかの冒険者の戦闘'),
+        for (final battle in battles) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  battle.members.join('、'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (battle.canJoin)
+                FilledButton.icon(
+                  onPressed: onJoin == null
+                      ? null
+                      : () => onJoin!(battle.members.first),
+                  icon: const Icon(Icons.group_add_rounded, size: 18),
+                  label: const Text('参加する'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.raspberry,
+                    foregroundColor: AppColors.onAccent,
+                  ),
+                )
+              else
+                Text(
+                  '戦闘中',
+                  style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                ),
+            ],
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
 /// 戦闘の画面が開いているとき。
 class _BattleBanner extends StatelessWidget {
   const _BattleBanner({required this.onOpen});
@@ -2561,6 +2832,7 @@ IconData facilityActionIcon(String action, [String service = '']) {
   if (action.contains('宿泊')) return Icons.bed_rounded;
   if (action.contains('購入')) return Icons.shopping_bag_rounded;
   if (action.contains('売却')) return Icons.sell_rounded;
+  if (isExchangeAction(action)) return Icons.swap_horiz_rounded;
   if (action.contains('食')) return Icons.restaurant_rounded;
   if (action.contains('治療') || action.contains('回復')) {
     return Icons.healing_rounded;
@@ -2774,10 +3046,18 @@ class _FacilityChoiceSheet extends StatelessWidget {
     required this.icon,
     required this.onChoose,
     this.onInfo,
+    this.note = '',
+    this.rate = '',
     this.blocked = const [],
   });
 
   final String title;
+
+  /// 選び方の説明（交換など）。無ければ出さない。
+  final String note;
+
+  /// 適用された交換のレートと、その理由。交換でなければ空。
+  final String rate;
   final List<AdventureChoice> choices;
 
   /// 今は選べないもの（名前と理由）。選べるもののあとに並べる。
@@ -2786,7 +3066,7 @@ class _FacilityChoiceSheet extends StatelessWidget {
   final IconData icon;
   final ValueChanged<AdventureChoice> onChoose;
 
-  /// 詳細を見る（購入の品）。無ければ詳細のボタンを出さない。
+  /// 詳細を見る（購入・交換の品）。無ければ詳細のボタンを出さない。
   final ValueChanged<AdventureChoice>? onInfo;
 
   @override
@@ -2807,6 +3087,19 @@ class _FacilityChoiceSheet extends StatelessWidget {
             child: ListView(
               shrinkWrap: true,
               children: [
+                if (rate.isNotEmpty) ...[
+                  DataCard(text: rate),
+                  const SizedBox(height: 8),
+                ],
+                if (note.isNotEmpty)
+                  Text(
+                    note,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
                 for (final c in choices)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),

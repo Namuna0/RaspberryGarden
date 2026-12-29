@@ -121,6 +121,13 @@ Map<String, Object?> _oneShot(
   List<Map<String, Object?>> options = const [],
   int rollChoices = 0,
   String preview = '',
+  String detail = '',
+  bool recipe = false,
+  String service = '',
+  String quest = '',
+  int maxQuantity = 1,
+  Map<String, Object?>? rate,
+  String held = '',
 }) => {
   'label': label,
   'area': area,
@@ -131,6 +138,13 @@ Map<String, Object?> _oneShot(
   'options': options,
   'rollChoices': rollChoices,
   'preview': preview,
+  'detail': detail,
+  'recipe': recipe,
+  'service': service,
+  'quest': quest,
+  'maxQuantity': maxQuantity,
+  'rate': rate,
+  'held': held,
 };
 
 class _Server {
@@ -138,9 +152,18 @@ class _Server {
   List<Map<String, Object?>> choices = _choices();
   List<Map<String, Object?>>? foodSets;
 
+  /// 町で売れる所有品（/api/adventure/sale）。
+  Map<String, Object?> sale = {'label': '販売・所有品', 'goods': <Object>[]};
+
   /// 今日の採取の残り回数（null なら数えていない）。
   int? gatherLeft;
   Map<String, String> unavailable = {};
+
+  /// 今は納品できないクエストの全文（一覧の名前 → 全文）。
+  Map<String, String> unavailableDetails = {};
+
+  /// 今は宣言できない交換に適用されたレート（一覧の名前 → レート）。
+  Map<String, Map<String, Object?>> unavailableRates = {};
   String choicesMessage = '';
 
   /// 戦況（/api/battle/status）。冒険の画面の中で出す戦闘が読む。
@@ -152,6 +175,12 @@ class _Server {
   int adventureStatus = 200;
   List<Map<String, Object?>> messages = [];
   final List<String> sent = [];
+
+  /// 参加する戦闘にいる人の名前（?add party と一緒に送られたもの）。
+  final List<Object?> joins = [];
+
+  /// 戦況を読んだときの問い合わせ。
+  final List<Map<String, String>> battleQueries = [];
 
   /// ログから送った発言。
   final List<String> posted = [];
@@ -196,14 +225,21 @@ class _Server {
               'gatherLimit': 5,
               'unavailable': [
                 for (final e in unavailable.entries)
-                  {'label': e.key, 'reason': e.value},
+                  {
+                    'label': e.key,
+                    'reason': e.value,
+                    'detail': unavailableDetails[e.key] ?? '',
+                    'rate': unavailableRates[e.key],
+                  },
               ],
             });
+          case '/api/adventure/sale':
+            return _json(sale);
           case '/api/adventure/command':
-            final command =
-                (jsonDecode(req.body) as Map<String, dynamic>)['message']
-                    as String;
+            final post = jsonDecode(req.body) as Map<String, dynamic>;
+            final command = post['message'] as String;
             sent.add(command);
+            joins.add(post['with']);
             onCommand?.call(command);
             return _json({'ok': true});
           case '/api/adventure/declare':
@@ -255,6 +291,7 @@ class _Server {
           case '/api/adventure/log':
             return _json({'channel': 'アルゼーペン', 'messages': messages});
           case '/api/battle/status':
+            battleQueries.add(req.url.queryParameters);
             return _json(battle);
           default:
             return _json(null, status: 404);
@@ -519,6 +556,70 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     // もう採取できなくなったら、ボタンは消える
     expect(find.textContaining('続けて採取する'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('支払いのある宿泊・採取は、今の所持金と予定の所持金をサーバーに数えてもらい、続けての採取でも確認を出す', (
+    tester,
+  ) async {
+    const inn = '宿泊・酒場宿（6ジルダ）';
+    const gather = '採取・聖堂・共用井戸';
+    const held = '【今持っている数】\n【所持金】432ジルダ';
+    String counts(Object? times) =>
+        '【今持っている数 → 予定の数${times == null ? '' : '（$times回分）'}】\n【所持金】432ジルダ → …';
+    final server = _Server()
+      ..gatherLeft = 5
+      ..choices = [
+        _oneShot(inn, service: 'recovery', preview: '古い文章', held: held),
+        _oneShot(gather, service: 'gathering', preview: '古い文章', held: held),
+      ]
+      ..onDeclare = (body) => body['preview'] == true
+          ? {
+              'status': 'confirm',
+              'message': '戦士：${body['label']}\n${counts(body['times'])}',
+            }
+          : {
+              'status': 'done',
+              'log': ['処理しました'],
+            };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('宿泊'), 200);
+    await tester.pump();
+    await tester.tap(find.text('宿泊'));
+    await _settle(tester, 10);
+    expect(_card('戦士：$inn\n${counts(null)}'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(server.declares.single['preview'], isTrue);
+
+    final well = find.textContaining('共用井戸');
+    await tester.scrollUntilVisible(well, 200);
+    await tester.pump();
+    await tester.tap(well.first);
+    await _settle(tester, 10);
+    // 続ける回数を選ぶ窓にも、今の所持金を出す
+    expect(_card(held), findsOneWidget);
+    await tester.tap(find.text('3回'));
+    await _settle(tester, 10);
+    expect(server.declares.last['times'], 3);
+    expect(_card('戦士：$gather\n${counts(3)}\n採取する回数：3回'), findsOneWidget);
+    server.declares.clear();
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 40);
+    expect(server.declares, hasLength(3));
+    expect(server.declares.any((d) => d.containsKey('times')), isFalse);
+
+    // 「続けて採取する」でも、支払う前に確認を出す
+    server.declares.clear();
+    await tester.tap(find.text('続けて採取する'));
+    await _settle(tester, 20);
+    expect(server.declares.single['preview'], isTrue);
+    expect(_card('戦士：$gather\n${counts(null)}'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -1225,6 +1326,8 @@ void main() {
     expect(server.choiceReads, 1);
     final note = find.textContaining('読み込めませんでした。右上から読み直せます。\n理由：');
     await tester.scrollUntilVisible(note, 200);
+    // 送り終わった位置を画面に反映してから、見出しのボタンを押す
+    await tester.pump();
 
     server.choicesStatus = 200;
     await tester.tap(find.byTooltip('読み直す'));
@@ -1391,6 +1494,94 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('ほかの人が戦闘中でも画面は変わらず宣言でき、始まる前の戦闘には参加できる', (tester) async {
+    final server = _Server()..battle = inCombat();
+    server.adventure = {
+      ..._adventure(),
+      'others': [
+        {
+          'members': ['チルピッピ', 'モモ'],
+          'started': true,
+          'join': false,
+        },
+        {
+          'members': ['ルル'],
+          'started': false,
+          'join': true,
+        },
+      ],
+    };
+    server.onCommand = (command) {
+      if (command == '?add party') server.adventure = _adventure(battle: true);
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester);
+
+    // ほかの人の戦闘の画面にはならず、宣言できることを読んで出す
+    expect(find.byType(BattlePage), findsNothing);
+    expect(server.battleQueries, isEmpty);
+    expect(server.choiceReads, greaterThan(0));
+    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
+    await tester.pump();
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester);
+    expect(server.sent, ['?dec 《ヒール》']);
+
+    // ほかの人の戦闘は、名前だけを出す。戦闘を始める前のものにだけ「参加する」を出す
+    final join = find.text('参加する');
+    await tester.scrollUntilVisible(join, 200);
+    await tester.ensureVisible(join);
+    await _settle(tester, 5);
+    expect(find.text('チルピッピ、モモ'), findsOneWidget);
+    expect(find.text('戦闘中'), findsOneWidget);
+    expect(join, findsOneWidget);
+    await tester.tap(join);
+    await _settle(tester, 60);
+    expect(server.sent.last, '?add party');
+    expect(server.joins.last, 'ルル');
+
+    // 参加したら自分の戦闘になる。冒険の画面の中では、自分が参加している戦闘だけを読む
+    expect(find.byType(BattlePage), findsOneWidget);
+    expect(server.battleQueries, isNotEmpty);
+    expect(server.battleQueries.every((q) => q['adventure'] == 'true'), isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('自分のパーティーに入っているあいだは、ほかの戦闘に参加するボタンを押せない', (tester) async {
+    final server = _Server();
+    server.adventure = {
+      ..._adventure(),
+      'party': {
+        'members': ['ゾルファ'],
+        'joined': true,
+        'locked': '',
+      },
+      'others': [
+        {
+          'members': ['ルル'],
+          'started': false,
+          'join': true,
+        },
+      ],
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    final join = find.text('参加する');
+    await tester.scrollUntilVisible(join, 200);
+    await tester.ensureVisible(join);
+    await _settle(tester, 5);
+    await tester.tap(join, warnIfMissed: false);
+    await _settle(tester);
+    expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('自分の操作で戦闘が始まったら、画面を移らずに戦場を出す', (tester) async {
     final server = _Server()..battle = inCombat();
     server.onCommand = (command) {
@@ -1487,13 +1678,25 @@ void main() {
     const label = 'クエスト納品・良依頼';
     const reward = 'クエスト報酬・良依頼・《堕落の種》×1獲得';
     final server = _Server()
-      ..choices = [_oneShot(label, preview: '【納品するもの】《花霊の残痕》×5')]
+      ..choices = [
+        _oneShot(
+          label,
+          preview: '【納品するもの】《花霊の残痕》×5',
+          service: 'questDeliver',
+          quest: '良依頼',
+        ),
+      ]
       ..unavailable = {'クエスト納品・別の依頼': '納品するものが足りません。'};
     server.onDeclare = (body) {
       server.choices = body['label'] == label
           ? [
-              _oneShot(reward, preview: '特別報酬を受け取ります'),
-              _oneShot('クエスト報酬・良依頼・何もなし。'),
+              _oneShot(
+                reward,
+                preview: '特別報酬を受け取ります',
+                service: 'questClaim',
+                quest: '良依頼',
+              ),
+              _oneShot('クエスト報酬・良依頼・何もなし。', service: 'questClaim', quest: '良依頼'),
             ]
           : [];
       return {
@@ -1536,6 +1739,238 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('町では、所有品から売るものと数を選び、確認してから1回で宣言する', (tester) async {
+    final server = _Server()
+      ..sale = {
+        'label': '販売・所有品',
+        'message': '',
+        'note': '',
+        'maxKinds': 30,
+        'goods': [
+          {
+            'name': 'ダガー',
+            'list': '装備',
+            'held': 2,
+            'equipped': 1,
+            'price': 24,
+            'unit': 1,
+            'factor': 1,
+            'max': 1,
+            'reason': '',
+          },
+          {
+            'name': 'ラズベリー',
+            'list': '素材',
+            'held': 8,
+            'price': 1,
+            'unit': 3,
+            'factor': 1,
+            'max': 6,
+            'reason': '',
+          },
+          {
+            'name': '精霊石',
+            'list': '貴重品',
+            'held': 1,
+            'max': 0,
+            'reason': '価値が設定されていません。',
+          },
+        ],
+      }
+      ..onDeclare = (body) => body['preview'] == true
+          ? {'status': 'confirm', 'message': 'ゾルファ：販売・所有品\n【受け取るジルダ】25ジルダ'}
+          : {
+              'status': 'done',
+              'log': ['ゾルファ：25ジルダ獲得'],
+              'records': ['?coin 25'],
+              'resultId': '7',
+            };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('sell-button')),
+      200,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sell-button')));
+    await _settle(tester, 20);
+    expect(find.text('24ジルダ・所有2・装備中1'), findsOneWidget);
+    expect(find.text('3個で1ジルダ・所有8'), findsOneWidget);
+    // 売れないものは、開くと理由が分かる
+    expect(find.textContaining('価値が設定されていません。'), findsNothing);
+    await tester.tap(find.text('売れないもの（1）'));
+    await tester.pump();
+    expect(find.textContaining('価値が設定されていません。'), findsOneWidget);
+    // まとめ売りは3個ずつ増える。装備は、装備中の分を残す
+    Finder inTile(String name, Finder what) =>
+        find.descendant(of: find.byKey(ValueKey('sale-$name')), matching: what);
+    await tester.tap(inTile('ラズベリー', find.byTooltip('増やす')));
+    await tester.tap(inTile('ダガー', find.text('全部')));
+    await tester.pump();
+    expect(inTile('ラズベリー', find.text('3')), findsOneWidget);
+    expect(find.textContaining('25ジルダ'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '売る'));
+    await _settle(tester, 20);
+    expect(find.text('販売します'), findsOneWidget);
+    expect(server.declares.single['preview'], true);
+    await tester.tap(find.text('売る').last);
+    await _settle(tester, 20);
+    expect(server.declares.last, {
+      'appUserId': server.declares.last['appUserId'],
+      'label': '販売・所有品',
+      'sales': {'ダガー': 1, 'ラズベリー': 3},
+    });
+    expect(find.textContaining('25ジルダ獲得'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('クエストの受注は、まとめて受注する数を先に聞く', (tester) async {
+    const label = 'クエスト受注・蔓に覆われた家・良依頼';
+    final server = _Server();
+    server.adventure = {
+      ..._adventure(),
+      'area': {
+        'name': 'ヘーナの森村',
+        'town': true,
+        'facilities': [
+          {
+            'name': '蔓に覆われた家',
+            'actions': ['クエスト受注'],
+            'details': [
+              {'name': 'クエスト受注', 'kind': 'quest', 'text': ''},
+            ],
+          },
+        ],
+      },
+    };
+    server.choices = [
+      _oneShot(
+        label,
+        preview: '【依頼内容】5個の納品',
+        service: 'quest',
+        quest: '良依頼',
+        maxQuantity: 2,
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('クエスト受注'), 200);
+    await tester.pump();
+    await tester.tap(find.text('クエスト受注'));
+    await _settle(tester, 20);
+    // 今受注できる数（サーバーが返した数）までを選ぶ
+    expect(find.textContaining('《良依頼》を受注する数を選択してください。'), findsOneWidget);
+    expect(find.text('1個'), findsOneWidget);
+    expect(find.text('3個'), findsNothing);
+    await tester.tap(find.text('2個'));
+    await _settle(tester, 20);
+    expect(_card('【依頼内容】5個の納品\n受注する数：2個'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+    await tester.tap(find.text('宣言').last);
+    await _settle(tester, 20);
+    expect(server.declares.single['quantity'], 2);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('クエストの納品の窓は、全文を囲みで、持っている数を下に出し、行動の宣言と呼ぶ', (tester) async {
+    const full = '【納品クエスト】良依頼\n【依頼内容】《花霊の残痕》×5個の納品。\n「珍しいお客さんだねぇ。」';
+    const held = '【今持っている数】《花霊の残痕》×7（所有品・必要な数は5）';
+    final server = _Server()
+      ..choices = [
+        _oneShot('クエスト納品・良依頼', preview: '戦士：クエスト納品・良依頼\n$held', detail: full),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('良依頼'), 200);
+    await tester.pump();
+    await tester.tap(find.text('良依頼'));
+    await _settle(tester, 20);
+    expect(_card(full), findsOneWidget);
+    expect(find.text('戦士：クエスト納品・良依頼\n$held'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+    expect(find.text('スキルを宣言します'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('納品するものを選ぶあいだも、クエストの全文と持っている数を出す', (tester) async {
+    const full = '【納品クエスト】孤児院への寄付\n「ねえ、今日はどんなごはん？」';
+    const title = '納品するものを選択してください（1/3個目）。\n【今持っている数】合計3';
+    final server = _Server()..choices = [_oneShot('クエスト納品・寄付', recipe: true)];
+    server.onDeclare = (body) => body['materials'] == null
+        ? {
+            'status': 'need',
+            'need': {
+              'kind': 'material',
+              'title': title,
+              'choices': [
+                {'value': 'パン', 'label': 'パン（☆3・残り2個）'},
+                {'value': '粥', 'label': '粥（☆3・残り1個）'},
+              ],
+              'detail': full,
+            },
+          }
+        : {
+            'status': 'confirm',
+            'message': '戦士：クエスト納品・寄付\n【納品するもの】《パン》×1',
+            'detail': full,
+            'once': true,
+          };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('寄付'), 200);
+    await tester.pump();
+    await tester.tap(find.text('寄付'));
+    await _settle(tester, 20);
+    expect(_card(full), findsOneWidget);
+    expect(find.text('>> $title'), findsOneWidget);
+    await tester.tap(find.text('パン（☆3・残り2個）'));
+    await _settle(tester, 20);
+    expect(_card(full), findsOneWidget);
+    expect(find.textContaining('【納品するもの】《パン》×1'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('今は納品できないクエストも、全文を窓で読める', (tester) async {
+    const label = 'クエスト納品・薬草狩り';
+    const reason = '納品するものが足りません。\n【今持っている数】《薬草》×1（所有品・必要な数は3）';
+    final server = _Server()
+      ..unavailable = {label: reason, 'クエスト納品・古い依頼': '達成できません。'}
+      ..unavailableDetails = {label: '【納品クエスト】薬草狩り'};
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text(reason), 200);
+    await tester.pump();
+    // 全文の届いていないものには、ボタンを出さない
+    expect(find.text('クエストの全文を見る'), findsOneWidget);
+    await tester.ensureVisible(find.text('クエストの全文を見る'));
+    await tester.pump();
+    await tester.tap(find.text('クエストの全文を見る'));
+    await _settle(tester, 20);
+    expect(find.text('今は宣言できません'), findsOneWidget);
+    expect(_card('【納品クエスト】薬草狩り'), findsOneWidget);
+    await tester.tap(find.text('閉じる').last);
+    await _settle(tester, 20);
+    expect(find.text('今は宣言できません'), findsNothing);
+    expect(server.declares, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('施設の「購入」ボタンは、その店の品を窓で選ぶ', (tester) async {
     final server = _Server();
     await tester.pumpWidget(
@@ -1561,6 +1996,86 @@ void main() {
     await tester.tap(find.descendant(of: sheet, matching: find.text('毒消し×1')));
     await _settle(tester);
     expect(server.sent, ['?dec 購入・市場・毒消し×1（15ジルダ）']);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、回数を聞いてから、今の数と予定の数を見せてまとめて交換する', (
+    tester,
+  ) async {
+    const label = '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）';
+    const reason = 'ジルダが足りません（2ジルダ必要・所持金0ジルダ）。';
+    const other = '交換・港・フィファナ霊貨×3（2ジルダ）';
+    const rate = {
+      'row': '《ジルダ銅貨》×2：《フィファナ霊貨》×3',
+      'basis': '【宣言条件】自身の種族が〈魔法生物〉であること\n【自身の種族】エルフ〈魔法生物〉',
+    };
+    const held = '【今持っている数】\n《フィファナ霊貨》7（所有品）\n【所持金】432ジルダ';
+    const confirm =
+        '戦士：交換・港・ジルダ銅貨×4（《フィファナ霊貨》×6）\n【今持っている数 → 予定の数】\n《フィファナ霊貨》7 → 1（所有品）\n【所持金】432ジルダ → 436ジルダ';
+    final rateText = '【適用レート】\n${rate['row']}\n${rate['basis']}';
+    final applied = _card(rateText);
+    final server = _Server()
+      ..choices = [_oneShot(label, service: 'shop', rate: rate, held: held)]
+      ..unavailable = {other: reason}
+      ..unavailableRates = {other: rate}
+      ..onDeclare = (body) => body['preview'] == true
+          ? {'status': 'confirm', 'message': confirm}
+          : {
+              'status': 'done',
+              'log': ['4ジルダ獲得'],
+            };
+    final area = server.adventure['area'] as Map<String, dynamic>;
+    area['facilities'] = [
+      {
+        'name': '港',
+        'actions': ['交換'],
+        'details': [
+          {
+            'name': '交換',
+            'kind': 'shop',
+            'text': '《ジルダ銅貨》×2：《フィファナ霊貨》×3',
+            'destinations': <Object?>[],
+          },
+        ],
+      },
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('交換'), 200);
+    await tester.pump();
+    await tester.tap(find.text('交換'));
+    await _settle(tester, 10);
+    final sheet = find.byType(BottomSheet);
+    Finder inSheet(String text) =>
+        find.descendant(of: sheet, matching: find.text(text));
+    expect(inSheet('港・交換'), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: applied), findsOneWidget);
+    expect(inSheet('3 個の《フィファナ霊貨》'), findsOneWidget);
+    expect(inSheet('フィファナ霊貨×3'), findsOneWidget);
+    expect(inSheet(reason), findsOneWidget);
+
+    await tester.tap(inSheet('ジルダ銅貨×2'));
+    await _settle(tester, 10);
+    expect(find.textContaining('交換する回数を入力してください'), findsOneWidget);
+    expect(_card('$rateText\n$held'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '2');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await _settle(tester, 10);
+    expect(find.text('交換します'), findsOneWidget);
+    // 今持っている数と予定の数は、選んだ回数でサーバーが数えたものを出す
+    expect(server.declares.single['preview'], isTrue);
+    expect(server.declares.single['quantity'], 2);
+    expect(_card('$confirm\n交換する回数：2'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares, hasLength(2));
+    expect(server.declares.last['label'], label);
+    expect(server.declares.last['quantity'], 2);
+    expect(server.declares.last.containsKey('preview'), isFalse);
 
     await tester.pumpWidget(const SizedBox());
   });

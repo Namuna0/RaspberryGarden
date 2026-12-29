@@ -62,6 +62,7 @@ void main() {
                   'acceptedAt': '12/24 18:23',
                   'text': '【依頼内容】5個の納品',
                 },
+                {'name': '羊皮紙を集めて', 'count': 3},
               ],
             }),
             _ => _json({'error': 'none'}, 404),
@@ -88,6 +89,7 @@ void main() {
     await tester.tap(find.text('万年ご無沙汰の良依頼'));
     await tester.pumpAndSettle();
     expect(find.text('【依頼内容】5個の納品'), findsOneWidget);
+    expect(find.text('羊皮紙を集めて ×3'), findsOneWidget);
     expect(requests.toSet(), {
       'GET /api/character/current',
       'GET /api/character/appstate',

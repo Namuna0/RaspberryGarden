@@ -107,6 +107,10 @@ class _BattlePageState extends State<BattlePage>
   /// 操作を送ったあと、Bot の返事（案内の変化）を待つ上限。過ぎたら、同じ案内でももう一度押せる。
   static const _answerWait = Duration(seconds: 8);
 
+  /// 戦況の読み書き。冒険の画面の中では、自分が参加している戦闘だけを扱う。
+  BattleApi get _battle =>
+      widget.embedded ? widget.session.battle.inAdventure : widget.session.battle;
+
   final _floatTracker = BattleFloatTracker();
   final _eventTracker = BattleEventTracker();
 
@@ -273,7 +277,7 @@ class _BattlePageState extends State<BattlePage>
     }
     _refreshing = true;
     try {
-      final status = await widget.session.battle.status(
+      final status = await _battle.status(
         me: widget.session.userId,
       );
       if (!mounted) return;
@@ -731,7 +735,7 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
     if (mounted) setState(() {});
     try {
-      await widget.session.battle.command(
+      await _battle.command(
         command: command,
         appUserId: widget.session.userId,
       );
@@ -872,7 +876,7 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
     WipeRollOutcome outcome;
     try {
-      outcome = await widget.session.battle.wipe(
+      outcome = await _battle.wipe(
         appUserId: widget.session.userId,
       );
     } catch (e) {
@@ -917,7 +921,7 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
     String message;
     try {
-      message = await widget.session.battle.close(
+      message = await _battle.close(
         appUserId: widget.session.userId,
       );
     } catch (e) {
@@ -1118,7 +1122,7 @@ class _BattlePageState extends State<BattlePage>
     setState(() => _sending = true);
     _syncPrompt();
     try {
-      return await widget.session.battle.declare(
+      return await _battle.declare(
         request,
         appUserId: widget.session.userId,
       );

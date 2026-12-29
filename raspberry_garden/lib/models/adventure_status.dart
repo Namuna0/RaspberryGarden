@@ -12,6 +12,7 @@ class AdventureStatus {
     this.channel = '',
     this.areaChannel = false,
     this.party = const AdventureParty(),
+    this.others = const [],
     this.prompt,
     this.result,
     this.gains = const [],
@@ -41,6 +42,10 @@ class AdventureStatus {
       party: party is Map<String, dynamic>
           ? AdventureParty.fromJson(party)
           : const AdventureParty(),
+      others: [
+        for (final o in json['others'] as List<dynamic>? ?? [])
+          if (o is Map<String, dynamic>) OtherBattle.fromJson(o),
+      ],
       prompt: prompt is Map<String, dynamic>
           ? BattlePrompt.fromJson(prompt)
           : null,
@@ -58,7 +63,7 @@ class AdventureStatus {
   /// 今いるエリア。
   final AdventureArea area;
 
-  /// 戦闘の画面が開いているか（遭遇・探索・戦闘中）。このときの案内はバトルの画面で出す。
+  /// 自分が参加している戦闘の画面が開いているか（遭遇・探索・戦闘中）。このときの案内はバトルの画面で出す。
   final bool battle;
 
   /// 宣言の案内と結果を出すチャンネルの名前（現在地のエリアのチャンネル。無ければアプリのチャンネル）。
@@ -67,8 +72,11 @@ class AdventureStatus {
   /// エリアのチャンネルか（false ならエリアにチャンネルが登録されておらず、アプリのチャンネル）。
   final bool areaChannel;
 
-  /// このチャンネルのパーティー。
+  /// 自分のパーティー。入っていなければ、このエリアで参加できるパーティー。
   final AdventureParty party;
+
+  /// 同じエリアで、ほかの人が始めている戦闘。自分の操作は止まらない。
+  final List<OtherBattle> others;
 
   /// Bot が今求めている案内（無ければ null）。
   final BattlePrompt? prompt;
@@ -247,6 +255,24 @@ class AdventureParty {
   final String locked;
 }
 
+/// 同じエリアで、ほかの人が始めている戦闘。
+class OtherBattle {
+  const OtherBattle({required this.members, this.canJoin = false});
+
+  factory OtherBattle.fromJson(Map<String, dynamic> json) => OtherBattle(
+    members: [
+      for (final m in json['members'] as List<dynamic>? ?? []) m.toString(),
+    ],
+    canJoin: json['join'] == true,
+  );
+
+  /// 戦っている人の名前。
+  final List<String> members;
+
+  /// 今から参加できるか（遭遇してから、戦闘を始める前まで）。
+  final bool canJoin;
+}
+
 /// エリアの施設と、そこでできること（宿泊・購入など）。
 class AdventureFacility {
   const AdventureFacility({
@@ -411,6 +437,9 @@ class AdventureChoice {
   /// 料金の通貨（ジルダのほかは、所有品のアイテムで払う。フィファナは《フィファナ霊貨》）。
   /// アイテムで払う対価は「個の《鳥肉》」。
   final String unit;
+
+  /// 《》で書かれたアイテムを渡して払うか。
+  bool get paysItem => price != null && unit.endsWith('》');
 }
 
 /// 同じ種類・同じ施設の手段をまとめたもの。
@@ -460,6 +489,12 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         AdventureChoiceKind.shop,
         parts[1],
         parts.sublist(2).join('・'),
+      ),
+      // 「交換・港・フィファナ霊貨×3」は、その施設のまとまりに「フィファナ霊貨×3に交換」で出す
+      '交換' when parts.length >= 3 => (
+        AdventureChoiceKind.shop,
+        parts[1],
+        '${parts.sublist(2).join('・')}に交換',
       ),
       '進行' when parts.length >= 2 => (
         AdventureChoiceKind.progress,
@@ -589,20 +624,6 @@ List<(String, String)> blockedDeliveries(Map<String, String> unavailable) => [
     if (e.key.startsWith(questDeliveryPrefix))
       (e.key.substring(questDeliveryPrefix.length), e.value),
 ];
-
-/// [delivery]（「クエスト納品・名前」）で達成したクエストの、まだ選んでいない特別報酬。納品でなければ空。
-List<AdventureChoice> questRewardsFor(
-  List<BattleChoice> choices,
-  String delivery,
-) {
-  if (!delivery.startsWith(questDeliveryPrefix)) return const [];
-  final head = 'クエスト報酬・${delivery.substring(questDeliveryPrefix.length)}・';
-  return [
-    for (final c in choices)
-      if (c.label.startsWith(head))
-        AdventureChoice(value: c.value, title: c.label.substring(head.length)),
-  ];
-}
 
 /// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。
 /// 施設の名前の無い区画の行き先は、Bot がエリアの名前で出すので、[area] を渡せばその名前でも探す。
@@ -833,6 +854,46 @@ const maxPurchaseQuantity = 99;
 
 /// 宣言の一覧の名前が購入か（「購入・市場・ポーション×1（6ジルダ）」）。
 bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
+
+/// 適用された交換のレート。[row] は両側（「《ジルダ銅貨》×2：《フィファナ霊貨》×3」）、
+/// [basis] はそのレートになった理由（「【宣言条件】…」と「【自身の種族】…」）。
+class ExchangeRate {
+  const ExchangeRate({required this.row, this.basis = ''});
+
+  /// Bot が送ったレート。交換でなければ null。
+  static ExchangeRate? fromJson(Object? json) => json is Map<String, dynamic>
+      ? ExchangeRate(
+          row: json['row']?.toString() ?? '',
+          basis: json['basis']?.toString() ?? '',
+        )
+      : null;
+
+  final String row;
+  final String basis;
+
+  /// 窓に出す文章。同じ理由のレートは、理由を1回だけ書いて並べる。レートが無ければ空。
+  static String describe(Iterable<ExchangeRate> rates) {
+    final byBasis = <String, Set<String>>{};
+    for (final r in rates) {
+      byBasis.putIfAbsent(r.basis, () => {}).add(r.row);
+    }
+    return [
+      for (final MapEntry(key: basis, value: rows) in byBasis.entries)
+        [
+          // 見出しの行の端にはコピーのボタンが重なるので、レートは次の行から書く
+          '【適用レート】\n${rows.join('\n')}',
+          if (basis.isNotEmpty) basis,
+        ].join('\n'),
+    ].join('\n\n');
+  }
+}
+
+/// 施設の行動が交換か（渡すアイテムと受け取るアイテムを選ぶ。購入と違い、どちら向きにも交換できる）。
+bool isExchangeAction(String action) => action.contains('交換');
+
+/// 宣言の一覧の名前が交換か（「交換・港・フィファナ霊貨×3（2ジルダ）」）。
+bool isExchangeLabel(String label) =>
+    isExchangeAction(label.trim().split('・').first);
 
 /// 購入する数として受け付けられるか（1〜[maxPurchaseQuantity] の整数）。
 bool isPurchaseQuantity(String text) {
