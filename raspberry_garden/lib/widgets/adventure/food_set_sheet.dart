@@ -7,41 +7,77 @@ import '../garden_popup.dart';
 /// 食事のセット効果の色。
 const foodSetColor = Color(0xFFD9774F);
 
-/// レシピ不要の食事セット効果の内容一覧を、下から出す窓で見せる。選んだものを返す（やめたら null）。
-Future<FoodSet?> showFoodSets(BuildContext context, List<FoodSet> sets) =>
-    showModalBottomSheet<FoodSet>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => SafeArea(
-        child: GardenPopup(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
-          ),
-          margin: const EdgeInsets.all(8),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+/// 食事セット効果の内容一覧を、下から出す窓で見せる。選んだものを返す（やめたら null）。
+/// [facility] があれば、その施設の食事のセット効果を先に出し、続けて持っている食べ物で受けるものを出す。
+Future<FoodSet?> showFoodSets(
+  BuildContext context,
+  List<FoodSet> sets, {
+  String facility = '',
+}) => showModalBottomSheet<FoodSet>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (sheetContext) => SafeArea(
+    child: GardenPopup(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
+      ),
+      margin: const EdgeInsets.all(8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'セット効果',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '決まった種類の食べ物をまとめて食べると、追加の効果を受けられます。\n'
+              '1日に1回まで。翌日の午前6時まで続きます。',
+              style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
+            for (final (title, note, group) in [
+              if (facility.isNotEmpty)
+                (
+                  '$facilityの食事',
+                  '料理を1品ずつ選び、代金を支払います。',
+                  [
+                    for (final s in sets)
+                      if (s.facility == facility) s,
+                  ],
+                ),
+              (
+                '持っている食べ物',
+                '食べ物は消費し、それぞれの効果も受けます。',
+                [
+                  for (final s in sets)
+                    if (s.facility.isEmpty) s,
+                ],
+              ),
+            ])
+              if (group.isNotEmpty) ...[
+                const SizedBox(height: 14),
                 Text(
-                  'セット効果',
-                  style: TextStyle(
-                    fontSize: 17,
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13.5,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
+                    color: foodSetColor,
                   ),
                 ),
-                const SizedBox(height: 4),
                 Text(
-                  '決まった種類の食べ物をまとめて食べると、追加の効果を受けられます。\n'
-                  '1日に1回まで。翌日の午前6時まで続きます。\n'
-                  '食べ物は消費し、それぞれの効果も受けます。',
+                  note,
                   style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                 ),
-                for (final set in sets) ...[
-                  const SizedBox(height: 10),
+                for (final set in group) ...[
+                  const SizedBox(height: 8),
                   _FoodSetTile(
                     set: set,
                     onTap: set.available
@@ -50,11 +86,12 @@ Future<FoodSet?> showFoodSets(BuildContext context, List<FoodSet> sets) =>
                   ),
                 ],
               ],
-            ),
-          ),
+          ],
         ),
       ),
-    );
+    ),
+  ),
+);
 
 /// セット効果1つ：名前・必要な食べ物・効果と、今は選べない理由。
 class _FoodSetTile extends StatelessWidget {

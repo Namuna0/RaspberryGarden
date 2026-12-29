@@ -11,6 +11,7 @@ import '../../models/battle_status.dart';
 class LocalPrompt {
   LocalPrompt({
     required String text,
+    String title = '',
     String kind = 'choice',
     List<AdventureNeedChoice> choices = const [],
     int max = 1,
@@ -26,6 +27,7 @@ class LocalPrompt {
        labels = [for (final c in choices) c.label],
        prompt = BattlePrompt(
          text: text,
+         title: title,
          kind: kind,
          choices: [
            for (final (i, c) in choices.indexed)

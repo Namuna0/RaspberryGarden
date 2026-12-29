@@ -372,7 +372,7 @@ class AdventureDestination {
   final String value;
 }
 
-/// レシピ不要の食事セット効果1つ（持っている食べ物をまとめて食べる）。
+/// 食事セット効果1つ。施設の食事（代金を払って料理を選ぶ）と、レシピ不要のもの（持っている食べ物をまとめて食べる）。
 class FoodSet {
   const FoodSet({
     required this.label,
@@ -380,6 +380,7 @@ class FoodSet {
     this.requirement = '',
     this.effect = '',
     this.reason = '',
+    this.facility = '',
   });
 
   factory FoodSet.fromJson(Map<String, dynamic> json) => FoodSet(
@@ -388,6 +389,7 @@ class FoodSet {
     requirement: json['requirement']?.toString() ?? '',
     effect: json['effect']?.toString() ?? '',
     reason: json['reason']?.toString() ?? '',
+    facility: json['facility']?.toString() ?? '',
   );
 
   /// 宣言する行動の名前。
@@ -400,6 +402,9 @@ class FoodSet {
 
   /// 今は選べない理由。選べるなら空。
   final String reason;
+
+  /// 施設の食事なら、その施設の名前。持っている食べ物で受けるものは空。
+  final String facility;
 
   bool get available => reason.isEmpty;
 }

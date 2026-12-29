@@ -308,6 +308,15 @@ Future<void> _settle(WidgetTester tester, [int steps = 50]) async {
   }
 }
 
+/// 「宣言できること」の入口（スキルを宣言など）を押して、一覧の窓を開く。
+Future<void> _openList(WidgetTester tester, String title) async {
+  final entry = find.text(title);
+  await tester.scrollUntilVisible(entry, 200);
+  await tester.pump();
+  await tester.tap(entry);
+  await _settle(tester, 10);
+}
+
 void main() {
   testWidgets('町のエリアの名前・地方・町の印・説明・施設を出す', (tester) async {
     final server = _Server();
@@ -427,14 +436,21 @@ void main() {
     expect(top('宣言できること'), greaterThan(top('酒場宿')));
     expect(top('パーティー'), greaterThan(top('宣言できること')));
 
-    // 施設のボタンで扱う宿泊・お買い物は、宣言できることには出さない（スキルだけ）
-    final skill = find.text('《ヒール》');
-    await tester.scrollUntilVisible(skill, 200);
-    await tester.pump();
+    // 施設のボタンで扱う宿泊・お買い物は、宣言できることには出さない
     expect(find.text('酒場宿に泊まる'), findsNothing);
     expect(find.text('ポーション×1'), findsNothing);
+    // スキルは数が多いので、入口だけを出し、押すと戦闘と同じ窓の一覧から選ぶ。使えるものが無い種類は押せない
+    expect(find.text('《ヒール》'), findsNothing);
+    expect(find.text('使えるスキル：1'), findsOneWidget);
+    expect(find.text('今使えるアイテムはありません'), findsOneWidget);
+    await tester.tap(find.text('アイテムを宣言'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    await _openList(tester, 'スキルを宣言');
+    expect(find.text('ゾルファ\n>> 使用するスキルを選択してください。'), findsOneWidget);
+    expect(server.sent, isEmpty);
 
-    await tester.tap(skill);
+    await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
     // 宣言の確認は窓で開く
@@ -468,16 +484,19 @@ void main() {
     );
     await _settle(tester, 10);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     // 以前は送ってから 0.25 秒待って読み直していた。今は返事のすぐ後に読み直す
     await _settle(tester, 4);
     expect(_card('《ヒール》を宣言します。'), findsOneWidget);
 
     await tester.tap(find.text('宣言'));
-    await _settle(tester, 4);
+    await _settle(tester, 6);
     expect(server.sent, ['?dec 《ヒール》', '?y']);
     expect(find.byType(BottomSheet), findsNothing);
     // 結果が見えたら、続けて次の宣言を送れる（以前は 1.75 秒のあいだ送れなかった）
+    await tester.tap(find.text('スキルを宣言'));
+    await _settle(tester, 8);
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester, 4);
     expect(server.sent, ['?dec 《ヒール》', '?y', '?dec 《ヒール》']);
@@ -753,10 +772,19 @@ void main() {
     );
     await _settle(tester, 10);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester, 10);
     // 対象は Bot の案内と同じ窓・同じ文面で選ぶ
     expect(find.text('《ヒール》\n>> 対象を選択してください。'), findsOneWidget);
+    // 取消すと、戦闘と同じくスキルの一覧に戻る（窓は開いたまま）。何も送らない
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(find.textContaining('使用するスキルを選択してください'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(server.declares, isEmpty);
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester, 10);
     await tester.tap(find.text('ミナ'));
     await _settle(tester, 10);
     expect(find.textContaining('対象：ミナ'), findsOneWidget);
@@ -805,6 +833,14 @@ void main() {
           'effect': '経験値+7, 決意+7',
           'reason': '合計グレードが足りません。',
         },
+        {
+          'label': '食事・酒場宿・海風酒場の定番ディナー',
+          'facility': '酒場宿',
+          'name': '海風酒場の定番ディナー',
+          'requirement': '〈NPCメインディッシュ〉+〈NPC飲み物〉、6ジルダから',
+          'effect': '経験値+2, 決意+2',
+          'reason': '',
+        },
       ];
     Map<String, Object?> dish(String category, List<String> names) => {
       'status': 'need',
@@ -838,10 +874,11 @@ void main() {
     );
     await _settle(tester, 10);
 
-    // 一覧には入口だけを出し、セット効果の1つずつは並べない
+    // 一覧には入口だけを出し、セット効果の1つずつは並べない。施設の食事のものは、ここには出さない
     expect(find.text(label), findsNothing);
-    await tester.tap(find.text('セット効果'));
+    await tester.tap(find.text('セット効果').last);
     await _settle(tester, 10);
+    expect(find.text('《海風酒場の定番ディナー》'), findsNothing);
     expect(find.text('《質素な食事》'), findsOneWidget);
     expect(find.textContaining('経験値+7, 決意+7'), findsOneWidget);
     expect(find.text('合計グレードが足りません。'), findsOneWidget);
@@ -868,6 +905,65 @@ void main() {
     expect(declared.single['dishes'], ['メインディッシュ・鹿のソテー☆4', '飲み物・みかんジュース☆3']);
     expect(find.textContaining('食事セット効果《質素な食事》'), findsWidgets);
     expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('食事のできる施設には「セット効果」を出し、その施設の食事のセット効果を先に並べる', (tester) async {
+    const label = '食事・酒場宿・海風酒場の定番ディナー';
+    Map<String, Object?> set(String label, String name, String facility) => {
+      'label': label,
+      'facility': facility,
+      'name': name,
+      'requirement': '〈飲み物〉',
+      'effect': '経験値+2, 決意+2',
+      'reason': '',
+    };
+    final server = _Server()
+      ..choices = [_oneShot(label, preview: 'ゾルファ：$label')]
+      ..foodSets = [
+        set('食事セット効果・質素な食事', '質素な食事', ''),
+        set(label, '海風酒場の定番ディナー', '酒場宿'),
+        set('食事・別の店・昼の膳', '昼の膳', '別の店'),
+      ];
+    (server.adventure['area']! as Map)['facilities'] = [
+      {
+        'name': '酒場宿',
+        'actions': ['宿泊', '食事'],
+        'details': [
+          {'name': '食事', 'kind': 'meal', 'text': ''},
+        ],
+      },
+      {
+        'name': '市場',
+        'actions': ['購入'],
+      },
+    ];
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 食事のできる施設（1つ）と、宣言できることの枠（1つ）
+    expect(find.text('セット効果'), findsNWidgets(2));
+    await tester.tap(find.text('セット効果').first);
+    await _settle(tester, 10);
+    final own = find.text('《海風酒場の定番ディナー》');
+    expect(own, findsOneWidget);
+    expect(
+      tester.getTopLeft(own).dy,
+      lessThan(tester.getTopLeft(find.text('《質素な食事》')).dy),
+    );
+    expect(find.text('《昼の膳》'), findsNothing);
+    await tester.tap(own);
+    await _settle(tester, 10);
+    expect(_card('ゾルファ：$label'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['label'], label);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -943,9 +1039,18 @@ void main() {
     );
     await _settle(tester, 10);
 
-    // 持っているアイテムは「アイテム」、製作は「レシピ」にレシピ書ごとに並ぶ（もとの《調理》は並べない）
-    expect(find.text('アイテム'), findsOneWidget);
-    expect(find.text('レシピ'), findsOneWidget);
+    // 持っているアイテムは「アイテムを宣言」、製作は「レシピを宣言」にレシピ書ごとに並ぶ（もとの《調理》は並べない）
+    expect(find.text('使えるスキル：1'), findsOneWidget);
+    expect(find.text('使えるアイテム：1'), findsOneWidget);
+    expect(find.text('使えるレシピ書：2'), findsOneWidget);
+    await _openList(tester, 'アイテムを宣言');
+    expect(find.textContaining('使用するアイテムを選択してください'), findsOneWidget);
+    expect(find.text('《ポーション》'), findsOneWidget);
+    expect(find.text('《ヒール》'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    await _openList(tester, 'レシピを宣言');
     expect(find.text('《調理》'), findsNothing);
     expect(find.text('《牧場生活のレシピ書》'), findsOneWidget);
 
@@ -1001,6 +1106,7 @@ void main() {
     );
     await _settle(tester, 10);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ポーション調合》'));
     await _settle(tester, 10);
     expect(server.declares, isEmpty);
@@ -1055,6 +1161,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.textContaining('前の結果'), findsNothing);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ポーション調合》'));
     await _settle(tester);
     await tester.tap(find.text('宣言'));
@@ -1405,10 +1512,8 @@ void main() {
     );
     await _settle(tester, 10);
 
-    final skill = find.text('《ヒール》');
-    await tester.scrollUntilVisible(skill, 200);
-    await tester.pump();
-    await tester.tap(skill);
+    await _openList(tester, 'スキルを宣言');
+    await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(find.textContaining('GMまたはエリア指定の目標値を入力してください。'), findsOneWidget);
     // 選択肢もボタンも無い案内でも、入力欄と「取消」が出る（止まらない）。
@@ -1533,8 +1638,7 @@ void main() {
     expect(find.byType(BattlePage), findsNothing);
     expect(server.battleQueries, isEmpty);
     expect(server.choiceReads, greaterThan(0));
-    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
-    await tester.pump();
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
@@ -1604,12 +1708,12 @@ void main() {
     );
     await _settle(tester, 10);
 
-    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
-    await tester.pump();
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
     expect(find.byType(BattlePage), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('スライム'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
@@ -2173,7 +2277,7 @@ void main() {
     await tester.tap(toggle);
     await _settle(tester);
     expect(find.text('共通商店を閉じる'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
+    await tester.scrollUntilVisible(find.text('スキルを宣言'), 200);
     expect(find.text('ダガー×1'), findsNothing);
 
     // 施設のまとまりの「購入」からも、その店の品を窓で選べる

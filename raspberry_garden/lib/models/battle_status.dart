@@ -255,6 +255,7 @@ class BattlePrompt {
     this.countLabel = '',
     this.count = 1,
     this.maxCount = 1,
+    this.title = '',
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -339,6 +340,9 @@ class BattlePrompt {
   final int count;
   final int maxCount;
 
+  /// 窓の見出し。空なら、案内の種類で決まる見出し。
+  final String title;
+
   bool get multi => maxSelections > 1;
 
   /// 宣言の確認の見出し。購入・交換・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
@@ -388,6 +392,7 @@ class BattlePrompt {
 
   /// 窓の見出し（案内の種類ごと）。
   String get heading => switch (kind) {
+    _ when title.isNotEmpty => title,
     'declare' => 'スキルを宣言',
     'target' => '対象選択',
     'other' => 'その他の処理',

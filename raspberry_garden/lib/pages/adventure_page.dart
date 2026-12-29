@@ -128,6 +128,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// 最後に宣言した行動（結果の窓に「続けて採取する」を出すかを決める）。
   String? _lastDeclared;
 
+  /// 宣言の入力や確認の窓で「取消」を押したか（スキルなどの一覧から選んでいれば、一覧に戻る）。
+  bool _cancelled = false;
+
   /// もう見せた（または、画面を開く前からあった）宣言の結果の番号。新しい結果が届いたら、結果の窓で見せる。
   String? _seenResultId;
   bool _resultSeeded = false;
@@ -450,7 +453,10 @@ class _AdventurePageState extends State<AdventurePage>
         if (need.kind == 'rollPick') continue;
         return null;
       }
-      if (reply == '?n') return null;
+      if (reply == '?n') {
+        _cancelled = true;
+        return null;
+      }
       final answer = local.read(reply);
       if (answer == null) continue;
       if (need.kind == 'number' &&
@@ -542,26 +548,69 @@ class _AdventurePageState extends State<AdventurePage>
   /// 製作（レシピ）は、レシピと素材を窓で選んでから、選んだ内容を確認して宣言する。
   /// 1回で宣言できないもの（完成品に名前を付けるレシピなど）は、?dec 行動名 を送り、Bot の案内に答えながら宣言する。
   /// 宣言を終えたら、結果（判定の成否・入手と、データベースに記録した内容）を窓で見せる。
-  /// [quick] なら宣言の確認を出さない（「続けて採取する」）。
+  /// [quick] なら宣言の確認を出さない（「続けて採取する」）。[fromList] は、スキルなどの一覧の窓で選んだとき。
   /// 採取・製作は、続けて宣言する回数（採取は今日の残り回数まで）を宣言の確認の窓の中で選べ、その回数だけ続けて宣言する。
   /// 途中で宣言できなくなったら（回数を使い切った・ジルダが足りないなど）そこで止め、結果はまとめて窓で見せる。
   /// 宣言の一覧で選んだものを宣言する。レシピ書の入口なら、そのレシピ書を開いたところから始める。
-  /// 「セット効果」なら、内容の一覧を開いて選んだものを宣言する。
-  Future<void> _chooseDeclaration(String value) async {
-    if (value == _foodSetValue) {
-      final set = await showFoodSets(context, _choices?.foodSets ?? const []);
-      if (set != null && mounted) await _declare(set.label);
-      return;
-    }
+  Future<void> _chooseDeclaration(String value, {bool fromList = false}) {
     final book = readRecipeBookValue(value);
-    return book == null ? _declare(value) : _declare(book.$1, book: book.$2);
+    return book == null
+        ? _declare(value, fromList: fromList)
+        : _declare(book.$1, book: book.$2, fromList: fromList);
+  }
+
+  /// スキル・アイテム・レシピの一覧を、戦闘の「使用するスキル」と同じ窓で出し、選んだものを宣言する。
+  /// 宣言をやめたら（取消）、戦闘と同じく一覧に戻る。窓を閉じたら終わる。
+  Future<void> _openDeclareList(AdventureChoiceKind kind) async {
+    if (_declaring || _processing || localPrompt != null) return;
+    final (title, question) = _listTexts(kind);
+    while (mounted) {
+      final status = _status;
+      final group = status == null
+          ? null
+          : _declarationGroups(status).where((g) => g.kind == kind).firstOrNull;
+      if (group == null) break;
+      final local = LocalPrompt(
+        title: title,
+        text: [
+          if (status!.name.isNotEmpty) status.name,
+          '>> $question',
+        ].join('\n'),
+        choices: [
+          for (final c in group.choices)
+            AdventureNeedChoice(value: c.value, label: c.title),
+        ],
+        buttons: const [cancelButton],
+      );
+      final reply = await askLocal(local);
+      final value = reply == null
+          ? null
+          : local.read(reply)?.values.firstOrNull;
+      if (value == null || !mounted) break;
+      // 窓は開いたまま、中身を宣言の入力・確認に替える
+      endLocalPrompt();
+      await _chooseDeclaration(value, fromList: true);
+      if (!_cancelled) return;
+    }
+    if (mounted) _endLocal();
+  }
+
+  /// 食事のセット効果の内容の一覧を開いて、選んだものを宣言する。
+  /// [facility] があれば、その施設の食事のセット効果を先に出す。
+  Future<void> _openFoodSets([String facility = '']) async {
+    if (_declaring || _processing || localPrompt != null) return;
+    final sets = _choices?.foodSets ?? const <FoodSet>[];
+    final set = await showFoodSets(context, sets, facility: facility);
+    if (set != null && mounted) await _declare(set.label);
   }
 
   Future<void> _declare(
     String label, {
     bool quick = false,
     String? book,
+    bool fromList = false,
   }) async {
+    _cancelled = false;
     if (isGatheringLabel(label)) _repeatGather = label;
     _lastDeclared = label;
     final info = _declarationOf(label);
@@ -696,7 +745,10 @@ class _AdventurePageState extends State<AdventurePage>
         if (!mounted) return;
         if (reply == '?y') break;
         final count = readPromptCount(reply);
-        if (count == null) return;
+        if (count == null) {
+          _cancelled = reply == '?n';
+          return;
+        }
         if (count == times) continue;
         times = count;
         if (!paid) continue;
@@ -726,9 +778,15 @@ class _AdventurePageState extends State<AdventurePage>
         results.add(done.result);
       }
     } finally {
-      _endLocal();
+      // 一覧から選んで取消したら、窓は閉じずに一覧へ戻る
+      if (fromList && _cancelled && results.isEmpty) {
+        endLocalPrompt();
+      } else {
+        _endLocal();
+      }
     }
     if (results.isEmpty || !mounted) return;
+    _cancelled = false;
     await _showResult(
       results.length == 1 && stopped.isEmpty
           ? results.single
@@ -1725,6 +1783,9 @@ class _AdventurePageState extends State<AdventurePage>
               busy: busy,
               onDeclare: locked ? null : _declareFacility,
               onInfo: _showActionInfo,
+              onFoodSets: locked || (_choices?.foodSets.isEmpty ?? true)
+                  ? null
+                  : _openFoodSets,
             ),
           ],
           if (area.commonShop.isNotEmpty) ...[
@@ -1738,26 +1799,15 @@ class _AdventurePageState extends State<AdventurePage>
               onInfo: _showActionInfo,
             ),
           ],
-          if (area.town) ...[
-            const SizedBox(height: 14),
-            _SaleCard(busy: busy, onSell: locked ? null : _sell),
-          ],
           if (!status.battle) ...[
             const SizedBox(height: 14),
             _DeclarationCard(
               town: area.town,
-              choices: _otherChoices(status),
-              items: {
-                for (final c
-                    in _choices?.choices ?? const <AdventureDeclaration>[])
-                  if (c.kind == 'item') c.label,
-              },
-              recipes: [
-                for (final c
-                    in _choices?.choices ?? const <AdventureDeclaration>[])
-                  if (c.kind == 'recipe') c,
-              ],
+              groups: _declarationGroups(status),
+              onOpenList: locked ? null : _openDeclareList,
               foodSets: _choices?.foodSets.isNotEmpty ?? false,
+              onFoodSets: locked ? null : _openFoodSets,
+              onSell: locked ? null : _sell,
               blocked: blockedDeliveries(_choices?.unavailable ?? const {}),
               onBlocked: (name) => _blockedDetail(name).isEmpty
                   ? null
@@ -1806,6 +1856,50 @@ class _AdventurePageState extends State<AdventurePage>
     );
   }
 
+  /// 宣言できることの枠に出すもの（種類ごと）。製作はレシピ書ごとにまとめ、もとの行動（《調理》など）は出さない。
+  List<AdventureChoiceGroup> _declarationGroups(AdventureStatus status) {
+    final all = _choices?.choices ?? const <AdventureDeclaration>[];
+    final recipes = [
+      for (final c in all)
+        if (c.kind == 'recipe' && c.books.isNotEmpty) c,
+    ];
+    final crafting = {for (final r in recipes) r.label};
+    final bookCount = <String, int>{};
+    for (final r in recipes) {
+      for (final b in r.books) {
+        bookCount[b] = (bookCount[b] ?? 0) + 1;
+      }
+    }
+    return [
+      ...groupAdventureChoices(
+        [
+          for (final c in _otherChoices(status))
+            if (!crafting.contains(c.value)) c,
+        ],
+        items: {
+          for (final c in all)
+            if (c.kind == 'item') c.label,
+        },
+      ),
+      if (recipes.isNotEmpty)
+        AdventureChoiceGroup(
+          kind: AdventureChoiceKind.recipe,
+          title: 'レシピ',
+          choices: [
+            for (final r in recipes)
+              for (final b in r.books)
+                AdventureChoice(
+                  value: recipeBookValue(r.label, b),
+                  // 同じレシピ書を別の行動でも使えるときは、行動の名前を添える
+                  title: bookCount[b]! > 1 && r.label != b
+                      ? '《$b》（${r.label}）'
+                      : '《$b》',
+                ),
+          ],
+        ),
+    ];
+  }
+
   /// 施設のボタンで扱わない、宣言できること（自分のスキルと、施設に当たらないエリアの行動）。
   List<BattleChoice> _otherChoices(AdventureStatus status) {
     final choices = _choices;
@@ -1840,17 +1934,23 @@ class _AdventurePageState extends State<AdventurePage>
   }
 }
 
-/// 宣言できることの一覧の「セット効果」の値（内容の一覧を開く）。
-const _foodSetValue = '\u0000foodSets';
+/// 種類ごとの、一覧の窓の見出しと案内（入口のボタンの名前にも使う）。
+(String, String) _listTexts(AdventureChoiceKind kind) => switch (kind) {
+  AdventureChoiceKind.item => ('アイテムを宣言', '使用するアイテムを選択してください。'),
+  AdventureChoiceKind.recipe => ('レシピを宣言', '使用するレシピ書を選択してください。'),
+  _ => ('スキルを宣言', '使用するスキルを選択してください。'),
+};
 
-/// 宣言できること（施設のボタンで扱わないもの。おもに自分のスキル）。押すと ?dec 行動名 を送る。
+/// 宣言できること（施設のボタンで扱わないもの）。どれも同じ形のボタンで並べる。
+/// エリアの行動（進行・採取など）は、押すと宣言する。数の多いスキル・アイテム・レシピは入口だけを出し、押すと一覧の窓が開く。
 class _DeclarationCard extends StatelessWidget {
   const _DeclarationCard({
     required this.town,
-    required this.choices,
-    this.items = const {},
-    this.recipes = const [],
+    required this.groups,
+    required this.onOpenList,
     this.foodSets = false,
+    required this.onFoodSets,
+    required this.onSell,
     this.blocked = const [],
     required this.onBlocked,
     this.progressBlocked = '',
@@ -1863,16 +1963,17 @@ class _DeclarationCard extends StatelessWidget {
   });
 
   final bool town;
-  final List<BattleChoice> choices;
+  final List<AdventureChoiceGroup> groups;
 
-  /// 持っているアイテムの使用に当たる名前。
-  final Set<String> items;
-
-  /// レシピを使う製作（レシピ書ごとに入口を出す）。
-  final List<AdventureDeclaration> recipes;
+  /// スキル・アイテム・レシピの一覧の窓を開く（null なら押せない）。
+  final ValueChanged<AdventureChoiceKind>? onOpenList;
 
   /// 食事の「セット効果」の入口を出すか。
   final bool foodSets;
+  final VoidCallback? onFoodSets;
+
+  /// 所有品を売る窓を開く（町エリアだけ）。
+  final VoidCallback? onSell;
 
   /// 今は納品できない受注中のクエスト（名前と理由）。
   final List<(String, String)> blocked;
@@ -1891,43 +1992,61 @@ class _DeclarationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 製作はレシピ書ごとの入口にまとめるので、もとの行動（《調理》など）は一覧から外す
-    final crafting = {
-      for (final r in recipes)
-        if (r.books.isNotEmpty) r.label,
-    };
-    final bookCount = <String, int>{};
-    for (final r in recipes) {
-      for (final b in r.books) {
-        bookCount[b] = (bookCount[b] ?? 0) + 1;
-      }
+    AdventureChoiceGroup? groupOf(AdventureChoiceKind kind) =>
+        groups.where((g) => g.kind == kind).firstOrNull;
+    // 入口のボタン（スキル・アイテム・レシピ）
+    Widget entry(AdventureChoiceKind kind, String counted) {
+      final (color, icon, _) = _kindStyle(kind);
+      final count = groupOf(kind)?.choices.length ?? 0;
+      return _ChoiceTile(
+        key: ValueKey('declare-${kind.name}'),
+        choice: AdventureChoice(value: '', title: _listTexts(kind).$1),
+        caption: count == 0 ? '今使える$countedはありません' : '使える$counted：$count',
+        color: color,
+        icon: icon,
+        onTap: busy || onOpenList == null || count == 0
+            ? null
+            : () => onOpenList!(kind),
+      );
     }
-    final groups = [
-      ...groupAdventureChoices([
-        for (final c in choices)
-          if (!crafting.contains(c.value)) c,
-      ], items: items),
-      if (crafting.isNotEmpty)
-        AdventureChoiceGroup(
-          kind: AdventureChoiceKind.recipe,
-          title: 'レシピ',
-          choices: [
-            for (final r in recipes)
-              for (final b in r.books)
-                AdventureChoice(
-                  value: recipeBookValue(r.label, b),
-                  // 同じレシピ書を別の行動でも使えるときは、行動の名前を添える
-                  title: bookCount[b]! > 1 && r.label != b
-                      ? '《$b》（${r.label}）'
-                      : '《$b》',
-                ),
-          ],
-        ),
-      if (foodSets)
-        const AdventureChoiceGroup(
-          kind: AdventureChoiceKind.foodSet,
-          title: '食事',
-          choices: [AdventureChoice(value: _foodSetValue, title: 'セット効果')],
+
+    final (foodColor, foodIcon, foodCaption) = _kindStyle(
+      AdventureChoiceKind.foodSet,
+    );
+    final tiles = <Widget>[
+      // エリアの行動
+      for (final g in groups)
+        if (!_listedKinds.contains(g.kind))
+          for (final c in g.choices)
+            _ChoiceTile(
+              choice: c,
+              caption: g.title,
+              color: _kindStyle(g.kind).$1,
+              icon: _kindStyle(g.kind).$2,
+              onTap: busy || onChoose == null ? null : () => onChoose!(c.value),
+            ),
+      if (loaded) ...[
+        entry(AdventureChoiceKind.skill, 'スキル'),
+        entry(AdventureChoiceKind.item, 'アイテム'),
+        if (groupOf(AdventureChoiceKind.recipe) != null)
+          entry(AdventureChoiceKind.recipe, 'レシピ書'),
+        if (foodSets)
+          _ChoiceTile(
+            choice: const AdventureChoice(value: '', title: 'セット効果'),
+            caption: foodCaption,
+            color: foodColor,
+            icon: foodIcon,
+            onTap: busy ? null : onFoodSets,
+          ),
+      ],
+      if (town)
+        _ChoiceTile(
+          key: const ValueKey('sell-button'),
+          choice: const AdventureChoice(value: '', title: '所有品を売る'),
+          caption: '町なら何処でも、価値と同じ値段',
+          color: const Color(0xFF9A8FB0),
+          icon: Icons.balance_rounded,
+          onTap: busy ? null : onSell,
         ),
     ];
     final note = !loaded
@@ -1937,11 +2056,7 @@ class _DeclarationCard extends StatelessWidget {
                   '読み込めませんでした。右上から読み直せます。',
                   if (message.isNotEmpty) '理由：$message',
                 ].join('\n'))
-        : message.isNotEmpty
-        ? message
-        : groups.isEmpty
-        ? '今宣言できるスキルはありません。'
-        : '';
+        : message;
     return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1969,8 +2084,8 @@ class _DeclarationCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             town
-                ? '施設で宣言する以外の、スキルなどです。押すと宣言します。\n町では、所有品のアイテムを使えます。'
-                : '進行・採取・スキルなど、今できることです。押すと宣言します。\nここでは、所持品に入れたアイテムだけを使えます。',
+                ? '施設で宣言する以外の、今できることです。\n町では、所有品のアイテムを使えます。'
+                : '進行・採取・スキルなど、今できることです。\nここでは、所持品に入れたアイテムだけを使えます。',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
           ),
           if (note.isNotEmpty) ...[
@@ -1982,14 +2097,9 @@ class _DeclarationCard extends StatelessWidget {
           ],
           if (progressBlocked.isNotEmpty)
             _BlockedChoice(name: '進行ロール', reason: progressBlocked),
-          for (final group in groups) ...[
-            const SizedBox(height: 14),
-            _ChoiceGroup(
-              group: group,
-              enabled: !busy && onChoose != null,
-              onChoose: (value) => onChoose?.call(value),
-            ),
-          ],
+          const SizedBox(height: 4),
+          for (final tile in tiles)
+            Padding(padding: const EdgeInsets.only(top: 6), child: tile),
           if (blocked.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(
@@ -2012,6 +2122,13 @@ class _DeclarationCard extends StatelessWidget {
     );
   }
 }
+
+/// 数が多いので、入口だけを出して一覧の窓で選ぶ種類。
+const _listedKinds = {
+  AdventureChoiceKind.skill,
+  AdventureChoiceKind.item,
+  AdventureChoiceKind.recipe,
+};
 
 /// 今は宣言できないもの1つ（名前と理由）。[onTap] があれば「クエストの全文を見る」を出す。
 class _BlockedChoice extends StatelessWidget {
@@ -2123,44 +2240,6 @@ class _CommonShopCard extends StatelessWidget {
               onInfo: (action) => onInfo(f, action),
             ),
           ],
-      ],
-    ),
-  );
-}
-
-/// 所有品の販売（町エリアなら何処でも）。ボタンで、売るものを選ぶ窓を開く。
-class _SaleCard extends StatelessWidget {
-  const _SaleCard({required this.busy, required this.onSell});
-
-  final bool busy;
-  final VoidCallback? onSell;
-
-  @override
-  Widget build(BuildContext context) => AreaCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionTitle(icon: Icons.balance_rounded, title: '所有品の販売'),
-        const SizedBox(height: 4),
-        Text(
-          '町エリアなら何処でも、価値と同じ値段で売れます。',
-          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          key: const ValueKey('sell-button'),
-          onPressed: busy ? null : onSell,
-          icon: const Icon(Icons.balance_rounded, size: 18),
-          label: const Text('所有品を売る'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.ink,
-            backgroundColor: Colors.white,
-            side: BorderSide(color: AppColors.blush),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-          ),
-        ),
       ],
     ),
   );
@@ -2400,7 +2479,7 @@ class _PartyCard extends StatelessWidget {
       AdventureChoiceKind.foodSet => (
         foodSetColor,
         Icons.bakery_dining_rounded,
-        '持っている食べ物をまとめて食べる（1日1回）',
+        '食べ物をまとめて食べる（1日1回）',
       ),
     };
 
@@ -2538,7 +2617,9 @@ class _ChoiceGroup extends StatelessWidget {
 
 class _ChoiceTile extends StatelessWidget {
   const _ChoiceTile({
+    super.key,
     required this.choice,
+    this.caption = '',
     required this.color,
     required this.icon,
     required this.onTap,
@@ -2546,6 +2627,9 @@ class _ChoiceTile extends StatelessWidget {
   });
 
   final AdventureChoice choice;
+
+  /// 名前の下に小さく出す説明（種類・使える数など）。
+  final String caption;
   final Color color;
   final IconData icon;
   final VoidCallback? onTap;
@@ -2595,6 +2679,14 @@ class _ChoiceTile extends StatelessWidget {
                         color: AppColors.ink,
                       ),
                     ),
+                    if (caption.isNotEmpty)
+                      Text(
+                        caption,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.inkSoft,
+                        ),
+                      ),
                     if (choice.paysItem) ...[
                       const SizedBox(height: 4),
                       _PriceTag(choice: choice),
@@ -2878,10 +2970,14 @@ class _FacilityList extends StatelessWidget {
     required this.busy,
     required this.onDeclare,
     required this.onInfo,
+    required this.onFoodSets,
   });
 
   final List<AdventureFacility> facilities;
   final bool town;
+
+  /// 食事のセット効果の一覧を開く（null なら、食事のできる施設にもボタンを出さない）。
+  final void Function(String facility)? onFoodSets;
 
   /// 宣言を進めているあいだ（ボタンを押せない）。
   final bool busy;
@@ -2916,6 +3012,7 @@ class _FacilityList extends StatelessWidget {
                 ? null
                 : (action) => onDeclare!(f.name, action),
             onInfo: (action) => onInfo(f, action),
+            onFoodSets: onFoodSets == null ? null : () => onFoodSets!(f.name),
           ),
         ],
       ],
@@ -2928,11 +3025,15 @@ class _FacilityTile extends StatelessWidget {
     required this.facility,
     required this.onDeclare,
     required this.onInfo,
+    this.onFoodSets,
   });
 
   final AdventureFacility facility;
   final ValueChanged<String>? onDeclare;
   final ValueChanged<String> onInfo;
+
+  /// 食事のできる施設に出す「セット効果」（null なら出さない）。
+  final VoidCallback? onFoodSets;
 
   @override
   Widget build(BuildContext context) => AreaTile(
@@ -2948,12 +3049,21 @@ class _FacilityTile extends StatelessWidget {
             for (final a in facility.actions)
               _FacilityActionButton(
                 action: a,
-                service: facility.serviceOf(a),
+                icon: facilityActionIcon(a, facility.serviceOf(a)),
                 declarable: facility.declares(a),
                 // 宣言の一覧に無い行動は、説明と行き先を開く（読むだけなので、いつでも押せる）
                 onTap: facility.declares(a)
                     ? (onDeclare == null ? null : () => onDeclare!(a))
                     : () => onInfo(a),
+              ),
+            // 食事のできる施設では、セット効果の一覧も開ける
+            if (onFoodSets != null &&
+                facility.actions.any((a) => facility.serviceOf(a) == 'meal'))
+              _FacilityActionButton(
+                action: 'セット効果',
+                icon: _kindStyle(AdventureChoiceKind.foodSet).$2,
+                declarable: true,
+                onTap: onDeclare == null ? null : onFoodSets,
               ),
           ],
         ),
@@ -2966,15 +3076,13 @@ class _FacilityTile extends StatelessWidget {
 class _FacilityActionButton extends StatelessWidget {
   const _FacilityActionButton({
     required this.action,
-    required this.service,
+    required this.icon,
     required this.declarable,
     required this.onTap,
   });
 
   final String action;
-
-  /// 行動の中身の種類（印を決める）。
-  final String service;
+  final IconData icon;
 
   /// 宣言の一覧から宣言できる行動か（false は、説明と行き先を開く）。
   final bool declarable;
@@ -3010,7 +3118,7 @@ class _FacilityActionButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(facilityActionIcon(action, service), size: 14, color: fg),
+          Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
           Flexible(child: label),
           const SizedBox(width: 2),
