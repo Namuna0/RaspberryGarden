@@ -10,7 +10,7 @@ import '../command_list_sheet.dart';
 import '../../utils/app_lifecycle.dart';
 import '../../utils/discord_text.dart';
 import '../chat/chat_message_list.dart';
-import '../pill_input_bar.dart';
+import '../send_bar.dart';
 
 /// 冒険のログ（現在地のエリアのチャンネルの記録）。冒険の画面の「ログの画面」に置く。農地の画面では、農地のスレッドを出す。
 /// 新しいものを上にして確認する。見えている間は、少しごとに読み直す（宣言の結果が届いたら出す）。
@@ -48,7 +48,6 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
   String? _loadError;
   Timer? _timer;
   bool _loading = false;
-  bool _sending = false;
   String? _notice;
 
   @override
@@ -100,37 +99,23 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
     }
   }
 
-  /// 入力欄の文章を送る。送れたら入力欄を空にして、少し待って記録を読み直す。
-  /// 送れなかったときは入力を残して理由を出す。
-  Future<void> _send([String? command]) async {
-    final text = (command ?? _textCtrl.text).trim();
-    if (text.isEmpty) return;
-    // キーボードの「送信」を押すと、入力はいったん外れる。すぐ戻して、続けて打てるようにする（ログの高さも動かさない）
-    if (command == null) _focusNode.requestFocus();
-    if (_sending) return;
-    setState(() {
-      _sending = true;
-      _notice = null;
-    });
-    String? notice;
+  /// 発言やコマンドを送る。送れたら true を返し、少し待って記録を読み直す。
+  /// 送れなかったときは理由を出す（打った文章は、欄のほうで戻す）。
+  Future<bool> _send(String text) async {
+    setState(() => _notice = null);
     try {
       await widget.send(text);
-      if (command == null) _textCtrl.clear();
     } catch (e) {
       debugPrint('adventure log send error: $e');
-      notice = failureText('送信できませんでした', e);
+      if (mounted) {
+        setState(() => _notice = failureText('送信できませんでした', e));
+      }
+      return false;
     }
-    // 待っている間に窓が閉じられていたら、何もしない。
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      _notice = notice;
+    Timer(_settleDelay, () {
+      if (mounted) _reload();
     });
-    _focusNode.requestFocus();
-    if (notice == null) {
-      await Future<void>.delayed(_settleDelay);
-      if (mounted) await _reload();
-    }
+    return true;
   }
 
   /// 「コマンド」：一覧から選ぶ。そのまま送るものは送り、名前などが要るものは入力欄に頭を入れる。
@@ -256,17 +241,14 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
             CommandListButton(onTap: _openCommands),
             const SizedBox(width: 8),
             Expanded(
-              // 送るボタンも欄の一部とみなす（ブラウザでは、欄の外を押すと入力が外れるため）
-              child: TextFieldTapRegion(
-                child: PillInputBar(
-                  controller: _textCtrl,
-                  focusNode: _focusNode,
-                  hintText: channel.isEmpty
-                      ? 'エリアのチャンネルに送る（コマンドも可）'
-                      : '#$channel に送る（コマンドも可）',
-                  buttonIcon: Icons.north_east_rounded,
-                  onSubmit: _send,
-                ),
+              child: SendBar(
+                controller: _textCtrl,
+                focusNode: _focusNode,
+                hintText: channel.isEmpty
+                    ? 'エリアのチャンネルに送る（コマンドも可）'
+                    : '#$channel に送る（コマンドも可）',
+                buttonIcon: Icons.north_east_rounded,
+                onSend: _send,
               ),
             ),
           ],

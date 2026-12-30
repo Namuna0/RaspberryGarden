@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
@@ -6,7 +8,7 @@ import '../../models/discord_message.dart';
 import '../../theme/app_theme.dart';
 import '../garden_popup.dart';
 import '../chat/chat_message_list.dart';
-import '../pill_input_bar.dart';
+import '../send_bar.dart';
 
 /// 戦闘ログ（チャットの記録）。新しいものを上にして確認する。
 /// 下の入力欄から、チャットと同じ経路で送れる（コマンドも同じ）。送ったあとは記録を読み直す。
@@ -38,7 +40,6 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
   final _textCtrl = TextEditingController();
   final _focusNode = FocusNode();
   late List<DiscordMessage> _messages = widget.messages;
-  bool _sending = false;
   String? _notice;
 
   @override
@@ -48,44 +49,32 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
     super.dispose();
   }
 
-  /// 入力欄の文章を、チャットと同じ経路で送る。送れたら入力欄を空にして、記録を読み直す。
-  /// 送れなかったときは入力を残して理由を出す。送れたあとの読み直しだけ失敗したときは、
-  /// 送れていることが分かる文章にする（同じ発言やコマンドを、もう一度送らせないため）。
-  Future<void> _send() async {
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() {
-      _sending = true;
-      _notice = null;
-    });
-    final notice = await _sendAndReload(text);
-    // 待っている間に窓が閉じられていたら、何もしない。
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      _notice = notice;
-    });
-    _focusNode.requestFocus();
-  }
-
-  /// 送って、記録を読み直す。うまくいったら null、だめなら出す文章を返す。
-  Future<String?> _sendAndReload(String text) async {
+  /// 入力欄の文章を、チャットと同じ経路で送る。送れたら true を返し、少し待って記録を読み直す。
+  /// 送れなかったときは理由を出す（文章は、欄のほうで戻す）。
+  Future<bool> _send(String text) async {
+    setState(() => _notice = null);
     try {
       await widget.chat.send(message: text, appUserId: widget.appUserId);
     } catch (e) {
       debugPrint('battle log send error: $e');
-      return failureText('送信できませんでした', e);
+      if (mounted) setState(() => _notice = failureText('送信できませんでした', e));
+      return false;
     }
-    if (!mounted) return null;
-    _textCtrl.clear();
+    unawaited(_reload());
+    return true;
+  }
+
+  /// 送ったあと、記録を読み直す。だめなときは、送れていることが分かる文章を出す
+  /// （同じ発言やコマンドを、もう一度送らせないため）。
+  Future<void> _reload() async {
+    await Future<void>.delayed(_settleDelay);
+    if (!mounted) return;
     try {
-      await Future<void>.delayed(_settleDelay);
       final messages = await widget.chat.fetchMessages(me: widget.appUserId);
       if (mounted) setState(() => _messages = messages);
-      return null;
     } catch (e) {
       debugPrint('battle log reload error: $e');
-      return '送りましたが、記録を読み直せませんでした';
+      if (mounted) setState(() => _notice = '送りましたが、記録を読み直せませんでした');
     }
   }
 
@@ -140,12 +129,12 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
                 ),
               ),
             const SizedBox(height: 6),
-            PillInputBar(
+            SendBar(
               controller: _textCtrl,
               focusNode: _focusNode,
               hintText: 'チャットに送る（コマンドも可）',
               buttonIcon: Icons.north_east_rounded,
-              onSubmit: _send,
+              onSend: _send,
             ),
           ],
         ),

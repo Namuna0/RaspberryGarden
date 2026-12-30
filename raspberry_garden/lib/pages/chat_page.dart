@@ -11,7 +11,7 @@ import '../widgets/chat/chat_target_switch.dart';
 import '../widgets/command_list_sheet.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
-import '../widgets/pill_input_bar.dart';
+import '../widgets/send_bar.dart';
 
 /// チャット画面。Discord の部屋の発言を読み、ここから発言できる。
 /// 発言する場所は、Bot の部屋（仮置きのチャンネル）と今いるエリアのチャンネルから選べる。
@@ -84,23 +84,7 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<void> _send() async {
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty) return;
-
-    _textCtrl.clear();
-    final sent = await _submit(text);
-    if (!mounted) return;
-    // 送れなかったときは、打った文章を入力欄に戻す（待っている間に次の文章を打っていたら、そちらを残す）。
-    if (!sent && _textCtrl.text.isEmpty) {
-      _textCtrl
-        ..text = text
-        ..selection = TextSelection.collapsed(offset: text.length);
-    }
-    _focusNode.requestFocus();
-  }
-
-  /// 発言（コマンドも同じ）を送る。送れたら true。失敗したときは知らせて false を返す。入力欄の文字は触らない。
+  /// 発言（コマンドも同じ）を送る。送れたら true。失敗したときは知らせて false を返す（打った文章は、欄のほうで戻す）。
   Future<bool> _submit(String text) async {
     try {
       await _chat.sendMessage(text);
@@ -218,14 +202,14 @@ class _ChatPageState extends State<ChatPage> {
               // 入力欄の案内に、今の発言の場所を出す
               child: ListenableBuilder(
                 listenable: _chat,
-                builder: (context, _) => PillInputBar(
+                builder: (context, _) => SendBar(
                   controller: _textCtrl,
                   focusNode: _focusNode,
                   hintText: _chat.target == ChatTarget.area
                       ? '今いるエリアに発言'
                       : 'Botの部屋に発言',
                   buttonIcon: Icons.send_rounded,
-                  onSubmit: _send,
+                  onSend: _submit,
                 ),
               ),
             ),

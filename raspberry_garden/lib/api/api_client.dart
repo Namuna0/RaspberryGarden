@@ -167,6 +167,24 @@ class ApiClient {
     }
   }
 
+  /// 今までに頼まれた発言を、すべて送り終えるまで。
+  Future<void> _spoken = Future.value();
+
+  /// 発言（コマンドも同じ）を送る。[body] の message が発言の文章。
+  /// 前の発言を送り終えてから次を送る（返事を待たずに続けて打っても、打った順に届くように）。
+  Future<void> speak(String path, Map<String, Object?> body) {
+    final sent = _spoken.then(
+      (_) => post(
+        path,
+        body,
+        switchesCharacter: isLoginCommand('${body['message']}'),
+      ),
+    );
+    // 前の発言が送れなくても、次は送る
+    _spoken = sent.then<void>((_) {}, onError: (Object _) {});
+    return sent;
+  }
+
   /// 要求を送る。つながらない・返事が来ないときは、利用者に見せてよい文章の ApiException にする
   /// （元の例外には接続先の URL などが入っているので、そのまま画面に出さない）。
   Future<http.Response> _send(

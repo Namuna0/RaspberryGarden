@@ -66,10 +66,10 @@ class FarmApi {
     required String appUserId,
     required String farm,
   }) async {
-    await _api.post('/api/farm/send', {
+    await _api.speak('/api/farm/send', {
       'message': message,
       'appUserId': appUserId,
       'farm': farm,
-    }, switchesCharacter: isLoginCommand(message));
+    });
   }
 }
