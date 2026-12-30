@@ -458,7 +458,7 @@ class RuleSectionView extends StatelessWidget {
               ],
             ),
           const SizedBox(height: 6),
-          for (final block in section.blocks) _block(context, block),
+          for (final block in section.blocks) _block(block),
           if (onOpen != null)
             Align(
               alignment: Alignment.centerRight,
@@ -473,74 +473,9 @@ class RuleSectionView extends StatelessWidget {
     );
   }
 
-  /// 左に印（花・番号・※）を置き、文は印の右でそろえて折り返す。印は1行目の高さの中央に合わせる。
-  Widget _marked(BuildContext context, Widget mark, TextSpan text) {
-    final style = text.style!;
-    final line =
-        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          constraints: BoxConstraints(minWidth: 20, minHeight: line),
-          alignment: Alignment.center,
-          margin: const EdgeInsets.only(right: 6),
-          child: mark,
-        ),
-        Expanded(child: Text.rich(text)),
-      ],
-    );
-  }
-
-  Widget _block(BuildContext context, RuleBlock block) {
+  Widget _block(RuleBlock block) {
     final body = TextStyle(color: AppColors.ink, fontSize: 14.5, height: 1.75);
     switch (block.kind) {
-      case RuleBlockKind.heading:
-        final top = block.level <= 1;
-        return Padding(
-          padding: EdgeInsets.only(top: top ? 8 : 4, bottom: 4),
-          child: _marked(
-            context,
-            Icon(
-              top ? Icons.local_florist_rounded : Icons.circle_outlined,
-              size: top ? 15 : 9,
-              color: AppColors.raspberry,
-            ),
-            highlightSpan(
-              block.text,
-              highlight,
-              body.copyWith(
-                fontSize: top ? 15 : 14.5,
-                height: 1.5,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        );
-      case RuleBlockKind.step:
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: _marked(
-            context,
-            _stepMark(context, block.number),
-            termSpan(block.text, highlight, body),
-          ),
-        );
-      case RuleBlockKind.note:
-        final note = body.copyWith(fontSize: 13.5, height: 1.65);
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _marked(
-            context,
-            Text('※', style: note.copyWith(color: AppColors.raspberry)),
-            highlightSpan(block.text, highlight, note),
-          ),
-        );
-      case RuleBlockKind.table:
-        return Padding(
-          padding: const EdgeInsets.only(top: 2, bottom: 12),
-          child: RuleTable(block: block, highlight: highlight),
-        );
       case RuleBlockKind.text:
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -548,7 +483,7 @@ class RuleSectionView extends StatelessWidget {
         );
       case RuleBlockKind.bullet:
         return Padding(
-          padding: EdgeInsets.only(left: 4 + (block.level - 1) * 16, bottom: 4),
+          padding: const EdgeInsets.only(left: 4, bottom: 4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -563,7 +498,9 @@ class RuleSectionView extends StatelessWidget {
                   ),
                 ),
               ),
-              Expanded(child: Text.rich(termSpan(block.text, highlight, body))),
+              Expanded(
+                child: Text.rich(highlightSpan(block.text, highlight, body)),
+              ),
             ],
           ),
         );
@@ -588,156 +525,6 @@ class RuleSectionView extends StatelessWidget {
         );
     }
   }
-}
-
-/// 手順の番号の丸。
-Widget _stepMark(BuildContext context, String number) {
-  final size = MediaQuery.textScalerOf(context).scale(20);
-  return Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.blush),
-    child: Text(
-      number,
-      style: TextStyle(
-        color: AppColors.raspberry,
-        fontSize: 12,
-        height: 1.2,
-        fontWeight: FontWeight.bold,
-      ),
-    ),
-  );
-}
-
-/// ルールの表。
-class RuleTable extends StatelessWidget {
-  const RuleTable({super.key, required this.block, this.highlight = const []});
-
-  final RuleBlock block;
-
-  /// 色を付ける語（検索の語）。
-  final List<String> highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.5);
-    final columns = block.rows.first.length;
-    // 列ごとの、折り返さずに入る幅。
-    final wanted = List.filled(columns, 0.0);
-    for (final (i, row) in block.rows.indexed) {
-      for (var c = 0; c < columns; c++) {
-        final text = _cellSpan(row[c], style, header: block.header && i == 0);
-        final width = TextPainter.computeMaxIntrinsicWidth(
-          text: TextSpan(
-            style: DefaultTextStyle.of(context).style,
-            children: [text],
-          ),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-        );
-        wanted[c] = math.max(wanted[c], width.ceilToDouble() + 2 * _padding);
-      }
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final widths = ruleColumnWidths(wanted, constraints.maxWidth - 2);
-        return Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: AppColors.petal.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.blush),
-          ),
-          child: Table(
-            columnWidths: {
-              for (var c = 0; c < columns; c++) c: FixedColumnWidth(widths[c]),
-            },
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: TableBorder(
-              horizontalInside: BorderSide(color: AppColors.blush),
-            ),
-            children: [
-              for (final (i, row) in block.rows.indexed)
-                _row(row, style, header: block.header && i == 0),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  TableRow _row(List<String> row, TextStyle style, {required bool header}) =>
-      TableRow(
-        decoration: header ? BoxDecoration(color: AppColors.blush) : null,
-        children: [
-          for (final cell in row)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _padding,
-                vertical: 6,
-              ),
-              child: Text.rich(_cellSpan(cell, style, header: header)),
-            ),
-        ],
-      );
-
-  /// セルの左右の余白。
-  static const _padding = 9.0;
-
-  TextSpan _cellSpan(String cell, TextStyle style, {required bool header}) =>
-      highlightSpan(
-        cell,
-        highlight,
-        header ? style.copyWith(fontWeight: FontWeight.bold) : style,
-      );
-}
-
-/// 表の列の幅。全部入るなら、余りは最後の列へ。入らなければ、短い列はそのままにして、長い列で残りを分ける。
-List<double> ruleColumnWidths(List<double> wanted, double available) {
-  final widths = [...wanted];
-  final long = [for (var c = 0; c < wanted.length; c++) c];
-  var rest = available;
-  while (long.isNotEmpty) {
-    final share = rest / long.length;
-    final short = long.where((c) => wanted[c] <= share).toList();
-    if (short.isEmpty) break;
-    for (final c in short) {
-      rest -= wanted[c];
-      long.remove(c);
-    }
-  }
-  if (long.isEmpty) {
-    widths.last += rest;
-    return widths;
-  }
-  // 長さに合わせて分ける。差は2倍までにして、狭すぎる列を作らない。
-  final least = long.map((c) => wanted[c]).reduce(math.min);
-  final weights = {for (final c in long) c: math.min(wanted[c], least * 2)};
-  final total = weights.values.reduce((a, b) => a + b);
-  for (final c in long) {
-    widths[c] = rest * weights[c]! / total;
-  }
-  return widths;
-}
-
-/// 「言葉：説明」の文は、言葉を太くする。
-TextSpan termSpan(String text, List<String> words, TextStyle style) {
-  final colon = text.indexOf('：');
-  if (colon <= 0 || colon > 30 || text.substring(0, colon).contains('。')) {
-    return highlightSpan(text, words, style);
-  }
-  return TextSpan(
-    style: style,
-    children: [
-      highlightSpan(
-        text.substring(0, colon),
-        words,
-        style.copyWith(fontWeight: FontWeight.bold),
-      ),
-      highlightSpan(text.substring(colon), words, style),
-    ],
-  );
 }
 
 /// 語に色を付けた文。大文字小文字は区別しない。

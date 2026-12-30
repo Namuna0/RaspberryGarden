@@ -41,56 +41,6 @@ void main() {
     expect(blocks[3].text, startsWith('*：状態解除の誘発条件\n'));
   });
 
-  test('小見出し・手順・注意書き・表を見分ける', () {
-    final book = RuleBook.parse('基本', '''* ''❖1.1 判定❖''
-次の順番です。
-●判定の手順
-1. ダイスを振ります。
-10. 目標値：30以上なら成功です。
-○例
-- 上の段
--- 下の段
-※5以下は失敗です。
-結果はこの表です。
-|~目|~結果|h
-|96～100|クリティカル|
-| 1～5 |&#45;|
-
-|《盗難》|2|
- 《スラッシュ》
-● 行の途中の●や1.5倍、※は、そのままの文です。
-行の途中の●や1.5倍、※は、そのままの文です。
-''');
-    final blocks = book.sections.single.blocks;
-    expect(blocks.map((b) => (b.kind, b.level, b.number, b.text)), [
-      (RuleBlockKind.text, 1, '', '次の順番です。'),
-      (RuleBlockKind.heading, 1, '', '判定の手順'),
-      (RuleBlockKind.step, 1, '1', 'ダイスを振ります。'),
-      (RuleBlockKind.step, 1, '10', '目標値：30以上なら成功です。'),
-      (RuleBlockKind.heading, 2, '', '例'),
-      (RuleBlockKind.bullet, 1, '', '上の段'),
-      (RuleBlockKind.bullet, 2, '', '下の段'),
-      (RuleBlockKind.note, 1, '', '5以下は失敗です。'),
-      (RuleBlockKind.text, 1, '', '結果はこの表です。'),
-      (RuleBlockKind.table, 1, '', '目 結果\n96〜100 クリティカル\n1〜5 -'),
-      (RuleBlockKind.table, 1, '', '《盗難》 2'),
-      (RuleBlockKind.data, 1, '', '《スラッシュ》'),
-      (RuleBlockKind.heading, 1, '', '行の途中の●や1.5倍、※は、そのままの文です。'),
-      (RuleBlockKind.text, 1, '', '行の途中の●や1.5倍、※は、そのままの文です。'),
-    ]);
-    expect(blocks[9].header, isTrue);
-    expect(blocks[9].rows, [
-      ['目', '結果'],
-      ['96〜100', 'クリティカル'],
-      ['1〜5', '-'],
-    ]);
-    expect(blocks[10].header, isFalse);
-    // 表や注意書きの中の語も検索に当たる。「～」はどちらの字でもよい。
-    for (final query in ['クリティカル', '失敗', '96～100', '96〜100']) {
-      expect(book.sections.single.matches(ruleSearchWords(query)), isTrue);
-    }
-  });
-
   test('検索は語をすべて含む見出しに当たる', () {
     final book = RuleBook.parse('コンテンツ', '''* ''❖1.2 町エリア❖''
 「全滅」してしまった場合、蘇生費として32ジルダ消費。
@@ -124,60 +74,4 @@ void main() {
     expect(battle.sections.first.title, '1.1 戦闘について');
     expect(battle.sections.any((s) => s.title == '3.1 接近グループについて'), isTrue);
   });
-
-  test('同梱のルールの本は、表の列がそろい、書き方の記号が残っていない', () {
-    for (final MapEntry(key: title, value: book) in _bundledBooks().entries) {
-      for (final section in book.sections) {
-        final where = '$title ${section.title}';
-        expect(section.blocks, isNotEmpty, reason: where);
-        for (final block in section.blocks) {
-          final reason = '$where: ${block.text}';
-          expect(block.text.trim(), isNotEmpty, reason: reason);
-          for (final row in block.rows) {
-            expect(row, hasLength(block.rows.first.length), reason: reason);
-          }
-          if (block.kind == RuleBlockKind.data) continue;
-          expect(block.text, isNot(contains('|')), reason: reason);
-          expect(block.text, isNot(contains("''")), reason: reason);
-        }
-      }
-    }
-  });
-
-  test('「→」の参照先の見出しがある', () {
-    final books = _bundledBooks();
-    final reference = RegExp(r'（→([^）]+)）');
-    // 「コンテンツ」1.3 / 7.3 の形。本の名前が無ければ、同じ本か、直前と同じ本。
-    final target = RegExp(r'^(?:「(.+)」)?(\d+\.\d+)$');
-    var count = 0;
-    for (final MapEntry(key: title, value: book) in books.entries) {
-      for (final section in book.sections) {
-        for (final match in reference.allMatches(section.plainText)) {
-          var name = title;
-          for (final part in match.group(1)!.split('、')) {
-            final reason = '$title ${section.title}: $part';
-            final found = target.firstMatch(part);
-            expect(found, isNotNull, reason: reason);
-            name = found!.group(1) ?? name;
-            expect(
-              books[name]?.sections.map((s) => s.title.split(' ').first),
-              contains(found.group(2)),
-              reason: reason,
-            );
-            count++;
-          }
-        }
-      }
-    }
-    expect(count, greaterThan(20));
-  });
 }
-
-/// アプリに入っているルールの本。
-Map<String, RuleBook> _bundledBooks() => {
-  for (final source in ruleBookSources)
-    source.title: RuleBook.parse(
-      source.title,
-      File(source.asset).readAsStringSync(),
-    ),
-};

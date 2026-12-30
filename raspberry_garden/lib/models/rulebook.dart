@@ -25,8 +25,6 @@ class RuleBook {
     var blocks = <RuleBlock>[];
     final paragraph = <String>[];
     final pre = <String>[];
-    final table = <List<String>>[];
-    var tableHeader = false;
 
     void flush() {
       if (paragraph.isNotEmpty) {
@@ -36,11 +34,6 @@ class RuleBook {
       if (pre.isNotEmpty) {
         blocks.add(RuleBlock(RuleBlockKind.data, pre.join('\n')));
         pre.clear();
-      }
-      if (table.isNotEmpty) {
-        blocks.add(RuleBlock.table(List.of(table), header: tableHeader));
-        table.clear();
-        tableHeader = false;
       }
     }
 
@@ -77,27 +70,17 @@ class RuleBook {
       }
       if (line.startsWith(' ')) {
         // 行頭が空白の行は、データの文（スキルやアイテムの例）としてまとめる。
-        if (paragraph.isNotEmpty || table.isNotEmpty) flush();
+        if (paragraph.isNotEmpty) flush();
         pre.add(line.substring(1));
         continue;
       }
       if (pre.isNotEmpty) flush();
-      final cells = _tablePattern.firstMatch(raw);
-      if (cells != null) {
+      final bullet = _bulletPattern.firstMatch(raw);
+      if (bullet != null) {
         if (paragraph.isNotEmpty) flush();
-        // 「|~言葉|~意味|h」の行は、表の見出し。
-        if (table.isEmpty) tableHeader = cells.group(2) == 'h';
-        table.add([
-          for (final cell in cells.group(1)!.split('|'))
-            _decode(cell.startsWith('~') ? cell.substring(1) : cell).trim(),
-        ]);
-        continue;
-      }
-      if (table.isNotEmpty) flush();
-      final block = _lineBlock(raw);
-      if (block != null) {
-        if (paragraph.isNotEmpty) flush();
-        blocks.add(block);
+        blocks.add(
+          RuleBlock(RuleBlockKind.bullet, _decode(bullet.group(1)!).trim()),
+        );
         continue;
       }
       paragraph.add(line.trimRight());
@@ -108,39 +91,7 @@ class RuleBook {
 
   /// 見出し: 「* &size(16){''❖1.1 ダイスについて❖''}; [#pa42a7b8]」など。
   static final _headingPattern = RegExp(r'^(\*{1,3})\s*(.*)$');
-  static final _bulletPattern = RegExp(r'^(-+)\s*(.*)$');
-  static final _stepPattern = RegExp(r'^(\d+)\.\s+(.*)$');
-
-  /// 表の行: 「|1～2|〈右手〉|」。見出しの行は最後に「h」を付ける。
-  static final _tablePattern = RegExp(r'^\|(.+)\|(h?)\s*$');
-
-  /// 1行だけで決まるもの（箇条書き・小見出し・手順・注意書き）。ふつうの文なら null。
-  static RuleBlock? _lineBlock(String raw) {
-    final bullet = _bulletPattern.firstMatch(raw);
-    if (bullet != null) {
-      return RuleBlock(
-        RuleBlockKind.bullet,
-        _decode(bullet.group(2)!).trim(),
-        level: bullet.group(1)!.length,
-      );
-    }
-    final step = _stepPattern.firstMatch(raw);
-    if (step != null) {
-      return RuleBlock(
-        RuleBlockKind.step,
-        _decode(step.group(2)!).trim(),
-        number: step.group(1)!,
-      );
-    }
-    final (kind, level) = switch (raw[0]) {
-      '●' => (RuleBlockKind.heading, 1),
-      '○' => (RuleBlockKind.heading, 2),
-      '※' => (RuleBlockKind.note, 1),
-      _ => (RuleBlockKind.text, 0),
-    };
-    if (kind == RuleBlockKind.text) return null;
-    return RuleBlock(kind, _decode(raw.substring(1)).trim(), level: level);
-  }
+  static final _bulletPattern = RegExp(r'^-+\s*(.*)$');
 
   static String _cleanHeading(String text) {
     var t = text;
@@ -153,16 +104,15 @@ class RuleBook {
   }
 
   /// Wikiの文字参照（&#45; など）を文字に戻す。
-  /// 飾りの「❖」・区切り線の「―」・範囲の「～」はアプリの文字（Zen Maru Gothic）に無いので、
-  /// 同じ文字の形で出せる「◆」「─」「〜」にする。
+  /// 飾りの「❖」と区切り線の「―」はアプリの文字（Zen Maru Gothic）に無いので、
+  /// 同じ文字の形で出せる「◆」「─」にする。
   static String _decode(String line) => line
       .replaceAllMapped(
         RegExp(r'&#(\d+);'),
         (m) => String.fromCharCode(int.parse(m.group(1)!)),
       )
       .replaceAll('❖', '◆')
-      .replaceAll('―', '─')
-      .replaceAll('～', '〜');
+      .replaceAll('―', '─');
 }
 
 /// 見出しひとつ分。
@@ -202,58 +152,20 @@ enum RuleBlockKind {
   /// ふつうの文。
   text,
 
-  /// 「- 」で始まる箇条書き（「-- 」は1つ下の段）。
+  /// 「- 」で始まる箇条書き。
   bullet,
 
   /// 行頭が空白の、スキルやアイテムのデータの文。
   data,
-
-  /// 「●」で始まる小見出し（「○」はさらに小さい見出し）。
-  heading,
-
-  /// 「1. 」で始まる手順。
-  step,
-
-  /// 「※」で始まる注意書き。
-  note,
-
-  /// 「|」で区切った表。
-  table,
 }
 
 class RuleBlock {
-  const RuleBlock(this.kind, this.text, {this.level = 1, this.number = ''})
-    : rows = const [],
-      header = false;
-
-  /// 表。検索のために、[text] には中の文字をすべて入れる。
-  RuleBlock.table(this.rows, {this.header = false})
-    : kind = RuleBlockKind.table,
-      text = rows.map((r) => r.join(' ')).join('\n'),
-      level = 1,
-      number = '';
+  const RuleBlock(this.kind, this.text);
 
   final RuleBlockKind kind;
-
-  /// 中の文字。行頭の記号（●・※・- など）は含めない。
   final String text;
-
-  /// 小見出しと箇条書きの段（1 が上）。
-  final int level;
-
-  /// 手順の番号。
-  final String number;
-
-  /// 表の行。
-  final List<List<String>> rows;
-
-  /// 表の1行目が見出しか。
-  final bool header;
 }
 
-/// 検索の文字列を語に分ける（全角の空白でも分ける）。「～」は本文と同じ「〜」にそろえる。
-List<String> ruleSearchWords(String query) => query
-    .replaceAll('～', '〜')
-    .split(RegExp(r'[\s　]+'))
-    .where((w) => w.isNotEmpty)
-    .toList();
+/// 検索の文字列を語に分ける（全角の空白でも分ける）。
+List<String> ruleSearchWords(String query) =>
+    query.split(RegExp(r'[\s　]+')).where((w) => w.isNotEmpty).toList();
