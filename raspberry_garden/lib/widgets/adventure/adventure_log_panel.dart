@@ -104,7 +104,10 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
   /// 送れなかったときは入力を残して理由を出す。
   Future<void> _send([String? command]) async {
     final text = (command ?? _textCtrl.text).trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) return;
+    // キーボードの「送信」を押すと、入力はいったん外れる。すぐ戻して、続けて打てるようにする（ログの高さも動かさない）
+    if (command == null) _focusNode.requestFocus();
+    if (_sending) return;
     setState(() {
       _sending = true;
       _notice = null;
@@ -167,6 +170,56 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
     final log = _log;
     final channel = log?.channel ?? '';
     final newestFirst = log?.messages.reversed.toList() ?? const [];
+    // 高さが変わっている間（キーボードが動いている間）に作り直さないよう、先に作っておく
+    final heading = [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              channel.isEmpty ? '' : '#$channel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+            ),
+          ),
+          if (log != null)
+            Text(
+              '${log.messages.length}件',
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+            ),
+        ],
+      ),
+      Divider(color: AppColors.blush),
+    ];
+    final records = Expanded(
+      child: log == null
+          ? Center(
+              child: _loadError != null
+                  ? Text(
+                      _loadError!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.raspberry),
+                    )
+                  : CircularProgressIndicator(color: AppColors.raspberry),
+            )
+          : newestFirst.isEmpty
+          ? Center(
+              child: Text(
+                'まだ記録がありません',
+                style: TextStyle(color: AppColors.inkSoft),
+              ),
+            )
+          // チャットの画面と同じ吹き出しで出す（自分の発言は右）
+          : ListView.builder(
+              itemCount: newestFirst.length,
+              itemBuilder: (_, i) {
+                final m = newestFirst[i];
+                return ChatMessageRow(
+                  message: m.withContent(withoutMentions(m.content)),
+                );
+              },
+            ),
+    );
     return Column(
       children: [
         Expanded(
@@ -178,66 +231,14 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.blush),
             ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        channel.isEmpty ? '' : '#$channel',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.inkSoft,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    if (log != null)
-                      Text(
-                        '${log.messages.length}件',
-                        style: TextStyle(
-                          color: AppColors.inkSoft,
-                          fontSize: 12,
-                        ),
-                      ),
-                  ],
-                ),
-                Divider(color: AppColors.blush),
-                Expanded(
-                  child: log == null
-                      ? Center(
-                          child: _loadError != null
-                              ? Text(
-                                  _loadError!,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: AppColors.raspberry),
-                                )
-                              : CircularProgressIndicator(
-                                  color: AppColors.raspberry,
-                                ),
-                        )
-                      : newestFirst.isEmpty
-                      ? Center(
-                          child: Text(
-                            'まだ記録がありません',
-                            style: TextStyle(color: AppColors.inkSoft),
-                          ),
-                        )
-                      // チャットの画面と同じ吹き出しで出す（自分の発言は右）
-                      : ListView.builder(
-                          itemCount: newestFirst.length,
-                          itemBuilder: (_, i) {
-                            final m = newestFirst[i];
-                            return ChatMessageRow(
-                              message: m.withContent(
-                                withoutMentions(m.content),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  // 低い画面では、名前の行を省いて、記録を出す
+                  if (box.maxHeight > 60) ...heading,
+                  records,
+                ],
+              ),
             ),
           ),
         ),
@@ -255,14 +256,17 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
             CommandListButton(onTap: _openCommands),
             const SizedBox(width: 8),
             Expanded(
-              child: PillInputBar(
-                controller: _textCtrl,
-                focusNode: _focusNode,
-                hintText: channel.isEmpty
-                    ? 'エリアのチャンネルに送る（コマンドも可）'
-                    : '#$channel に送る（コマンドも可）',
-                buttonIcon: Icons.north_east_rounded,
-                onSubmit: _send,
+              // 送るボタンも欄の一部とみなす（ブラウザでは、欄の外を押すと入力が外れるため）
+              child: TextFieldTapRegion(
+                child: PillInputBar(
+                  controller: _textCtrl,
+                  focusNode: _focusNode,
+                  hintText: channel.isEmpty
+                      ? 'エリアのチャンネルに送る（コマンドも可）'
+                      : '#$channel に送る（コマンドも可）',
+                  buttonIcon: Icons.north_east_rounded,
+                  onSubmit: _send,
+                ),
               ),
             ),
           ],
