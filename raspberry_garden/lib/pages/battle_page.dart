@@ -485,6 +485,19 @@ class _BattlePageState extends State<BattlePage>
 
   /// 案内が無いときの操作（参加・戦闘開始・宣言・行動終了・結果の閉じる）。
   BattlePrompt _idleOperation() {
+    // 味方が全滅したら、閉じる代わりに全滅ロールを行う（行わずに閉じると、《戦闘不能》のまま何も宣言できなくなる）
+    if (_wiped) {
+      return const BattlePrompt(
+        text: '味方が全滅しました。全滅ロールを行ってください。',
+        buttons: [
+          BattlePromptButton(
+            label: '全滅ロールを行う',
+            command: _wipeRollCommand,
+            style: 'primary',
+          ),
+        ],
+      );
+    }
     if (_status.resultPhase) {
       final drops = _status.gains.isNotEmpty;
       // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは、メニューの緊急停止だけ）。
@@ -579,6 +592,12 @@ class _BattlePageState extends State<BattlePage>
   /// 結果の窓の「ドロップを記録する」：サーバーには送らず、手元で記録先を選ぶ窓を開く。
   static const _fileGainsCommand = 'local:gains';
 
+  /// 全滅した結果の窓の「全滅ロールを行う」：確かめてから、全滅ロールを送る。
+  static const _wipeRollCommand = 'local:wipe';
+
+  /// 味方が全滅して、全滅ロールを行うところか（試しの戦闘は、閉じると戦闘前に戻るので行わない）。
+  bool get _wiped => _status.resultPhase && (_status.result?.wiped ?? false);
+
   /// 止まった戦闘を進め直す（Bot が案内を出し直し、自動の処理をもう一度試す）。
   static const _resumeButton = BattlePromptButton(
     label: '処理を再開',
@@ -601,6 +620,8 @@ class _BattlePageState extends State<BattlePage>
     }
     final bot = _botPrompt;
     if (bot == null) return _Shown(_idleOperation(), '操作', busy: busy);
+    // 全滅ロールは、参加している人ならだれでも行える
+    if (_wiped) return _Shown(_idleOperation(), '戦闘の結果', busy: busy);
     return _Shown(bot, _status.resultPhase ? '戦闘の結果' : bot.heading,
         busy: busy, readOnly: !bot.forMe);
   }
@@ -686,6 +707,11 @@ class _BattlePageState extends State<BattlePage>
   void _answer(String command) {
     // 手元の案内（宣言の入力）で押したもの。実行処理（?y）は、窓を閉じて演出を見せる
     if (answerLocal(command)) return;
+    // 全滅ロールは、終了の案内がほかの人宛てでも行える
+    if (command == _wipeRollCommand) {
+      _run(command);
+      return;
+    }
     // ほかの人宛ての案内の操作は押せない（見るだけ）
     if (_botPrompt?.forMe == false) return;
     // スキルの一覧で選んだスキルは、対象などを手元で選んでから1回で宣言する
@@ -771,6 +797,10 @@ class _BattlePageState extends State<BattlePage>
     }
     if (command == _fileGainsCommand) {
       await _openGains();
+      return;
+    }
+    if (command == _wipeRollCommand) {
+      await _wipeRoll();
       return;
     }
     // 進行の途中の戦闘のあと：ドロップが記録待ちなら、記録先を選んでから次の進行に進む

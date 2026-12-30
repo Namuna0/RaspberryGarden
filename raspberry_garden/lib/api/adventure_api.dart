@@ -2,6 +2,7 @@ import '../models/adventure_status.dart';
 import '../models/discord_message.dart';
 import '../models/sale.dart';
 import 'api_client.dart';
+import 'battle_api.dart';
 
 /// 冒険の画面の読み書き。宣言の操作は、現在地のエリアのチャンネルで処理される。
 class AdventureApi {
@@ -56,6 +57,7 @@ class AdventureApi {
         for (final s in data['foodSets'] as List<dynamic>? ?? [])
           if (s is Map<String, dynamic>) FoodSet.fromJson(s),
       ],
+      fallen: FallenState.fromJson(data['fallen']),
     );
   }
 
@@ -96,6 +98,19 @@ class AdventureApi {
       'appUserId': appUserId,
       'with': ?join,
     });
+  }
+
+  /// 戦闘が閉じたあとも《戦闘不能》《発狂》のままのときの全滅ロール（町エリアでは、支払いと回復だけ）。
+  /// ダイスロールの結果と、データベースに記録した内容を返す。
+  Future<WipeRollOutcome> wipe({required String appUserId}) async {
+    final data =
+        // パーティーの全員の記録を1つずつ行うので、長めに待つ
+        await _api.post('/api/adventure/wipe', {
+              'message': '全滅ロール',
+              'appUserId': appUserId,
+            }, timeout: const Duration(seconds: 70))
+            as Map<String, dynamic>;
+    return WipeRollOutcome.fromJson(data);
   }
 
   /// 緊急停止。参加している戦闘・探索、途中の宣言、途中まで振った進行ロール、パーティーへの参加を打ち切る。
@@ -150,6 +165,35 @@ class EmergencyStopOutcome {
   final List<String> problems;
 }
 
+/// 《戦闘不能》《発狂》で行動できないこと。text は画面の知らせ、reason は行動1つずつに出す理由。
+/// wipe は今、全滅ロールを行えるか（動ける仲間がいれば行えない）、cost は支払うものの、今の数と予定の数。
+class FallenState {
+  const FallenState({
+    required this.state,
+    this.text = '',
+    this.reason = '',
+    this.wipe = false,
+    this.cost = '',
+  });
+
+  /// 行動できるとき（サーバーが送ってこないとき）は null。
+  static FallenState? fromJson(Object? json) => json is Map<String, dynamic>
+      ? FallenState(
+          state: json['state']?.toString() ?? '',
+          text: json['text']?.toString() ?? '',
+          reason: json['reason']?.toString() ?? '',
+          wipe: json['wipe'] == true,
+          cost: json['cost']?.toString() ?? '',
+        )
+      : null;
+
+  final String state;
+  final String text;
+  final String reason;
+  final bool wipe;
+  final String cost;
+}
+
 /// エリアのチャンネルの記録。
 class AdventureLog {
   const AdventureLog({required this.channel, required this.messages});
@@ -182,7 +226,11 @@ class AdventureChoices {
     this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
+    this.fallen,
   });
+
+  /// 《戦闘不能》《発狂》で行動できないとき。行動できるなら null。
+  final FallenState? fallen;
 
   final List<AdventureDeclaration> choices;
   final String message;

@@ -209,6 +209,57 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final mine in [true, false]) {
+    testWidgets('味方が全滅したら、結果の窓は「終了」ではなく全滅ロールにする（${mine ? '自分' : 'ほかの人'}宛ての案内）', (tester) async {
+      Map<String, Object?> status = {
+        ..._status(prompt: {
+          'text': '>> 戦闘を終了してください。',
+          'kind': 'other',
+          'forMe': mine,
+          'buttons': [
+            {'label': '終了', 'command': '?battle close', 'style': 'danger'},
+          ],
+          'choices': <Object>[],
+        }),
+        'resultPhase': true,
+        'result': {'headline': '味方が全滅しました。', 'wiped': true, 'loot': <Object>[], 'records': <String>[]},
+      };
+      final wipes = <Map<String, dynamic>>[];
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            if (req.url.path != '/api/battle/wipe') return _json(status);
+            wipes.add(jsonDecode(req.body) as Map<String, dynamic>);
+            status = {'inCombat': false, 'actors': <Object>[]};
+            return _json({'ok': true, 'headline': '1d6(3) => 3', 'records': ['?exp -3'], 'failure': null, 'message': ''});
+          }),
+        ),
+        userId: 'U1',
+      );
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      // 自分宛てなら自動で開く。ほかの人宛てでも、開けば行える
+      expect(find.byType(BottomSheet), mine ? findsOneWidget : findsNothing);
+      if (!mine) {
+        await tester.tap(find.text('操作する（選択待ち）'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(find.text('終了'), findsNothing);
+      await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('全滅ロールを行う')));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('振る'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(wipes, hasLength(1));
+      expect(find.textContaining('1d6(3) => 3'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('敵が続けて行動したときは、行動ごとに順に演出を出す', (tester) async {
     var status = _status();
     final session = AppSession(

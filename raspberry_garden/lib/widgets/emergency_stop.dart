@@ -121,7 +121,7 @@ class _EmergencyStopDialogState extends State<_EmergencyStopDialog> {
     const _Line('途中の進行ロール（最後の戦闘を止めたときも、次は1回目から振ります）'),
     const _Line('途中の宣言と、パーティーへの参加'),
     const _Heading('残るもの'),
-    const _Line('今のHPなどの値、所持品、所持金、現在地'),
+    const _Line('今のHPなどの値と状態（《戦闘不能》も残ります）、所持品、所持金、現在地'),
     const _Line('終えた進行ロールと、まだ記録していない入手'),
     const SizedBox(height: 10),
     Text(
