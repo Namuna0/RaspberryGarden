@@ -200,23 +200,16 @@ class StatusEditor extends CharacterEditor {
       return StatusFieldsSheet(
         actions: actions,
         title: '基本',
-        hint:
-            '種族・性別・ライフパス・バースプレイスを、まとめて設定します（?set sta）。名前は空白なしで入れます。'
-            'ライフパスは2つまでで、空けてもかまいません。',
+        hint: '種族・性別・ライフパス2つ・バースプレイスを、まとめて設定します（?set sta）。名前は空白なしで入れます。',
         fields: [
-          for (final (i, (name, optional)) in const [
-            ('種族', false),
-            ('性別', false),
-            ('ライフパス1', true),
-            ('ライフパス2', true),
-            ('バースプレイス', false),
+          for (final (i, name) in const [
+            '種族',
+            '性別',
+            'ライフパス1',
+            'ライフパス2',
+            'バースプレイス',
           ].indexed)
-            StatusField(
-              name,
-              parts[i],
-              StatusFieldKind.name,
-              optional: optional,
-            ),
+            StatusField(name, parts[i], StatusFieldKind.name),
         ],
         command: basicCommand,
       );

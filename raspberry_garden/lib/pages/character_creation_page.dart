@@ -307,7 +307,7 @@ class _CharacterCreationPageState extends State<CharacterCreationPage> {
     return [
       CreationSection(
         title: 'ライフパス',
-        hint: 'どんな環境で生まれ育ったか・どんな性格か。$creationMaxLifePathsつまで選べます（同じものは選べません）。',
+        hint: 'どんな環境で生まれ育ったか・どんな性格か。$creationMaxLifePathsつ選びます（同じものは選べません）。',
         trailing: CountBadge(
           count: _draft.lifePaths.length,
           max: creationMaxLifePaths,
@@ -1699,11 +1699,6 @@ class _CheckRow extends StatelessWidget {
                   Text(
                     check.detail,
                     style: TextStyle(color: AppColors.danger, fontSize: 12),
-                  )
-                else if (check.note.isNotEmpty)
-                  Text(
-                    check.note,
-                    style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                   ),
               ],
             ),

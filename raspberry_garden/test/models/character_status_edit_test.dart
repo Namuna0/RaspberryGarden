@@ -24,16 +24,6 @@ void main() {
       '予言の子',
       'マーゼランド王国',
     ]);
-    // ライフパスは2つまで。無い所は空
-    for (final (value, first) in [('勤勉', '勤勉'), ('', '')]) {
-      expect(readBasicParts(statusSample.replaceFirst('ブルジョワ, 予言の子', value)), [
-        'エルフ',
-        '女性',
-        first,
-        '',
-        'マーゼランド王国',
-      ]);
-    }
     expect(readLeadingInt(readStatusValue(statusSample, '決意')!), -4);
     expect(readLeadingInt('50/50'), 50);
   });
@@ -50,11 +40,6 @@ void main() {
     expect(
       basicCommand(['エルフ', '女性', 'ブルジョワ', '勤勉', 'マーゼランド王国']),
       '?set sta エルフ 女性 ブルジョワ 勤勉 マーゼランド王国',
-    );
-    // 選ばないライフパスの所は空ける（値は5つのまま）
-    expect(
-      basicCommand(['エルフ', '女性', 'ブルジョワ', '', 'マーゼランド王国']),
-      '?set sta エルフ 女性 ブルジョワ  マーゼランド王国',
     );
     expect(deltaCommand('?exp', 30, 25), '?exp -5');
     expect(deltaCommand('?level', 1, 3), '?level 2');
