@@ -487,7 +487,7 @@ class _BattlePageState extends State<BattlePage>
   BattlePrompt _idleOperation() {
     if (_status.resultPhase) {
       final drops = _status.gains.isNotEmpty;
-      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは緊急停止だけ）。
+      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは、メニューの緊急停止だけ）。
       // ドロップが記録待ちなら、「次へ進む」で記録先を選んでから進む（窓を閉じて選び直さなくてよい）
       if (_status.continues) {
         return BattlePrompt(
@@ -627,7 +627,7 @@ class _BattlePageState extends State<BattlePage>
         if (bot != null) _shownKey = bot.key;
         _sheet.value = _shownContent(busy: processing);
       }
-    } else if (_settled && !processing) {
+    } else if (widget.active && _settled && !processing) {
       final bot = _botPrompt;
       // 他の人宛ての案内では開かない（操作の窓からは見られる）。
       if (bot != null && bot.forMe && bot.key != _shownKey) {
@@ -636,10 +636,6 @@ class _BattlePageState extends State<BattlePage>
       }
     }
   }
-
-  /// 戦闘の途中か、勝ったあとも進行ロールが残っている（連続で行う）。この間に打ち切るのは緊急停止だけ。
-  bool get _unfinished =>
-      _status.inCombat && (!_status.resultPhase || _status.continues);
 
   /// 操作の窓を開く。自動で開いたものは、案内が消えたら閉じる。
   void _openSheet({required bool auto}) {
@@ -659,10 +655,6 @@ class _BattlePageState extends State<BattlePage>
               readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
-              // 緊急停止は、終われない間（_unfinished）だけ、窓の見出しの横に出す。押すと確かめてから終わる。
-              onEmergencyClose: _unfinished
-                  ? () => _run('?battle close')
-                  : null,
               onSurrender: _status.canSurrender ? _surrender : null,
             );
           },
@@ -727,7 +719,7 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// バトルの操作を送る。操作の発言はチャットに出さず、Bot の返事を読み直して画面を更新する。
-  /// 送っているあいだは「処理中」にして、操作を押せないようにする（緊急停止は除く）。
+  /// 送っているあいだは「処理中」にして、操作を押せないようにする。
   Future<void> _send(String command) async {
     _sending = true;
     _answeredKey = _shownContent().prompt.key;
@@ -766,13 +758,11 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
   }
 
-  /// ボタンや選択肢から操作を送る。緊急停止（?battle close）のときは、押し間違いを防ぐために確かめる。
-  /// 戦闘を閉じたら、その結果（試しの戦闘で HP などを戦闘前に戻した記録など）を窓で見せる。
+  /// ボタンや選択肢から操作を送る。
+  /// 戦闘を閉じたら（?battle close）、その結果（試しの戦闘で HP などを戦闘前に戻した記録など）を窓で見せる。
   Future<void> _run(String command) async {
     if (command == '?battle close') {
-      final force = _unfinished;
-      if (force && !await _confirmClose()) return;
-      await _close(force: force);
+      await _close();
       return;
     }
     if (command == '?dec') {
@@ -911,8 +901,8 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// 戦闘を閉じて、閉じた結果を窓で見せる。
-  Future<void> _close({bool force = false}) => _sendThenShow(
-    () => _battle.close(appUserId: widget.session.userId, force: force),
+  Future<void> _close() => _sendThenShow(
+    () => _battle.close(appUserId: widget.session.userId),
     failed: '戦闘を閉じられませんでした',
   );
 
@@ -1142,33 +1132,6 @@ class _BattlePageState extends State<BattlePage>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// 緊急停止の前の確認。「停止する」で戦闘を打ち切り、「続ける」で何もしない。
-  Future<bool> _confirmClose() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('緊急停止しますか？'),
-        content: Text(
-          '今の戦闘（探索）を打ち切ります。通常のルールの操作ではありません。'
-          '進行が止まってしまったときなどに使ってください。'
-          '${_status.continues ? '\n\n進行ロールが残っています。打ち切っても、残りの進行ロールを終えるまで、冒険のほかの宣言はできません。' : ''}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('続ける'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('停止する'),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
-
   /// エリア名で探索を始める（?enc エリア名）。
   void _startArea(String area) {
     _run('?enc $area');
@@ -1221,24 +1184,19 @@ class _BattlePageState extends State<BattlePage>
         ),
         const SizedBox(height: 4),
       ],
-      _utilityRow(
-        // 終わった探索の結果は、結果の欄の「閉じる」で閉じる（緊急停止は出さない）
-        close: _unfinished,
-        // 処理中はログも降参も押せない（緊急停止だけは押せる）。
-        enabled: !processing,
-      ),
+      // 処理中はログも降参も押せない。
+      _utilityRow(enabled: !processing),
     ];
   }
 
-  /// 下のすみの小さな操作：「ログ」（補助）と、代表者の「降参」・「緊急停止」（目立たない文字）。
-  Widget _utilityRow({required bool close, bool enabled = true}) {
+  /// 下のすみの小さな操作：「ログ」（補助）と、代表者の「降参」（目立たない文字）。
+  Widget _utilityRow({required bool enabled}) {
     return Row(
       children: [
         BattleLogButton(onTap: enabled ? _openLog : null),
         const Spacer(),
         if (_status.canSurrender)
           BattleSurrender(onTap: enabled ? _surrender : null),
-        if (close) BattleEmergencyClose(onTap: () => _run('?battle close')),
       ],
     );
   }

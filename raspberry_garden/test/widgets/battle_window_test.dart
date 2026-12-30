@@ -241,7 +241,6 @@ void main() {
           readOnly: true,
           onAnswer: sent.add,
           onSendText: (_) {},
-          onEmergencyClose: () => sent.add('?battle close'),
         ),
       ),
     );
@@ -250,10 +249,6 @@ void main() {
     await tester.tap(find.text('チルピッピA'), warnIfMissed: false);
     await tester.tap(find.text('取消'), warnIfMissed: false);
     expect(sent, isEmpty);
-
-    // 緊急停止は、見るだけの案内でも押せる。
-    await tester.tap(find.text('緊急停止'));
-    expect(sent, ['?battle close']);
   });
 
   testWidgets('スキルの詳細は、データと同じ囲みで出し、その下に案内と実行の操作を出す', (tester) async {
@@ -283,7 +278,7 @@ void main() {
     expect(find.text('>> 実行しますか？'), findsOneWidget);
   });
 
-  testWidgets('処理中は、選択肢とボタンを押せないが、緊急停止は見出しの横から押せる', (tester) async {
+  testWidgets('処理中は、選択肢とボタン・降参を押せない', (tester) async {
     final sent = <String>[];
     const prompt = BattlePrompt(
       text: '対象を選択してください。',
@@ -304,7 +299,7 @@ void main() {
           busy: true,
           onAnswer: sent.add,
           onSendText: (_) {},
-          onEmergencyClose: () => sent.add('?battle close'),
+          onSurrender: () => sent.add('降参'),
         ),
       ),
     );
@@ -314,10 +309,10 @@ void main() {
     // 押せない項目は、押しても何も送らない。
     await tester.tap(find.text('チルピッピB'), warnIfMissed: false);
     await tester.tap(find.text('取消'), warnIfMissed: false);
+    await tester.tap(find.text('降参'), warnIfMissed: false);
     expect(sent, isEmpty);
-
-    await tester.tap(find.text('緊急停止'));
-    expect(sent, ['?battle close']);
+    // 打ち切りは、窓には出さない（メニューの緊急停止だけ）
+    expect(find.text('緊急停止'), findsNothing);
   });
 
   testWidgets('処理中になっても、窓の高さは変わらない', (tester) async {
@@ -339,7 +334,7 @@ void main() {
         busy: busy,
         onAnswer: (_) {},
         onSendText: (_) {},
-        onEmergencyClose: () {},
+        onSurrender: () {},
       ),
     );
 

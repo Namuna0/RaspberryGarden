@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -202,7 +203,6 @@ void main() {
     expect(find.text('戦闘は終了しています。'), findsOneWidget);
     await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('閉じる')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(find.text('緊急停止しますか？'), findsNothing);
     expect(closes.single, {'appUserId': 'U1'});
     expect(find.textContaining('戦闘前の値に戻しました'), findsOneWidget);
 
@@ -701,14 +701,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('進行ロールの途中の戦闘を打ち切るのは、確かめたうえでの緊急停止だけ', (tester) async {
+    testWidgets('戦闘の画面に緊急停止は出さず、進行ロールが残っていないときだけ「閉じる」で閉じられる', (tester) async {
       final closes = <Map<String, dynamic>>[];
-      var status = <String, Object?>{
-        ..._status(),
-        'resultPhase': true,
-        'continues': true,
-        'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
-      };
+      var status = <String, Object?>{..._status(), 'canSurrender': true};
       final session = AppSession(
         api: ApiClient(
           baseUrl: 'https://example.test',
@@ -723,41 +718,91 @@ void main() {
         ),
         userId: 'U1',
       );
+      Future<void> openOperations() async {
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        if (find.byType(BottomSheet).evaluate().isEmpty) {
+          await tester.tap(find.text('操作'));
+          await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        }
+      }
+
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      if (find.byType(BottomSheet).evaluate().isEmpty) {
-        await tester.tap(find.text('操作'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      }
-      await tester.tap(inSheet('緊急停止'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(find.textContaining('残りの進行ロールを終えるまで'), findsOneWidget);
-      await tester.tap(find.text('続ける'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(closes, isEmpty);
-
-      await tester.tap(inSheet('緊急停止'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('停止する'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(closes.single['force'], isTrue);
-      expect(inSheet('このチャンネルの戦闘管理を終了しました。'), findsOneWidget);
-      await tester.tap(inSheet('閉じる'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-
-      // 進行ロールの残りが無ければ、緊急停止ではなく「閉じる」で閉じる
-      status = {...status, 'continues': false};
-      await tester.pump(const Duration(seconds: 6));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      if (find.byType(BottomSheet).evaluate().isEmpty) {
-        await tester.tap(find.text('操作'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      }
+      await openOperations();
+      // 戦闘の途中：下の欄にも窓にも、降参はあるが緊急停止は無い（打ち切るのは、メニューの緊急停止だけ）
+      expect(find.text('降参'), findsNWidgets(2));
       expect(find.text('緊急停止'), findsNothing);
+
+      status = {
+        ..._status(),
+        'resultPhase': true,
+        'continues': true,
+        'result': {'headline': 'エネミーを全て撃破しました。', 'loot': <Object>[], 'records': <String>[]},
+      };
+      await openOperations();
+      expect(inSheet('次へ進む'), findsOneWidget);
+      expect(inSheet('閉じる'), findsNothing);
+      expect(find.text('緊急停止'), findsNothing);
+
+      status = {...status, 'continues': false};
+      await openOperations();
       await tester.tap(inSheet('閉じる'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(closes, hasLength(2));
-      expect(closes.last.containsKey('force'), isFalse);
+      expect(closes, [
+        {'appUserId': 'U1'},
+      ]);
+      expect(inSheet('このチャンネルの戦闘管理を終了しました。'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('隠れているあいだに自分宛ての案内が届いても、窓は開かず、表示に戻ってから開く', (tester) async {
+      final late = Completer<void>();
+      var reads = 0;
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            // 2回目の返事は、画面が隠れてから届く
+            if (++reads == 2) await late.future;
+            return _json(
+              _status(
+                prompt: reads < 2
+                    ? null
+                    : {
+                        'text': 'カウンターしますか？',
+                        'kind': 'choice',
+                        'forMe': true,
+                        'buttons': [
+                          {'label': 'しない', 'command': '?n', 'style': 'secondary'},
+                        ],
+                      },
+              ),
+            );
+          }),
+        ),
+        userId: 'U1',
+      );
+      Widget page({required bool active}) => MaterialApp(
+        home: BattlePage(session: session, active: active),
+      );
+      await tester.pumpWidget(page(active: true));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      for (var i = 0; i < 100 && reads < 2; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(reads, 2);
+      await tester.pumpWidget(page(active: false));
+      late.complete();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.byType(BottomSheet), findsNothing);
+
+      await tester.pumpWidget(page(active: true));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(inSheet('カウンターしますか？'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
     });

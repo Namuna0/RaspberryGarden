@@ -98,6 +98,21 @@ class AdventureApi {
     });
   }
 
+  /// 緊急停止。参加している戦闘・探索、途中の宣言、途中まで振った進行ロール、パーティーへの参加を打ち切る。
+  /// [battle] はバトルの画面で押したか（画面に出ている戦闘は、参加していなくても終わる）。
+  Future<EmergencyStopOutcome> emergencyStop({
+    required String appUserId,
+    required bool battle,
+  }) async {
+    final data =
+        await _api.post('/api/adventure/stop', {
+              'appUserId': appUserId,
+              'battle': battle,
+            })
+            as Map<String, dynamic>;
+    return EmergencyStopOutcome.fromJson(data);
+  }
+
   /// ログから発言する。現在地のエリアのチャンネルに出し、コマンドならそのチャンネルで実行される。
   Future<void> send({
     required String message,
@@ -116,6 +131,23 @@ class AdventureApi {
             as Map<String, dynamic>;
     return AdventureLog.fromJson(data);
   }
+}
+
+/// 緊急停止の結果。done は打ち切ったもの、problems は行えなかったこと（どちらも、画面に出す文章）。
+class EmergencyStopOutcome {
+  const EmergencyStopOutcome({this.done = const [], this.problems = const []});
+
+  factory EmergencyStopOutcome.fromJson(
+    Map<String, dynamic> json,
+  ) => EmergencyStopOutcome(
+    done: [for (final d in json['done'] as List<dynamic>? ?? []) d.toString()],
+    problems: [
+      for (final p in json['problems'] as List<dynamic>? ?? []) p.toString(),
+    ],
+  );
+
+  final List<String> done;
+  final List<String> problems;
 }
 
 /// エリアのチャンネルの記録。
