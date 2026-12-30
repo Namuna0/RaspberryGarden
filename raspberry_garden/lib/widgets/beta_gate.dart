@@ -73,16 +73,18 @@ class _BetaGateState extends State<BetaGate> {
   @override
   Widget build(BuildContext context) {
     if (_open == true) return widget.child;
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage(HomePage.garden),
-            fit: BoxFit.cover,
-          ),
+    // キーボードが出ても、絵は画面の下まで描いたままにして、欄だけを持ち上げる
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        image: DecorationImage(
+          image: AssetImage(HomePage.garden),
+          fit: BoxFit.cover,
         ),
-        child: _open == null
-            ? const SizedBox.expand()
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: _open == null
+            ? null
             : SafeArea(
                 child: Center(
                   child: SingleChildScrollView(

@@ -12,11 +12,20 @@ class FarmWork {
     this.feedCategory = '',
     this.feedCount = 0,
     this.feeds = const [],
+    this.rerolls = const [],
   });
 
   factory FarmWork.fromJson(Map<String, dynamic> json) {
     String text(String key) => json[key]?.toString() ?? '';
     int number(String key) => (json[key] as num?)?.toInt() ?? 0;
+    List<({String name, int count})> items(String key) => [
+      for (final f in json[key] as List? ?? const [])
+        if (f is Map<String, dynamic>)
+          (
+            name: f['name'].toString(),
+            count: (f['count'] as num?)?.toInt() ?? 0,
+          ),
+    ];
     return FarmWork(
       action: text('action'),
       item: text('item'),
@@ -28,14 +37,8 @@ class FarmWork {
       held: number('held'),
       feedCategory: text('feedCategory'),
       feedCount: number('feedCount'),
-      feeds: [
-        for (final f in json['feeds'] as List? ?? const [])
-          if (f is Map<String, dynamic>)
-            (
-              name: f['name'].toString(),
-              count: (f['count'] as num?)?.toInt() ?? 0,
-            ),
-      ],
+      feeds: items('feeds'),
+      rerolls: items('rerolls'),
     );
   }
 
@@ -65,6 +68,9 @@ class FarmWork {
   final String feedCategory;
   final int feedCount;
   final List<({String name, int count})> feeds;
+
+  /// 通常の失敗をしたときに、1つ使って振り直せる所有品と、所有している数。
+  final List<({String name, int count})> rerolls;
 
   bool get possible => refusal.isEmpty && action.isNotEmpty && max > 0;
 

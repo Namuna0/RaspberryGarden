@@ -19,7 +19,6 @@ class BattlePromptSheet extends StatefulWidget {
     required this.onAnswer,
     required this.onSendText,
     this.busy = false,
-    this.onEmergencyClose,
     this.onSurrender,
     this.readOnly = false,
   });
@@ -39,10 +38,7 @@ class BattlePromptSheet extends StatefulWidget {
   /// 番号の入力欄から送る文字（?s 番号 など）。
   final ValueChanged<String> onSendText;
 
-  /// 緊急停止。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
-  final VoidCallback? onEmergencyClose;
-
-  /// 降参。緊急停止の横に出す。無いとき（代表者でないとき）は出さない。処理中は押せない。
+  /// 降参。窓の見出しの横に出す。無いとき（代表者でないとき）は出さない。処理中は押せない。
   final VoidCallback? onSurrender;
 
   /// ほかの人宛ての案内か。見るだけで、選択肢・ボタン・入力欄は押せない。
@@ -122,7 +118,6 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // 見出しと緊急停止は同じ行に置く（緊急停止は常に出すので、窓の高さは変わらない）。
                   Row(
                     children: [
                       Expanded(
@@ -137,8 +132,6 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       ),
                       if (widget.onSurrender != null)
                         BattleSurrender(onTap: widget.busy ? null : widget.onSurrender),
-                      if (widget.onEmergencyClose != null)
-                        BattleEmergencyClose(onTap: widget.onEmergencyClose!),
                     ],
                   ),
                   // スキルの詳細は、データ検索と同じ囲みで出す（案内の文章より上）。

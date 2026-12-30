@@ -4,6 +4,7 @@ import '../garden_page.dart';
 
 /// 下半分にログが滑り出る画面の枠（冒険・農地の画面）。
 /// ログは左から滑り出て（メニューと同じ動き）、本文は上半分に縮む。
+/// ログの欄に文字を入れている間（画面のキーボードが出ている間）は、ログを本文の所まで広げる。
 /// 左端を右へなぞると開き、ログを左へなぞると閉じる。
 class LogSlidePage extends StatefulWidget {
   const LogSlidePage({
@@ -45,8 +46,19 @@ class _LogSlidePageState extends State<LogSlidePage>
     value: widget.logMode ? 1 : 0,
   );
 
+  /// ログの中の欄に、入力が当たっているか。
+  final _logFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
+
   /// 左端をなぞって、もう開いたか（1回のなぞりで1回だけ）。
   bool _edgeSwiped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _logFocus.addListener(_onLogFocus);
+  }
+
+  void _onLogFocus() => setState(() {});
 
   @override
   void didUpdateWidget(covariant LogSlidePage oldWidget) {
@@ -58,6 +70,7 @@ class _LogSlidePageState extends State<LogSlidePage>
 
   @override
   void dispose() {
+    _logFocus.dispose();
     _slide.dispose();
     super.dispose();
   }
@@ -65,34 +78,39 @@ class _LogSlidePageState extends State<LogSlidePage>
   @override
   Widget build(BuildContext context) {
     final log = widget.log;
-    final logMode = widget.logMode && log != null;
+    // キーボードの高さは、ここ（枠の外）で読む。本文の中には、枠が避けたあとの高さしか届かない。
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final typing =
+        widget.logMode && log != null && _logFocus.hasFocus && keyboard > 0;
+    // 残りの高さが少ない画面（小さな電話・横向き）では、下のボタンもしまって、すぐにいっぱいまで広げる
+    final tight = typing && MediaQuery.sizeOf(context).height - keyboard < 420;
     return Stack(
       children: [
         GardenPage(
           header: widget.header,
-          // ログは置いたままにして、閉じても入力や読んでいた位置が残るようにする。
-          // 文字を打っている間（キーボードが出ている間）は、ログだけにして入力欄を広く使う。
+          // 本文とログは、どちらも置いたままにして、読んでいた位置や入力が残るようにする
           body: LayoutBuilder(
-            builder: (context, box) {
-              final typing =
-                  logMode && MediaQuery.viewInsetsOf(context).bottom > 0;
-              final logHeight = typing ? box.maxHeight : box.maxHeight / 2;
-              return AnimatedBuilder(
+            builder: (context, box) => TweenAnimationBuilder<double>(
+              // ログの高さの割合。ふだんは下半分で、文字を入れている間はいっぱい
+              tween: Tween(end: typing ? 1 : 0.5),
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              builder: (context, share, _) => AnimatedBuilder(
                 animation: _slide,
                 builder: (context, _) {
                   final slide = Curves.easeOutCubic.transform(_slide.value);
+                  final logHeight = box.maxHeight * (tight ? 1 : share);
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      if (!typing)
-                        Positioned(
-                          key: ValueKey('${widget.name}-body'),
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          bottom: log != null ? logHeight * slide : 0,
-                          child: widget.body,
-                        ),
+                      Positioned(
+                        key: ValueKey('${widget.name}-body'),
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: log != null ? logHeight * slide : 0,
+                        child: widget.body,
+                      ),
                       if (log != null)
                         Positioned(
                           key: ValueKey('${widget.name}-log'),
@@ -112,7 +130,11 @@ class _LogSlidePageState extends State<LogSlidePage>
                                 // 隠れている間は、読み込みの印などを動かさない
                                 child: TickerMode(
                                   enabled: _slide.value > 0,
-                                  child: log,
+                                  child: Focus(
+                                    focusNode: _logFocus,
+                                    includeSemantics: false,
+                                    child: log,
+                                  ),
                                 ),
                               ),
                             ),
@@ -121,10 +143,10 @@ class _LogSlidePageState extends State<LogSlidePage>
                     ],
                   );
                 },
-              );
-            },
+              ),
+            ),
           ),
-          footer: widget.footer,
+          footer: tight ? const [] : widget.footer,
         ),
         // メニュー（右端）と反対の左端を右へなぞると、ログの画面が左から滑り出る
         Positioned(

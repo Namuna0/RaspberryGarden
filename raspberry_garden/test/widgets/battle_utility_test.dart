@@ -20,16 +20,6 @@ BattleActor _ally(String id, String name) => BattleActor.fromJson({
 });
 
 void main() {
-  testWidgets('緊急停止は小さく出し、押すと知らせる', (tester) async {
-    var tapped = 0;
-    await tester.pumpWidget(_host(BattleEmergencyClose(onTap: () => tapped++)));
-
-    expect(find.text('緊急停止'), findsOneWidget);
-    await tester.tap(find.text('緊急停止'));
-    await tester.pump();
-    expect(tapped, 1);
-  });
-
   testWidgets('ログは押したときに知らせる（普段は開かない補助の機能）', (tester) async {
     var tapped = 0;
     await tester.pumpWidget(_host(BattleLogButton(onTap: () => tapped++)));

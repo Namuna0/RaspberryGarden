@@ -25,6 +25,8 @@ import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
 import '../widgets/character/character_login_form.dart';
+import '../widgets/emergency_stop.dart';
+import '../widgets/keyboard_space.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'page_fade.dart';
@@ -104,6 +106,12 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   /// ログアウトするたびに増やし、前のキャラクターの内容が残らないよう、全部の画面を作り直す。
   int _generation = 0;
+
+  /// 緊急停止するたびに増やし、冒険とバトルの画面を作り直す（アプリの中で止まっていた操作も残さない）。
+  int _restarts = 0;
+
+  /// 緊急停止の窓を出しているか。そのあいだ、冒険とバトルの画面は読み直さず、操作の窓も出さない（重ならないように）。
+  bool _stopping = false;
 
   /// アプリが前に出ているか。裏に回ったら、どの画面も読み直しを止める（通信と電池を使わない）。
   bool _foreground = appInForeground(SchedulerBinding.instance.lifecycleState);
@@ -188,6 +196,31 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     });
     _syncClock();
     notice('ログアウトしました。');
+  }
+
+  /// メニューの「緊急停止」。確かめてから、途中の戦闘・宣言・進行ロールなどを打ち切り、冒険とバトルの画面を作り直す。
+  Future<void> _emergencyStop() async {
+    _close();
+    setState(() => _stopping = true);
+    final session = widget.session;
+    final battle = _section == AppSection.battle;
+    final pressed = await showEmergencyStop(
+      context,
+      battle: battle,
+      stop: () => session.adventure.emergencyStop(
+        appUserId: session.userId,
+        battle: battle,
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _stopping = false;
+      if (!pressed) return;
+      _restarts++;
+      _read
+        ..remove(AppSection.adventure)
+        ..remove(AppSection.battle);
+    });
   }
 
   void _show(AppSection section) {
@@ -277,9 +310,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      // ホームは、キーボードが出ても背景と魔法陣を動かさない（ログインの欄は、ホームの側でキーボードを避ける）
-      resizeToAvoidBottomInset: _section != AppSection.home,
+    return KeyboardScaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -321,6 +352,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
             selected: _next ?? _section,
             onSelect: _show,
             onClose: _close,
+            onEmergencyStop: _emergencyStop,
             onLogout: _logout,
           ),
         ],
@@ -345,8 +377,9 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         onOpen: _show,
       ),
       AppSection.adventure => AdventurePage(
+        key: ValueKey(_restarts),
         session: session,
-        active: active,
+        active: active && !_stopping,
         onOpenMenu: _open,
       ),
       AppSection.areaMap => AreaMapPage(
@@ -414,8 +447,9 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       ),
       AppSection.search => DatabasePage(session: session, onOpenMenu: _open),
       AppSection.battle => BattlePage(
+        key: ValueKey(_restarts),
         session: session,
-        active: active,
+        active: active && !_stopping,
         onOpenMenu: _open,
         onOpenAdventure: () => _show(AppSection.adventure),
       ),

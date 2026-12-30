@@ -151,7 +151,6 @@ void main() {
             title: prompt.heading,
             onAnswer: sent.add,
             onSendText: sent.add,
-            onEmergencyClose: () {},
           ),
         ),
       ),

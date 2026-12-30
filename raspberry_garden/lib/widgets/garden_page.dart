@@ -66,12 +66,16 @@ class _GardenPageState extends State<GardenPage> {
                   _margin +
                   media.padding +
                   EdgeInsets.only(bottom: media.viewInsets.bottom);
-              return MediaQuery.removePadding(
-                context: context,
-                removeLeft: true,
-                removeTop: true,
-                removeRight: true,
-                removeBottom: true,
+              return MediaQuery(
+                // ここで避けたので、中の部品には、余白もキーボードも無いものとして渡す
+                data: media
+                    .removeViewInsets(removeBottom: true)
+                    .removePadding(
+                      removeLeft: true,
+                      removeTop: true,
+                      removeRight: true,
+                      removeBottom: true,
+                    ),
                 // 描く順は、中身 → 重ねる絵 → 見出し（切り替えのあいだも、見出しは隠れない）
                 child: CustomMultiChildLayout(
                   delegate: _PageLayout(

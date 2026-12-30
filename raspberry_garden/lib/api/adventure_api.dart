@@ -2,6 +2,7 @@ import '../models/adventure_status.dart';
 import '../models/discord_message.dart';
 import '../models/sale.dart';
 import 'api_client.dart';
+import 'battle_api.dart';
 
 /// 冒険の画面の読み書き。宣言の操作は、現在地のエリアのチャンネルで処理される。
 class AdventureApi {
@@ -56,6 +57,7 @@ class AdventureApi {
         for (final s in data['foodSets'] as List<dynamic>? ?? [])
           if (s is Map<String, dynamic>) FoodSet.fromJson(s),
       ],
+      fallen: FallenState.fromJson(data['fallen']),
     );
   }
 
@@ -98,15 +100,43 @@ class AdventureApi {
     });
   }
 
+  /// 戦闘が閉じたあとも《戦闘不能》《発狂》のままのときの全滅ロール（町エリアでは、支払いと回復だけ）。
+  /// ダイスロールの結果と、データベースに記録した内容を返す。
+  Future<WipeRollOutcome> wipe({required String appUserId}) async {
+    final data =
+        // パーティーの全員の記録を1つずつ行うので、長めに待つ
+        await _api.post('/api/adventure/wipe', {
+              'message': '全滅ロール',
+              'appUserId': appUserId,
+            }, timeout: const Duration(seconds: 70))
+            as Map<String, dynamic>;
+    return WipeRollOutcome.fromJson(data);
+  }
+
+  /// 緊急停止。参加している戦闘・探索、途中の宣言、途中まで振った進行ロール、パーティーへの参加を打ち切る。
+  /// [battle] はバトルの画面で押したか（画面に出ている戦闘は、参加していなくても終わる）。
+  Future<EmergencyStopOutcome> emergencyStop({
+    required String appUserId,
+    required bool battle,
+  }) async {
+    final data =
+        await _api.post('/api/adventure/stop', {
+              'appUserId': appUserId,
+              'battle': battle,
+            })
+            as Map<String, dynamic>;
+    return EmergencyStopOutcome.fromJson(data);
+  }
+
   /// ログから発言する。現在地のエリアのチャンネルに出し、コマンドならそのチャンネルで実行される。
   Future<void> send({
     required String message,
     required String appUserId,
   }) async {
-    await _api.post('/api/adventure/send', {
+    await _api.speak('/api/adventure/send', {
       'message': message,
       'appUserId': appUserId,
-    }, switchesCharacter: isLoginCommand(message));
+    });
   }
 
   /// 現在地のエリアのチャンネルの最近の発言（古い順）。
@@ -116,6 +146,52 @@ class AdventureApi {
             as Map<String, dynamic>;
     return AdventureLog.fromJson(data);
   }
+}
+
+/// 緊急停止の結果。done は打ち切ったもの、problems は行えなかったこと（どちらも、画面に出す文章）。
+class EmergencyStopOutcome {
+  const EmergencyStopOutcome({this.done = const [], this.problems = const []});
+
+  factory EmergencyStopOutcome.fromJson(
+    Map<String, dynamic> json,
+  ) => EmergencyStopOutcome(
+    done: [for (final d in json['done'] as List<dynamic>? ?? []) d.toString()],
+    problems: [
+      for (final p in json['problems'] as List<dynamic>? ?? []) p.toString(),
+    ],
+  );
+
+  final List<String> done;
+  final List<String> problems;
+}
+
+/// 《戦闘不能》《発狂》で行動できないこと。text は画面の知らせ、reason は行動1つずつに出す理由。
+/// wipe は今、全滅ロールを行えるか（動ける仲間がいれば行えない）、cost は支払うものの、今の数と予定の数。
+class FallenState {
+  const FallenState({
+    required this.state,
+    this.text = '',
+    this.reason = '',
+    this.wipe = false,
+    this.cost = '',
+  });
+
+  /// 行動できるとき（サーバーが送ってこないとき）は null。
+  static FallenState? fromJson(Object? json) => json is Map<String, dynamic>
+      ? FallenState(
+          state: json['state']?.toString() ?? '',
+          text: json['text']?.toString() ?? '',
+          reason: json['reason']?.toString() ?? '',
+          wipe: json['wipe'] == true,
+          cost: json['cost']?.toString() ?? '',
+        )
+      : null;
+
+  final String state;
+  final String text;
+  final String reason;
+  final bool wipe;
+  final String cost;
 }
 
 /// エリアのチャンネルの記録。
@@ -150,7 +226,11 @@ class AdventureChoices {
     this.foodSets = const [],
     this.gatherLeft,
     this.gatherLimit = defaultGatherLimit,
+    this.fallen,
   });
+
+  /// 《戦闘不能》《発狂》で行動できないとき。行動できるなら null。
+  final FallenState? fallen;
 
   final List<AdventureDeclaration> choices;
   final String message;

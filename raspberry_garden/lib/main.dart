@@ -10,6 +10,7 @@ import 'services/beta_test_switch.dart';
 import 'services/title_music.dart';
 import 'session/app_session.dart';
 import 'theme/app_theme.dart';
+import 'widgets/keyboard_space.dart';
 import 'widgets/ripple_trail.dart';
 
 Future<void> main() async {
@@ -46,8 +47,9 @@ class RaspberryGardenApp extends StatelessWidget {
           dragDevices: PointerDeviceKind.values.toSet(),
         ),
         // どの画面でも、触った瞬間、そこから花の粒が散る（窓や下からの窓の上にも出る）
-        builder: (context, child) =>
-            RippleTrail(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => LeftoverKeyboard(
+          child: RippleTrail(child: child ?? const SizedBox.shrink()),
+        ),
         home: SplashPage(session: session, music: TitleMusic.new),
       ),
     );

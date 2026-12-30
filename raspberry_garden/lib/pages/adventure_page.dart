@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/adventure/adventure_log_panel.dart';
 import '../widgets/adventure/area_parts.dart';
+import '../widgets/adventure/fallen_card.dart';
 import '../widgets/adventure/food_set_sheet.dart';
 import '../widgets/adventure/log_slide_page.dart';
 import '../widgets/adventure/sale_sheet.dart';
@@ -777,6 +778,73 @@ class _AdventurePageState extends State<AdventurePage>
     if (info.service == 'questDeliver') await _pickQuestReward(info.quest);
   }
 
+  /// 全滅ロール（戦闘が閉じたあとも《戦闘不能》《発狂》のままのとき。町エリアでは、支払いと回復だけ）：
+  /// 支払うものの、今の数と予定の数を確かめてから行い、結果と記録した内容を窓で見せる。
+  Future<void> _wipeRoll(FallenState fallen) async {
+    if (_declaring || _processing || localPrompt != null) return;
+    final town = _status?.area.town ?? false;
+    setState(() => _declaring = true);
+    try {
+      final answer = await askLocal(
+        LocalPrompt(
+          text: [
+            town
+                ? '付いている状態をすべて解除して、リソースを全回復します。'
+                : '1d6を振ります。結果に応じて蘇生され、最後に訪れた町エリアに移動します（出目が1のときは、ロストすることがあります）。',
+            if (fallen.cost.isNotEmpty) fallen.cost,
+          ].join('\n\n'),
+          title: town ? '蘇生を受ける' : '',
+          kind: 'wipe',
+          buttons: [
+            BattlePromptButton(
+              label: town ? '蘇生を受ける' : 'ロールを振る',
+              command: '?y',
+              style: 'success',
+            ),
+            cancelButton,
+          ],
+        ),
+      );
+      if (answer != '?y' || !mounted) return;
+      final String result;
+      _sending = true;
+      setState(() {});
+      _syncPrompt();
+      try {
+        final outcome = await widget.session.adventure.wipe(
+          appUserId: widget.session.userId,
+        );
+        result = outcome.text;
+        // 状態・現在地・所持金が変わったので、読み直す
+        await _refresh(fresh: true);
+        await _loadChoices();
+      } catch (e) {
+        debugPrint('adventure wipe error: $e');
+        if (mounted) _notice(failureText('全滅ロールを送れませんでした', e));
+        return;
+      } finally {
+        _sending = false;
+        if (mounted) {
+          setState(() {});
+          _syncPrompt();
+        }
+      }
+      if (!mounted) return;
+      await askLocal(
+        LocalPrompt(
+          text: result,
+          kind: 'result',
+          buttons: const [
+            BattlePromptButton(label: '閉じる', command: '?n', style: 'secondary'),
+          ],
+        ),
+      );
+    } finally {
+      _endLocal();
+      if (mounted) setState(() => _declaring = false);
+    }
+  }
+
   /// 購入・交換か（料金と入手する数に、選んだ数を掛けて、1回で行う）。
   static bool _isTrade(String label, AdventureDeclaration info) =>
       info.service == 'shop' || isPurchaseLabel(label);
@@ -1228,14 +1296,14 @@ class _AdventurePageState extends State<AdventurePage>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// 緊急停止：途中で止まった宣言を打ち切る（?dec close）。その方の途中の宣言は取り消されるので、確かめてから送る。
+  /// ほかの方の、途中で止まった宣言を閉じる（?dec close）。その方の途中の宣言は取り消されるので、確かめてから送る。
   Future<void> _closeOthers() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('緊急停止しますか？'),
+        title: const Text('ほかの方の宣言を閉じますか？'),
         content: const Text(
-          'このチャンネルで途中になっている宣言を、ほかの方の宣言も含めて取り消します。'
+          'このエリアで途中になっている宣言を取り消します。'
           '通常のルールの操作ではありません。宣言した方が離れて止まってしまったときに使ってください。',
         ),
         actions: [
@@ -1246,7 +1314,7 @@ class _AdventurePageState extends State<AdventurePage>
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('停止する'),
+            child: const Text('閉じる'),
           ),
         ],
       ),
@@ -1377,12 +1445,15 @@ class _AdventurePageState extends State<AdventurePage>
       // 宣言できない行き先へは移動しない（手動の ?set area も送らない）。理由（ジルダが足りない・進行ロールがまだなど）を見せる
       final blocked = travelBlockedReason(
         detail,
-        unavailable: unavailableTravelReason(
-          _choices?.unavailable ?? const {},
-          facility: facility,
-          destination: destination.name,
-          area: _status?.area.name,
-        ),
+        // 《戦闘不能》などで行動できないなら、進行ロールより先に、そのことを伝える
+        unavailable:
+            _choices?.fallen?.reason ??
+            unavailableTravelReason(
+              _choices?.unavailable ?? const {},
+              facility: facility,
+              destination: destination.name,
+              area: _status?.area.name,
+            ),
       );
       _notice('「${destination.name}」へは今は移動できません。$blocked');
     } finally {
@@ -1441,13 +1512,15 @@ class _AdventurePageState extends State<AdventurePage>
           detail,
           // 一覧が出ているときの知らせ（装備のデータの注意など）は、宣言できない理由ではない
           message: choices.isEmpty ? _choices?.message ?? '' : '',
-          unavailable: unavailableReasonForFacility(
-            _choices?.unavailable ?? const {},
-            facility: facility,
-            action: action,
-            area: status.area.name,
-            facilities: [for (final f in status.area.facilities) f.name],
-          ),
+          unavailable:
+              _choices?.fallen?.reason ??
+              unavailableReasonForFacility(
+                _choices?.unavailable ?? const {},
+                facility: facility,
+                action: action,
+                area: status.area.name,
+                facilities: [for (final f in status.area.facilities) f.name],
+              ),
         );
         if (place == null) {
           _notice('今は「$facility」で$actionを宣言できません。$reason');
@@ -1775,6 +1848,17 @@ class _AdventurePageState extends State<AdventurePage>
               blocking: !_oneShot,
             ),
           ],
+          // 《戦闘不能》《発狂》で行動できないとき：理由と、全滅ロール
+          if (!status.battle && _choices?.fallen != null) ...[
+            const SizedBox(height: 14),
+            FallenCard(
+              fallen: _choices!.fallen!,
+              town: area.town,
+              onWipe: busy || locked
+                  ? null
+                  : () => _wipeRoll(_choices!.fallen!),
+            ),
+          ],
           if (area.facilities.isNotEmpty) ...[
             const SizedBox(height: 14),
             _FacilityList(
@@ -1810,7 +1894,8 @@ class _AdventurePageState extends State<AdventurePage>
                   if (s.facility.isEmpty) s,
               ],
               onFoodSets: locked ? null : _openFoodSets,
-              onSell: locked ? null : _sell,
+              fallen: _choices?.fallen != null,
+              onSell: locked || _choices?.fallen != null ? null : _sell,
               blocked: blockedQuests(_choices?.unavailable ?? const {}),
               onBlocked: (label) => _blockedDetail(label).isEmpty
                   ? null
@@ -1956,6 +2041,7 @@ class _DeclarationCard extends StatelessWidget {
     this.foodSets = const [],
     required this.onFoodSets,
     required this.onSell,
+    this.fallen = false,
     this.blocked = const [],
     required this.onBlocked,
     this.progressBlocked = '',
@@ -1979,6 +2065,9 @@ class _DeclarationCard extends StatelessWidget {
 
   /// 所有品を売る窓を開く（町エリアだけ）。
   final VoidCallback? onSell;
+
+  /// 《戦闘不能》《発狂》で行動できない（所有品も売れない）。
+  final bool fallen;
 
   /// まだ報酬を受け取れない（納品できない）受注中のクエスト。
   final List<BlockedQuest> blocked;
@@ -2052,7 +2141,8 @@ class _DeclarationCard extends StatelessWidget {
         _ChoiceTile(
           key: const ValueKey('sell-button'),
           choice: const AdventureChoice(value: '', title: '所有品を売る'),
-          caption: '町なら何処でも、価値と同じ値段',
+          caption: fallen ? '行動できないあいだは売れません' : '町なら何処でも、価値と同じ値段',
+          empty: fallen,
           color: const Color(0xFF9A8FB0),
           icon: Icons.balance_rounded,
           onTap: busy ? null : onSell,
@@ -2814,8 +2904,8 @@ class _WaitingCard extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: TextButton.icon(
             onPressed: busy ? null : onClose,
-            icon: const Icon(Icons.power_settings_new_rounded, size: 16),
-            label: const Text('緊急停止'),
+            icon: const Icon(Icons.close_rounded, size: 16),
+            label: const Text('この宣言を閉じる'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.inkSoft,
               visualDensity: VisualDensity.compact,

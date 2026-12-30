@@ -7,6 +7,8 @@ import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
+import 'package:raspberry_garden/widgets/adventure/fallen_card.dart';
+import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/adventure/adventure_log_panel.dart';
 import 'package:raspberry_garden/widgets/adventure/area_parts.dart';
@@ -166,6 +168,12 @@ class _Server {
   Map<String, Map<String, Object?>> unavailableRates = {};
   String choicesMessage = '';
 
+  /// 《戦闘不能》などで行動できないときの知らせ。
+  Map<String, Object?>? fallen;
+
+  /// 冒険の画面の全滅ロール（/api/adventure/wipe）で送られたもの。
+  final List<Map<String, dynamic>> wipes = [];
+
   /// 戦況（/api/battle/status）。冒険の画面の中で出す戦闘が読む。
   Map<String, Object?> battle = {'inCombat': false, 'actors': <Object>[]};
 
@@ -223,6 +231,7 @@ class _Server {
               'message': choicesMessage,
               'gatherLeft': gatherLeft,
               'gatherLimit': 5,
+              'fallen': fallen,
               'unavailable': [
                 for (final e in unavailable.entries)
                   {
@@ -232,6 +241,16 @@ class _Server {
                     'rate': unavailableRates[e.key],
                   },
               ],
+            });
+          case '/api/adventure/wipe':
+            wipes.add(jsonDecode(req.body) as Map<String, dynamic>);
+            fallen = null;
+            return _json({
+              'ok': true,
+              'headline': '1d6(3) => 3\r\n全滅ロール：《救出》',
+              'records': ['?set area アルゼーペン\nゾルファ：現在位置「アルゼーペン」を登録しました。'],
+              'failure': null,
+              'message': '',
             });
           case '/api/adventure/sale':
             return _json(sale);
@@ -2547,6 +2566,108 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  /// 《戦闘不能》のまま戦闘の外にいるキャラクター。[wipe] は全滅ロールを行えるか。
+  Map<String, Object?> down({bool wipe = true}) => {
+    'state': '戦闘不能',
+    'text': 'ゾルファは《戦闘不能》のため、行動できません。',
+    'reason': '《戦闘不能》のため、行動できません。',
+    'wipe': wipe,
+    'cost': wipe ? '【経験値】20 → 17' : '',
+  };
+
+  testWidgets('《戦闘不能》のままなら、移動できない本当の理由を出し、全滅ロールで復帰できる', (tester) async {
+    final field = portTown();
+    (field['area'] as Map<String, Object?>)['town'] = false;
+    final server = _Server()
+      ..adventure = field
+      ..choices = []
+      ..unavailable = {'進行・エンカウント': '《戦闘不能》のため、行動できません。'}
+      ..fallen = down();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    await tester.scrollUntilVisible(find.text('行き先'), 200);
+    await tester.tap(find.text('行き先'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('ルケルケ島'));
+    await _settle(tester, 20);
+    expect(find.text('「ルケルケ島」へは今は移動できません。《戦闘不能》のため、行動できません。'), findsOneWidget);
+    await _settle(tester, 100);
+
+    final wipe = find.text('全滅ロールを行う');
+    await tester.scrollUntilVisible(wipe, -100);
+    await tester.tap(wipe);
+    await _settle(tester, 20);
+    // 支払うものの、今の数と予定の数を見せてから振る
+    expect(find.textContaining('【経験値】20 → 17'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 20);
+    expect(server.wipes, isEmpty);
+
+    await tester.tap(wipe);
+    await _settle(tester, 20);
+    await tester.tap(find.text('ロールを振る'));
+    await _settle(tester, 30);
+    expect(server.wipes.single['appUserId'], 'U1');
+    expect(find.textContaining('全滅ロール：《救出》'), findsOneWidget);
+    expect(find.textContaining('現在位置「アルゼーペン」を登録しました。'), findsOneWidget);
+    await tester.tap(find.text('閉じる').last);
+    await _settle(tester, 20);
+    expect(find.byType(FallenCard, skipOffstage: false), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('動ける仲間がいるときは、全滅ロールのボタンを出さない', (tester) async {
+    final server = _Server()..fallen = down(wipe: false);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.byType(FallenCard), 200);
+    expect(find.text('《戦闘不能》'), findsOneWidget);
+    expect(find.byType(BattlePillButton), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('町で《戦闘不能》なら、ロールではなく蘇生を受け、所有品は売れない', (tester) async {
+    final server = _Server()..fallen = down();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('所有品を売る'), 200);
+    expect(find.text('行動できないあいだは売れません'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('sell-button')),
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsNothing,
+    );
+    await tester.scrollUntilVisible(find.text('蘇生を受ける'), -200);
+    // 一番上まで戻す（見出しの裏に隠れないように）
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
+    await _settle(tester, 10);
+    await tester.tap(find.text('蘇生を受ける'));
+    await _settle(tester, 20);
+    expect(find.textContaining('1d6'), findsNothing);
+    await tester.tap(find.text('蘇生を受ける').last);
+    await _settle(tester, 30);
+    expect(server.wipes, hasLength(1));
+    await tester.tap(find.text('閉じる').last);
+    await _settle(tester, 20);
+
+    // 蘇生したら、また売れる
+    await tester.scrollUntilVisible(find.text('所有品を売る'), 200);
+    expect(find.text('町なら何処でも、価値と同じ値段'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('宣言の一覧に無い行き先（条件を満たしていない）へは移動せず、理由だけ出す', (tester) async {
     final server = _Server()..adventure = portTown();
     await tester.pumpWidget(
@@ -2709,16 +2830,18 @@ void main() {
     await _settle(tester, 10);
 
     expect(find.text('ほかの方が宣言しています。終わるまで少しお待ちください。'), findsOneWidget);
-    await tester.tap(find.text('緊急停止'));
+    // 自分の冒険を止める「緊急停止」（メニュー）とは別のもの
+    expect(find.text('緊急停止'), findsNothing);
+    await tester.tap(find.text('この宣言を閉じる'));
     await _settle(tester, 5);
     // やめれば何も送らない
     await tester.tap(find.text('やめる'));
     await _settle(tester, 5);
     expect(server.sent, isEmpty);
 
-    await tester.tap(find.text('緊急停止'));
+    await tester.tap(find.text('この宣言を閉じる'));
     await _settle(tester, 5);
-    await tester.tap(find.text('停止する'));
+    await tester.tap(find.text('閉じる'));
     await _settle(tester);
     expect(server.sent, ['?dec close']);
     expect(find.text('ほかの方が宣言しています。終わるまで少しお待ちください。'), findsNothing);

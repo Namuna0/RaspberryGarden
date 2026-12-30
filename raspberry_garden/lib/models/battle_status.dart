@@ -417,6 +417,7 @@ class BattlePrompt {
     'declaration' => declarationHeading(text, area: area),
     'blocked' => '今は宣言できません',
     'result' => '処理結果',
+    'wipe' => '全滅ロール',
     'gain' => '入手の記録',
     _ => '今やること',
   };
