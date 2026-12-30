@@ -24,6 +24,7 @@ String? readStatusValue(String text, String label) {
 }
 
 /// 基本の欄を [種族, 性別, ライフパス1, ライフパス2, バースプレイス] で読む。
+/// ライフパスは2つまでなので、無い所は空。
 List<String> readBasicParts(String text) {
   final lifePaths = (readStatusValue(text, 'ライフパス') ?? '')
       .split(',')
@@ -57,6 +58,7 @@ int? readLeadingInt(String value) =>
 }
 
 /// ?set sta 種族 性別 ライフパス1 ライフパス2 バースプレイス
+/// 選ばないライフパスの所は空ける（半角の空白が続く）。
 String basicCommand(List<String> parts) => '?set sta ${parts.join(' ')}';
 
 /// 増減で送るコマンド（?level・?exp・?det・?hp など）。今の値から新しい値への差を送る。

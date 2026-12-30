@@ -17,16 +17,18 @@ enum StatusFieldKind {
   number,
 }
 
-/// 入れる欄一つ（見出し・今の値・種類）。
+/// 入れる欄一つ（見出し・今の値・種類）。[optional] なら空けてもよい。
 class StatusField {
-  const StatusField(this.label, this.value, this.kind);
+  const StatusField(this.label, this.value, this.kind, {this.optional = false});
 
   final String label;
   final String value;
   final StatusFieldKind kind;
+  final bool optional;
 
   bool accepts(String text) {
     final t = text.trim();
+    if (t.isEmpty) return optional;
     return switch (kind) {
       StatusFieldKind.name => isPlainName(t),
       StatusFieldKind.integer => (int.tryParse(t) ?? 99999).abs() <= 32767,

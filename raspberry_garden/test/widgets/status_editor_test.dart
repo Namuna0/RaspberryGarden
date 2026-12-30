@@ -147,6 +147,25 @@ void main() {
     expect(sent, ['?set sta エルフ 女性 ブルジョワ 勤勉 マーゼランド王国']);
   });
 
+  testWidgets('ライフパスは空けてもよく、ほかの基本の欄は空けられない', (tester) async {
+    final sent = <String>[];
+    await tester.pumpWidget(_host(sent));
+    await _open(tester, _label('種族'));
+    BattlePillButton button() => tester.widget<BattlePillButton>(
+      find.widgetWithText(BattlePillButton, 'この値にする'),
+    );
+    await tester.enterText(find.widgetWithText(TextField, '女性'), '');
+    await tester.pump();
+    expect(find.text('空白の無い名前を入れてください'), findsOneWidget);
+    expect(button().onTap, isNull);
+    await tester.enterText(find.byType(TextField).at(1), '男性');
+    await tester.enterText(find.widgetWithText(TextField, '予言の子'), '');
+    await tester.pump();
+    expect(find.text('空白の無い名前を入れてください'), findsNothing);
+    await _submit(tester, 'この値にする');
+    expect(sent, ['?set sta エルフ 男性 ブルジョワ  マーゼランド王国']);
+  });
+
   testWidgets('能力値の見出しを押すと成長点の割り振りを開き、確かめてから送り、結果を窓で出す（内訳の入力は無い）', (tester) async {
     final sent = <String>[];
     final posts = <Map<String, dynamic>>[];

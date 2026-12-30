@@ -598,22 +598,41 @@ void main() {
     expect(sheet.checks.where((c) => !c.ok).map((c) => c.label), ['種族スキル']);
     expect(sheet.canRegister, isFalse);
 
-    // ライフパスは2つ（?set sta で登録するので、登録できない）。
     // 精霊石は記録先が決まっている（貴重品）ので、選ばなくてもよい
-    final other = tonyDraft(data)
-      ..lifePaths = ['勤勉']
-      ..itemLists.remove('精霊石');
+    final other = tonyDraft(data)..itemLists.remove('精霊石');
     sheet = CreationSheet(other, data);
-    expect(sheet.checks.where((c) => !c.ok).map((c) => c.label), ['ライフパス']);
-    expect(sheet.canRegister, isFalse);
+    expect(sheet.checks.where((c) => !c.ok), isEmpty);
+    expect(sheet.canRegister, isTrue);
     expect(sheet.itemList('精霊石'), '貴重品');
 
     // 記録先の決まっていない初期所有品は、全部のリストを選ぶ（?stg で登録するので、登録できない）
     sheet = CreationSheet(other, creationTestDataWithoutFixedLists());
-    expect(sheet.checks.where((c) => !c.ok).map((c) => c.label), [
-      'ライフパス',
-      '初期所有品の記録先',
-    ]);
+    expect(sheet.checks.where((c) => !c.ok).map((c) => c.label), ['初期所有品の記録先']);
+    expect(sheet.canRegister, isFalse);
+  });
+
+  test('ライフパスは2つまで。1つでも、選ばなくても登録できる', () {
+    final data = creationTestData();
+    for (final (lifePaths, note, line) in [
+      (<String>[], 'あと2つ選べます（このままでも登録できます）', '【ライフパス】\n'),
+      (['勤勉'], 'あと1つ選べます（このままでも登録できます）', '【ライフパス】勤勉\n'),
+      (['勤勉', 'お淑やか'], '', '【ライフパス】勤勉, お淑やか\n'),
+    ]) {
+      final sheet = CreationSheet(tonyDraft(data)..lifePaths = lifePaths, data);
+      expect(sheet.canRegister, isTrue, reason: '$lifePaths');
+      final check = sheet.checks.singleWhere((c) => c.label == 'ライフパス');
+      expect(check.ok, isTrue);
+      expect(check.note, note);
+      expect(sheet.statusText, contains(line));
+      expect(sheet.request('app-user')['lifePaths'], lifePaths);
+    }
+    // 多すぎる作りかけは登録できない
+    final many = CreationSheet(
+      tonyDraft(data)..lifePaths = ['勤勉', 'お淑やか', '楽天家'],
+      data,
+    );
+    expect(many.checks.where((c) => !c.ok).map((c) => c.label), ['ライフパス']);
+    expect(many.canRegister, isFalse);
   });
 
   test('ステータスの文と登録の要求', () {

@@ -850,12 +850,16 @@ class CreationCheck {
     this.ok, {
     this.blocking = false,
     this.detail = '',
+    this.note = '',
   });
 
   final String label;
   final bool ok;
   final bool blocking;
   final String detail;
+
+  /// このままで登録できるときに添える案内（まだ選べる数など）。
+  final String note;
 }
 
 /// 作りかけのキャラクターから計算したシート。
@@ -1278,9 +1282,12 @@ class CreationSheet {
       CreationCheck('種族特性', traitsOk, detail: '選ぶ特性の数を合わせてください'),
       CreationCheck(
         'ライフパス',
-        draft.lifePaths.length == creationMaxLifePaths,
+        draft.lifePaths.length <= creationMaxLifePaths,
         blocking: true,
-        detail: '$creationMaxLifePathsつ選んでください（?set sta で登録します）',
+        detail: '$creationMaxLifePathsつまでにしてください',
+        note: draft.lifePaths.length < creationMaxLifePaths
+            ? 'あと${creationMaxLifePaths - draft.lifePaths.length}つ選べます（このままでも登録できます）'
+            : '',
       ),
       CreationCheck(
         '性別',
