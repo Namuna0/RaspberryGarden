@@ -422,6 +422,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         title: AppSection.status.label,
         icon: AppSection.status.icon,
         name: section.label,
+        bodyIcon: section.icon,
         onOpenMenu: _open,
         subHeader: _statusTabs(section),
       ),

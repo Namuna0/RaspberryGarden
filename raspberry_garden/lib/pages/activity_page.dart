@@ -6,6 +6,7 @@ import '../models/activity_state.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity/quest_parts.dart';
+import '../widgets/adventure/area_parts.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/character/sheet_parts.dart';
 import '../widgets/garden_page.dart';
@@ -244,7 +245,7 @@ class _ActivityPageState extends State<ActivityPage> {
               else
                 LayoutBuilder(
                   builder: (context, box) {
-                    final wide = box.maxWidth >= 330;
+                    final wide = box.maxWidth >= 270;
                     final tiles = [
                       for (final c in state.counts) _CountTile(count: c),
                     ];
@@ -276,7 +277,7 @@ class _ActivityPageState extends State<ActivityPage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AreaCard.gap),
           _Card(
             title: '状態',
             icon: Icons.favorite_rounded,
@@ -295,7 +296,7 @@ class _ActivityPageState extends State<ActivityPage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AreaCard.gap),
           _Card(
             title: '受注中のクエスト',
             icon: Icons.assignment_rounded,
@@ -326,7 +327,7 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 }
 
-/// 見出し付きのカード。
+/// 見出し付きのカード（冒険・農地と同じ紙面と見出し）。
 class _Card extends StatelessWidget {
   const _Card({
     required this.title,
@@ -339,26 +340,11 @@ class _Card extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-    decoration: descriptionCard(radius: 18),
+  Widget build(BuildContext context) => AreaCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(icon, size: 18, color: AppColors.raspberry),
-            const SizedBox(width: 6),
-            Text(
-              title,
-              style: TextStyle(
-                color: AppColors.raspberry,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
+        SectionTitle(icon: icon, title: title),
         const SizedBox(height: 10),
         ...children,
       ],
@@ -391,31 +377,31 @@ class _CountTile extends StatelessWidget {
         decoration: glassCard(radius: 16, opacity: c.spent ? .6 : .86),
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color.withValues(alpha: c.spent ? .5 : 1),
+            // 狭い画面では、名前を略さずに全体を縮める
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: color.withValues(alpha: c.spent ? .5 : 1),
+                    ),
+                    child: Icon(_icon(c.label), size: 15, color: Colors.white),
                   ),
-                  child: Icon(_icon(c.label), size: 15, color: Colors.white),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
+                  const SizedBox(width: 6),
+                  Text(
                     c.label,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: AppColors.ink,
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 6),
             Text.rich(

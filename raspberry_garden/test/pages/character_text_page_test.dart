@@ -616,4 +616,43 @@ void main() {
     await sent;
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('読めるまで、名前の所に「ログイン」と出さず、下のボタンも入れ替わらない', (tester) async {
+    final gate = Completer<http.Response>();
+    await tester.pumpWidget(_page(_session((_) => gate.future)));
+    await tester.pump();
+    expect(find.text('ログイン'), findsNothing);
+    expect(find.text('今のページ'), findsOneWidget);
+    expect(find.text('このページに切り替え'), findsNothing);
+
+    gate.complete(_text(1));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('ゾルファ'), findsWidgets);
+    expect(find.text('ログイン'), findsNothing);
+    expect(find.text('今のページ'), findsOneWidget);
+  });
+
+  testWidgets('1行に並んだ項目は、くっつかずに列をそろえて並べる', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CharacterTextView(
+            text: '●能力値B\n【甲】5【乙】5\n【丙】12【丁】5\n●基本\n【名前】ゾルファ',
+          ),
+        ),
+      ),
+    );
+    Rect at(String text) =>
+        tester.getRect(find.text(text, findRichText: true).first);
+    expect(at('乙  5').left - at('甲  5').right, greaterThanOrEqualTo(12));
+    expect(at('丁  5').left, at('乙  5').left);
+    // 見出し・並んだ項目・1つだけの項目の左端は同じ
+    expect(at('甲  5').left, at('能力値B').left);
+    expect(at('名前  ゾルファ').left, at('能力値B').left);
+    expect(tester.takeException(), isNull);
+  });
 }

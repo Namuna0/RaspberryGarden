@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
+import '../../navigation/app_section.dart';
 import '../../theme/app_theme.dart';
 import 'battle_controls.dart';
 
@@ -58,14 +59,24 @@ class _BattleStartCardState extends State<BattleStartCard> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    '⚔ 戦闘を始める',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.raspberry,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        AppSection.battle.icon,
+                        size: 18,
+                        color: AppColors.raspberry,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '戦闘を始める',
+                        style: TextStyle(
+                          color: AppColors.raspberry,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -152,6 +163,10 @@ class BattleWaitingCard extends StatelessWidget {
   /// 戦闘のあいだ（前の戦闘が終わり、次の遭遇の前）。続きの進行は冒険の画面で行う。
   bool get _betweenBattles => status.area.isEmpty;
 
+  /// まだパーティーに入っておらず、「参加」を押せる人か。
+  bool get _canJoin =>
+      status.prompt?.buttons.any((b) => b.command == '?add party') ?? false;
+
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -193,7 +208,9 @@ class BattleWaitingCard extends StatelessWidget {
             Text(
               _betweenBattles
                   ? '戦闘は終わりました。\n冒険の画面で、探索の続き（進行）を進めてください。'
-                  : '「参加」でパーティーに加わります。\nそろったら進行役が「戦闘開始」を押してください。',
+                  // 「参加」のボタンがある人にだけ、参加のしかたを案内する
+                  : '${_canJoin ? '「参加」でパーティーに加わります。\n' : ''}'
+                        '${status.isHost ? 'そろったら「戦闘開始」を押してください。' : '進行役が「戦闘開始」を押すと始まります。'}',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.inkSoft,

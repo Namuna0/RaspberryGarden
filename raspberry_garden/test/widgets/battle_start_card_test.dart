@@ -94,6 +94,39 @@ void main() {
     );
     expect(find.text('冒険の画面へ'), findsNothing);
   });
+
+  testWidgets('参加者を集めている間の案内は、その人が押せるボタンのことだけを書く', (tester) async {
+    Future<void> show({required bool host, required bool canJoin}) =>
+        tester.pumpWidget(
+          _host(
+            BattleWaitingCard(
+              status: BattleStatus.fromJson({
+                'inCombat': true,
+                'started': false,
+                'area': 'アルゼーペン近郊',
+                'isHost': host,
+                'prompt': {
+                  'text': 'エンカウント',
+                  'buttons': [
+                    if (canJoin) {'label': '参加', 'command': '?add party'},
+                    if (host) {'label': '戦闘開始', 'command': '?battle start'},
+                  ],
+                },
+              }),
+            ),
+          ),
+        );
+
+    await show(host: true, canJoin: false);
+    expect(find.text('そろったら「戦闘開始」を押してください。'), findsOneWidget);
+    await show(host: false, canJoin: true);
+    expect(
+      find.text('「参加」でパーティーに加わります。\n進行役が「戦闘開始」を押すと始まります。'),
+      findsOneWidget,
+    );
+    await show(host: false, canJoin: false);
+    expect(find.text('進行役が「戦闘開始」を押すと始まります。'), findsOneWidget);
+  });
 }
 
 void _ignore(String _) {}

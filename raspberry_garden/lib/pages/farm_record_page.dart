@@ -4,7 +4,6 @@ import '../api/api_client.dart';
 import '../models/farm_record.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adventure/area_parts.dart';
 import '../widgets/character/character_login_form.dart';
 import '../widgets/farm/farm_record_card.dart';
 import '../widgets/garden_page.dart';
@@ -135,13 +134,15 @@ class _FarmRecordPageState extends State<FarmRecordPage> {
             InfoCard(text: records.message),
             const SizedBox(height: 12),
           ],
-          AreaCard(
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: glassCard(radius: 18, opacity: 0.94),
             child: Row(
               children: [
                 Icon(
                   Icons.person_rounded,
                   size: 18,
-                  color: AppColors.raspberry,
+                  color: AppColors.raspberry.withValues(alpha: 0.8),
                 ),
                 const SizedBox(width: 6),
                 Expanded(

@@ -57,6 +57,13 @@ abstract final class AppTheme {
       colorScheme: scheme,
       fontFamily: fontFamily,
       scaffoldBackgroundColor: Colors.transparent,
+      // ボタンの高さと余白を、どの端末でも同じにする（既定では、パソコンだけ詰まって文字が縁に付く）
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      // マウスを重ねたとき・押したときの色（既定の灰色は、押せないように見える）
+      hoverColor: AppColors.blush.withValues(alpha: 0.35),
+      highlightColor: AppColors.blush.withValues(alpha: 0.4),
+      splashColor: AppColors.blush.withValues(alpha: 0.5),
       textTheme: ThemeData.light().textTheme.apply(
         bodyColor: AppColors.ink,
         displayColor: AppColors.ink,

@@ -523,6 +523,43 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('入口は、広がり終わる前でも、離れて見えたら押せる（重なっているあいだは押せない）', (tester) async {
+    final unfold = AnimationController(
+      vsync: tester,
+      duration: HomePage.unfoldDuration,
+    );
+    final clock = ValueNotifier<double>(0);
+    addTearDown(unfold.dispose);
+    addTearDown(clock.dispose);
+    final opened = <AppSection>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeIconRing(clock: clock, onOpen: opened.add, unfold: unfold),
+      ),
+    );
+    Finder medal(AppSection s) =>
+        find.byWidgetPredicate((w) => w is HomeMedal && w.section == s);
+
+    unfold.value = .3;
+    await tester.pump();
+    await tester.tap(medal(AppSection.adventure), warnIfMissed: false);
+    await tester.pump();
+    expect(opened, isEmpty);
+
+    // 広がりきる少し前に押し、広がり終わってから指を離しても、開く
+    unfold.value = .9;
+    await tester.pump();
+    final finger = await tester.startGesture(
+      tester.getCenter(medal(AppSection.activity)),
+    );
+    unfold.value = 1;
+    await tester.pump(const Duration(milliseconds: 100));
+    await finger.up();
+    await tester.pump();
+    expect(opened, [AppSection.activity]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('動きを減らす設定では、タイトルから来ても演出を流さない', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(

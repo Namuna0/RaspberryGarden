@@ -709,6 +709,9 @@ class HomeIconRing extends StatelessWidget {
   static const double introTurn = 2.0;
   static const double emblemScale = 1.5;
 
+  /// 入口の展開が、この進みまで来たら押せるようにする（入口どうしが重ならなくなる所）。
+  static const double tappableFrom = .7;
+
   /// 魔法陣の濃さ。タイトルの画面（0.42）より薄くする。
   static const double emblemOpacity = .24;
 
@@ -877,14 +880,17 @@ class HomeIconRing extends StatelessWidget {
         top: cy + r * math.sin(angle) - medal / 2,
         width: itemW,
         height: itemH,
-        child: u >= 1
-            ? child!
-            : IgnorePointer(
-                child: Opacity(
+        // 重なっているあいだだけ押せなくする。広がり終わる前でも、離れて見えたら押せる。
+        // 押せるようになってからは包み方を変えない（変えると、押している途中の指が外れる）
+        child: IgnorePointer(
+          ignoring: u < tappableFrom,
+          child: show >= 1
+              ? child
+              : Opacity(
                   opacity: show,
                   child: Transform.scale(scale: .5 + .5 * show, child: child),
                 ),
-              ),
+        ),
       );
     },
   );

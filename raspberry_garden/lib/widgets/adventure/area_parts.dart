@@ -189,6 +189,9 @@ class _HeroChip extends StatelessWidget {
 class AreaCard extends StatelessWidget {
   const AreaCard({super.key, required this.child});
 
+  /// 縦に並べるカードのあいだの余白。
+  static const double gap = 12;
+
   final Widget child;
 
   @override
@@ -278,7 +281,7 @@ class AreaRulesCard extends StatelessWidget {
             ),
           if (rule.text.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(left: 6, top: 2),
+              padding: const EdgeInsets.only(top: 2),
               child: Text(
                 rule.text,
                 style: TextStyle(
@@ -368,4 +371,83 @@ class AreaTile extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// 施設の行動のボタン。宣言できるもの（行き先も）は苺色。宣言の一覧に無いものは白で、押すと説明が開く。長い名前は折り返す。
+class AreaActionButton extends StatelessWidget {
+  const AreaActionButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.declarable = true,
+    this.tooltip,
+  });
+
+  final String label;
+
+  /// 長く押したとき・マウスを重ねたときの説明（無ければ、宣言か説明かを出す）。
+  final String? tooltip;
+  final IconData icon;
+
+  /// 押した先で宣言できる行動か（false は、説明を開くだけ）。
+  final bool declarable;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final Color fg = declarable ? AppColors.raspberry : AppColors.inkSoft;
+    final text = Text(
+      label,
+      softWrap: true,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: declarable ? FontWeight.bold : FontWeight.normal,
+        color: AppColors.ink,
+        height: 1.35,
+      ),
+    );
+    final body = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: declarable
+            ? AppColors.blush.withValues(alpha: enabled ? 0.55 : 0.3)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: declarable
+              ? AppColors.raspberry.withValues(alpha: enabled ? 0.45 : 0.2)
+              : AppColors.inkSoft.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 4),
+          Flexible(child: text),
+          const SizedBox(width: 2),
+          Icon(
+            declarable
+                ? Icons.chevron_right_rounded
+                : Icons.info_outline_rounded,
+            size: declarable ? 15 : 13,
+            color: fg,
+          ),
+        ],
+      ),
+    );
+    return Tooltip(
+      message: tooltip ?? (declarable ? '$labelを宣言する' : '$labelの説明を見る'),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Opacity(opacity: enabled ? 1 : 0.6, child: body),
+        ),
+      ),
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -36,6 +37,41 @@ Widget _page(AppSession session, {bool active = true}) => MaterialApp(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('スマホの幅でも、回数の名前を「クエス…」と切らず、3つを横に並べる', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _page(
+        _session(
+          (req) async => switch (req.url.path) {
+            '/api/character/current' => _json({
+              'loggedIn': true,
+              'name': 'ゾルファ',
+            }),
+            '/api/character/appstate' => _json({
+              'name': 'ゾルファ',
+              'text': _state,
+            }),
+            _ => _json({'message': '', 'quests': <Object>[]}),
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final names = [
+      for (final label in ['宿', 'クエスト', '採取'])
+        tester.renderObject<RenderParagraph>(find.text(label)),
+    ];
+    expect(names.map((n) => n.didExceedMaxLines), everyElement(isFalse));
+    final tops = [
+      for (final label in ['宿', 'クエスト', '採取'])
+        tester.getCenter(find.text(label)).dy,
+    ];
+    expect(tops.every((y) => (y - tops.first).abs() < 4), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('今日の残り回数・行動不能・最後に訪れた町を出す。読むだけ', (tester) async {
     final semantics = tester.ensureSemantics();

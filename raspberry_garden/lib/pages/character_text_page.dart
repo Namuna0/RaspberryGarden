@@ -8,6 +8,7 @@ import '../services/beta_test_switch.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/adventure/area_parts.dart';
 import '../widgets/garden_popup.dart';
 import '../widgets/battle/battle_controls.dart';
 import '../widgets/character/character_icon.dart';
@@ -15,6 +16,7 @@ import '../widgets/character/character_login_form.dart';
 import '../widgets/character/character_text_view.dart';
 import '../widgets/garden_page.dart';
 import '../widgets/page_header.dart';
+import '../widgets/wallpaper_label.dart';
 
 /// 表示する見出しと、読み込む API の経路の組。
 class CharacterSection {
@@ -355,7 +357,12 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          _name.isEmpty ? 'ログイン' : _name,
+                          // 読めるまでは空けておく（ログイン中なのに「ログイン」と出さない）
+                          _name.isNotEmpty
+                              ? _name
+                              : _needsLogin
+                              ? 'ログイン'
+                              : '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -447,7 +454,8 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
   /// もう今のページなら、押せない「今のページ」を出す。
   Widget _switchButton() {
     final ready = _loaded && !_needsLogin;
-    if (ready && _onCurrentPage) {
+    // 読んでいるあいだも「今のページ」にして、読めたときに文字が入れ替わらないようにする
+    if (!ready || _onCurrentPage) {
       return const BattlePillButton(
         label: '今のページ',
         style: 'secondary',
@@ -457,7 +465,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
     return BattlePillButton(
       label: 'このページに切り替え',
       style: 'secondary',
-      onTap: !ready || _busy
+      onTap: _busy
           ? null
           : () => _sendCommand('${widget.pageCommand} $_shownPage'),
     );
@@ -520,16 +528,30 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           ),
         if (widget.showBetaSwitch) const BetaTestSwitchCard(),
         for (final s in widget.sections) ...[
-          _SectionLabel(s.label),
+          // 上の切り替えと同じ名前なので、区画が1つなら名前は出さない
+          if (widget.sections.length > 1) _SectionLabel(s.label),
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            decoration: descriptionCard(radius: 18),
+            margin: const EdgeInsets.only(bottom: AreaCard.gap),
+            padding: const EdgeInsets.fromLTRB(
+              16 - CharacterTextView.inset,
+              10,
+              16,
+              16,
+            ),
+            decoration: descriptionCard(radius: 24),
             child: (_results[s.path]?.text ?? '').isEmpty && _paged
-                ? Text(
-                    'このページには、まだ何もありません。',
-                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      CharacterTextView.inset,
+                      6,
+                      0,
+                      0,
+                    ),
+                    child: Text(
+                      'このページには、まだ何もありません。',
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                    ),
                   )
                 : CharacterTextView(
                     text: _results[s.path]?.text ?? '',
@@ -732,8 +754,8 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-    child: Text(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: WallpaperLabel(
       text,
       style: TextStyle(
         color: AppColors.raspberry,
@@ -751,31 +773,27 @@ class _SkillLearningEntry extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _SectionLabel(AppSection.skillLearning.label),
-      Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-        decoration: descriptionCard(radius: 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '決意を消費して、新しいスキルやクラスを習得します。',
-              style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
-            ),
-            const SizedBox(height: 10),
-            BattlePillButton(
-              label: '習得するスキル・クラスを選ぶ',
-              style: 'primary',
-              onTap: onTap,
-            ),
-          ],
+  Widget build(BuildContext context) => AreaCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          icon: AppSection.skillLearning.icon,
+          title: AppSection.skillLearning.label,
         ),
-      ),
-    ],
+        const SizedBox(height: 8),
+        Text(
+          '決意を消費して、新しいスキルやクラスを習得します。',
+          style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+        ),
+        const SizedBox(height: 10),
+        BattlePillButton(
+          label: '習得するスキル・クラスを選ぶ',
+          style: 'primary',
+          onTap: onTap,
+        ),
+      ],
+    ),
   );
 }
 
@@ -789,9 +807,9 @@ class BetaTestSwitchCard extends StatelessWidget {
     valueListenable: BetaTestSwitch.enabled,
     builder: (context, on, _) => Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 6, 8, 8),
-      decoration: descriptionCard(radius: 18),
+      margin: const EdgeInsets.only(bottom: AreaCard.gap),
+      padding: const EdgeInsets.fromLTRB(16, 8, 10, 10),
+      decoration: descriptionCard(radius: 24),
       child: Row(
         children: [
           Expanded(

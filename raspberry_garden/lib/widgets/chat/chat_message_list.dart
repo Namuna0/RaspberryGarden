@@ -6,6 +6,7 @@ import '../../utils/clipboard.dart';
 import '../../utils/discord_text.dart';
 import '../../utils/format.dart';
 import '../character/character_icon.dart';
+import '../wallpaper_label.dart';
 
 /// Discord の絵文字の名前を、表示できる絵文字に置き換える。
 String normalizeDiscordText(String text) {
@@ -96,8 +97,14 @@ class _Meta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(left: mine ? 0 : 6, right: mine ? 6 : 0, bottom: 4),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      // 背景の絵が濃い見た目でも、名前と時刻が読めるように淡い札を敷く
+      decoration: BoxDecoration(
+        color: wallpaperPlate.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

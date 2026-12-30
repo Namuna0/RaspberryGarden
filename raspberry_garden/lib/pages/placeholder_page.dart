@@ -11,6 +11,7 @@ class PlaceholderPage extends StatelessWidget {
     required this.title,
     required this.icon,
     this.name,
+    this.bodyIcon,
     this.onOpenMenu,
     this.subHeader,
   });
@@ -21,6 +22,9 @@ class PlaceholderPage extends StatelessWidget {
 
   /// 案内に出す画面の名前（無ければ [title]）。
   final String? name;
+
+  /// 案内に出す画面の印（無ければ [icon]）。
+  final IconData? bodyIcon;
 
   /// 見出しのすぐ下に置く部品（ステータスの仲間の画面の切り替えなど）。
   final Widget? subHeader;
@@ -41,7 +45,7 @@ class PlaceholderPage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 40, color: AppColors.raspberry),
+              Icon(bodyIcon ?? icon, size: 40, color: AppColors.raspberry),
               const SizedBox(height: 12),
               Text(
                 '準備中',

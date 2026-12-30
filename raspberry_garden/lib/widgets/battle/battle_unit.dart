@@ -73,7 +73,7 @@ class BattleUnit extends StatelessWidget {
   /// 今行動できるか（金色に光る）。
   final bool active;
 
-  /// 今の番の人か（名前に「▶」を付けて示す）。
+  /// 今の番の人か（名前の前に三角の印を付けて示す）。
   final bool acting;
 
   /// この人に出ている数字（HP の増減）。
@@ -308,15 +308,36 @@ class BattleUnit extends StatelessWidget {
                   width: 1,
                 ),
               ),
-              child: Text(
-                acting ? '▶ ${actor.name}' : actor.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
+              // 長い名前は少し縮めて全部見せる（縮めても入らないときだけ略す）
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width * 1.25),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (acting)
+                        // 文字の「▶」は、端末によって絵文字の四角い印になる
+                        Icon(
+                          Icons.play_arrow_rounded,
+                          size: 14,
+                          color: AppColors.ink,
+                          semanticLabel: '今の番',
+                        ),
+                      Flexible(
+                        child: Text(
+                          actor.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

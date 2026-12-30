@@ -27,6 +27,7 @@ import '../widgets/data/data_card.dart';
 import '../widgets/area_mini_map.dart';
 import '../models/area_map.dart';
 import '../widgets/page_header.dart';
+import '../widgets/wallpaper_label.dart';
 
 /// 冒険の画面。今いるエリアの絵と説明・施設を見せ、戦闘の外でできること（宿泊・お買い物・進行・採取・スキルなど）を宣言する。
 /// ゲームの処理はサーバー（Bot）だけで済み、Discord は結果を流す先の1つ（ログはそれを読んで見せるだけ）。
@@ -1604,7 +1605,7 @@ class _AdventurePageState extends State<AdventurePage>
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => _FacilityChoiceSheet(
-        title: '$facility・$action',
+        title: '$facility：$action',
         choices: choices,
         rate: rate,
         note: isExchangeAction(action) && choices.isNotEmpty
@@ -1728,18 +1729,16 @@ class _AdventurePageState extends State<AdventurePage>
                   label: const Text('冒険へ'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.raspberry,
+                    backgroundColor: wallpaperPlate,
                   ),
                 )
               else
                 BattleLogButton(onTap: _openLog),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  status.channel.isEmpty ? '' : '#${status.channel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
-                ),
+                child: status.channel.isEmpty
+                    ? const SizedBox.shrink()
+                    : WallpaperLabel('#${status.channel}'),
               ),
             ],
           ),
@@ -1817,20 +1816,20 @@ class _AdventurePageState extends State<AdventurePage>
             _ErrorCard(message: _error!, onRetry: _refresh),
           ],
           if (area.rules.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             AreaRulesCard(rules: area.rules),
           ],
           if (area.flavor.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             AreaFlavorCard(text: area.flavor),
           ],
           // 戦闘・宣言の途中など、今の状態の知らせ
           if (status.battle) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _BattleBanner(onOpen: _openBattle),
           ] else if (status.hasMenu && prompt!.forMe) ...[
             // Discord で ?dec を使ったときの一覧
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _ChoiceMenu(
               prompt: prompt,
               busy: _processing,
@@ -1840,7 +1839,7 @@ class _AdventurePageState extends State<AdventurePage>
               onToggleShop: () => setState(() => _shopOpen = !_shopOpen),
             ),
           ] else if (prompt != null && !prompt.forMe) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _WaitingCard(
               prompt: prompt,
               busy: _processing,
@@ -1850,7 +1849,7 @@ class _AdventurePageState extends State<AdventurePage>
           ],
           // 《戦闘不能》《発狂》で行動できないとき：理由と、全滅ロール
           if (!status.battle && _choices?.fallen != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             FallenCard(
               fallen: _choices!.fallen!,
               town: area.town,
@@ -1860,7 +1859,7 @@ class _AdventurePageState extends State<AdventurePage>
             ),
           ],
           if (area.facilities.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _FacilityList(
               facilities: area.facilities,
               town: area.town,
@@ -1872,7 +1871,7 @@ class _AdventurePageState extends State<AdventurePage>
             ),
           ],
           if (area.commonShop.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _CommonShopCard(
               facilities: area.commonShop,
               open: _shopOpen,
@@ -1883,7 +1882,7 @@ class _AdventurePageState extends State<AdventurePage>
             ),
           ],
           if (!status.battle) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _DeclarationCard(
               town: area.town,
               groups: _declarationGroups(status),
@@ -1915,7 +1914,7 @@ class _AdventurePageState extends State<AdventurePage>
             ),
           ],
           if (!status.battle && status.others.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _OtherBattlesCard(
               battles: status.others,
               // 自分のパーティーに入っているあいだと、宣言の途中は、ほかの戦闘に参加しない
@@ -1929,7 +1928,7 @@ class _AdventurePageState extends State<AdventurePage>
             ),
           ],
           if (!status.battle) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _PartyCard(
               party: status.party,
               me: status.name,
@@ -2280,19 +2279,14 @@ class _CommonShopToggle extends StatelessWidget {
   final VoidCallback onToggle;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    key: const ValueKey('common-shop-toggle'),
-    onPressed: onToggle,
-    icon: Icon(
-      open ? Icons.expand_less_rounded : Icons.storefront_rounded,
-      size: 18,
-    ),
-    label: Text(open ? '共通商店を閉じる' : '共通商店を開く'),
-    style: OutlinedButton.styleFrom(
-      foregroundColor: AppColors.ink,
-      backgroundColor: Colors.white,
-      side: BorderSide(color: AppColors.blush),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: AreaActionButton(
+      key: const ValueKey('common-shop-toggle'),
+      label: open ? '共通商店を閉じる' : '共通商店を開く',
+      icon: open ? Icons.expand_less_rounded : Icons.storefront_rounded,
+      tooltip: open ? '共通商店を閉じる' : '共通商店を開く',
+      onTap: onToggle,
     ),
   );
 }
@@ -3163,8 +3157,8 @@ class _FacilityTile extends StatelessWidget {
           runSpacing: 6,
           children: [
             for (final a in facility.actions)
-              _FacilityActionButton(
-                action: a,
+              AreaActionButton(
+                label: a,
                 icon: facilityActionIcon(a, facility.serviceOf(a)),
                 declarable: facility.offers(a),
                 // 行き先を選ぶ行動と、宣言の一覧に無い行動は、説明の窓を開く（読むだけなので、いつでも押せる）
@@ -3175,10 +3169,9 @@ class _FacilityTile extends StatelessWidget {
             // 食事のできる施設では、セット効果の一覧も開ける
             if (hasFoodSets &&
                 facility.actions.any((a) => facility.serviceOf(a) == 'meal'))
-              _FacilityActionButton(
-                action: 'セット効果',
+              AreaActionButton(
+                label: 'セット効果',
                 icon: _kindStyle(AdventureChoiceKind.foodSet).$2,
-                declarable: true,
                 onTap: onDeclare == null ? null : onFoodSets,
               ),
           ],
@@ -3186,80 +3179,6 @@ class _FacilityTile extends StatelessWidget {
       ],
     ],
   );
-}
-
-/// 施設の行動のボタン。宣言できるもの（行き先も）は苺色。宣言の一覧に無いものは白で、押すと説明が開く。長い名前は折り返す。
-class _FacilityActionButton extends StatelessWidget {
-  const _FacilityActionButton({
-    required this.action,
-    required this.icon,
-    required this.declarable,
-    required this.onTap,
-  });
-
-  final String action;
-  final IconData icon;
-
-  /// 押した先で宣言できる行動か（false は、説明を開くだけ）。
-  final bool declarable;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    final Color fg = declarable ? AppColors.raspberry : AppColors.inkSoft;
-    final label = Text(
-      action,
-      softWrap: true,
-      style: TextStyle(
-        fontSize: 12.5,
-        fontWeight: declarable ? FontWeight.bold : FontWeight.normal,
-        color: AppColors.ink,
-        height: 1.35,
-      ),
-    );
-    final body = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: declarable
-            ? AppColors.blush.withValues(alpha: enabled ? 0.55 : 0.3)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: declarable
-              ? AppColors.raspberry.withValues(alpha: enabled ? 0.45 : 0.2)
-              : AppColors.inkSoft.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 4),
-          Flexible(child: label),
-          const SizedBox(width: 2),
-          Icon(
-            declarable
-                ? Icons.chevron_right_rounded
-                : Icons.info_outline_rounded,
-            size: declarable ? 15 : 13,
-            color: fg,
-          ),
-        ],
-      ),
-    );
-    return Tooltip(
-      message: declarable ? '$actionを宣言する' : '$actionの説明を見る',
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Opacity(opacity: enabled ? 1 : 0.6, child: body),
-        ),
-      ),
-    );
-  }
 }
 
 /// 施設の手段（お買い物の品・採取の対象）を選ぶ窓。

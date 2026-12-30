@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
 import '../../session/app_session.dart';
 import '../../theme/app_theme.dart';
+import '../adventure/area_parts.dart';
 import '../garden_popup.dart';
 
 /// 顔アイコンの URL の長さの上限（Bot と同じ）。
@@ -213,9 +214,9 @@ class _CharacterIconCardState extends State<CharacterIconCard> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-      decoration: descriptionCard(radius: 18),
+      margin: const EdgeInsets.only(bottom: AreaCard.gap),
+      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+      decoration: descriptionCard(radius: 24),
       child: Row(
         children: [
           CharacterAvatar(name: _name, url: _url),

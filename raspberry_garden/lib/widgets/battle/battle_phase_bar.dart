@@ -31,30 +31,36 @@ class BattlePhaseBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              Flexible(
-                child: _Chip(
-                  status.phaseName.isEmpty ? '戦闘中' : status.phaseName,
-                  filled: true,
+              // 残りの幅はフェーズの名前に使う（名前が「メインフェ…」と切れないように）
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: _Chip(
+                        status.phaseName.isEmpty ? '戦闘中' : status.phaseName,
+                        filled: true,
+                      ),
+                    ),
+                    if (status.turn > 0) ...[
+                      const SizedBox(width: 6),
+                      _Chip('ターン ${status.turn}'),
+                    ],
+                    if (side.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      _Chip(side),
+                    ],
+                  ],
                 ),
               ),
-              if (status.turn > 0) ...[
-                const SizedBox(width: 6),
-                _Chip('ターン ${status.turn}'),
-              ],
-              if (side.isNotEmpty) ...[const SizedBox(width: 6), _Chip(side)],
               if (status.progress.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    status.progress,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: AppColors.raspberry,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
+                Text(
+                  status.progress,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: AppColors.raspberry,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ],

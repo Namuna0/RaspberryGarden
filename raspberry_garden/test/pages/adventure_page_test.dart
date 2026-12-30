@@ -1914,7 +1914,7 @@ void main() {
     await _settle(tester, 30);
     final sheet = find.byType(BottomSheet);
     expect(
-      find.descendant(of: sheet, matching: find.text('良依頼・特別報酬を1つ選択')),
+      find.descendant(of: sheet, matching: find.text('良依頼：特別報酬を1つ選択')),
       findsOneWidget,
     );
     await tester.tap(
@@ -2180,7 +2180,7 @@ void main() {
     final sheet = find.byType(BottomSheet);
     expect(sheet, findsOneWidget);
     expect(
-      find.descendant(of: sheet, matching: find.text('市場・購入')),
+      find.descendant(of: sheet, matching: find.text('市場：購入')),
       findsOneWidget,
     );
     expect(
@@ -2253,7 +2253,7 @@ void main() {
     final sheet = find.byType(BottomSheet);
     Finder inSheet(String text) =>
         find.descendant(of: sheet, matching: find.text(text));
-    expect(inSheet('港・交換'), findsOneWidget);
+    expect(inSheet('港：交換'), findsOneWidget);
     expect(find.descendant(of: sheet, matching: applied), findsOneWidget);
     expect(inSheet('3 個の《フィファナ霊貨》'), findsOneWidget);
     expect(inSheet('フィファナ霊貨×3'), findsOneWidget);

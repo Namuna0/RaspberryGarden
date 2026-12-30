@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/navigation/side_menu.dart';
@@ -74,6 +75,19 @@ void main() {
     expect(shown(), SkinPalette.noir.ink);
     // 画面の状態は作り直さない
     expect(tester.state<_SampleState>(find.byType(_Sample)), same(state));
+  });
+
+  test('PCでもスマホと同じボタンの大きさにする（PCだけ詰まった配置にならない）', () {
+    for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        final theme = AppTheme.light;
+        expect(theme.visualDensity, VisualDensity.standard);
+        expect(theme.materialTapTargetSize, MaterialTapTargetSize.padded);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
   });
 }
 

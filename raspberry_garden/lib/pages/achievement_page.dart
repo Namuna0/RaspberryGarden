@@ -12,6 +12,7 @@ import '../widgets/garden_page.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 import '../widgets/section_bar.dart';
+import '../widgets/wallpaper_label.dart';
 
 /// キャラクター記録の「アチーブメント」。達成したものを押すと、報酬をログイン中のキャラクターが受け取る。
 /// 達成と受け取りの記録はプレイヤー（ユーザー名）に付くので、キャラクターを替えても続く。
@@ -276,9 +277,10 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-    child: Text(
-      '✿ $text',
+    padding: const EdgeInsets.only(top: 4),
+    child: WallpaperLabel(
+      text,
+      icon: Icons.local_florist_rounded,
       style: TextStyle(color: AppColors.raspberry, fontWeight: FontWeight.bold),
     ),
   );

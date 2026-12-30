@@ -50,12 +50,16 @@ void main() {
     expect(find.text('《ヒール》成功'), findsOneWidget);
   });
 
-  testWidgets('今の番の人は名前に▶が付く', (tester) async {
+  testWidgets('今の番の人は名前の前に印が付く', (tester) async {
     await tester.pumpWidget(
       _host(BattleUnit(actor: _ally('a', 'アイ'), acting: true)),
     );
 
-    expect(find.text('▶ アイ'), findsOneWidget);
+    expect(find.text('アイ'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+
+    await tester.pumpWidget(_host(BattleUnit(actor: _ally('a', 'アイ'))));
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
   });
 
   testWidgets('アイコンが無いプレイヤーは決まった絵を出し、読み込むまでは頭文字の丸を出す', (tester) async {

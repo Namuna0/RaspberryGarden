@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 import 'package:raspberry_garden/widgets/battle/battle_phase_bar.dart';
@@ -114,5 +116,40 @@ void main() {
     expect(find.textContaining('ターン'), findsNothing);
     expect(find.textContaining('の番'), findsNothing);
     expect(find.text('行動できる人：ミルフィ、ロス'), findsOneWidget);
+  });
+
+  testWidgets('スマホの幅でも、フェーズの名前を途中で切らない', (tester) async {
+    // 幅が本物と同じになるように、アプリの字体で測る
+    final font = FontLoader('ZenMaruGothic')
+      ..addFont(rootBundle.load('assets/fonts/ZenMaruGothic-Bold.ttf'));
+    await tester.runAsync(font.load);
+    tester.view.physicalSize = const Size(366, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'ZenMaruGothic'),
+        home: Scaffold(
+          body: BattlePhaseBar(
+            status: BattleStatus.fromJson({
+              'inCombat': true,
+              'started': true,
+              'phaseName': 'メインフェーズ',
+              'phase': 'Action',
+              'turn': 1,
+              'activeTeam': '味方',
+              'progress': '進行：5/5',
+              'actors': [_actor('a1', 'ミルフィ')],
+            }),
+          ),
+        ),
+      ),
+    );
+    final name = tester.renderObject<RenderParagraph>(find.text('メインフェーズ'));
+    expect(name.didExceedMaxLines, isFalse);
+    expect(
+      name.size.width,
+      greaterThanOrEqualTo(name.getMaxIntrinsicWidth(double.infinity) - 0.5),
+    );
   });
 }

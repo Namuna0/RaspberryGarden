@@ -18,6 +18,7 @@ import '../widgets/farm/farm_record_card.dart';
 import '../widgets/farm/farm_work_card.dart';
 import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
+import '../widgets/wallpaper_label.dart';
 
 /// 農地の画面。農地を1か所ずつ、冒険の画面と同じ並びで見せる（季節・天候・エリア効果・説明・借地契約）。
 /// 季節と天候は Bot が毎日発表したものを読むだけで、アプリでは振らない。
@@ -234,19 +235,13 @@ class _FarmPageState extends State<FarmPage> {
                   label: const Text('農地へ'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.raspberry,
+                    backgroundColor: wallpaperPlate,
                   ),
                 )
               else
                 BattleLogButton(onTap: () => _setLogMode(true)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  '#${farm!.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.inkSoft, fontSize: 11),
-                ),
-              ),
+              const SizedBox(width: 6),
+              Expanded(child: WallpaperLabel('#${farm!.name}')),
             ],
           ),
       ],
@@ -326,10 +321,10 @@ class _FarmPageState extends State<FarmPage> {
             InfoCard(text: notices.join('\n')),
           ],
           if (own != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             FarmRecordCard(record: own.record, title: '自分の農地'),
             if (own.works.isNotEmpty) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: AreaCard.gap),
               FarmWorkCard(
                 works: own.works,
                 busy: _running,
@@ -341,7 +336,7 @@ class _FarmPageState extends State<FarmPage> {
             InfoCard(text: _ownError),
           ],
           if (season != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             AreaRulesCard(
               icon: _seasonIcon(season),
               title: '季節と天候',
@@ -359,7 +354,7 @@ class _FarmPageState extends State<FarmPage> {
             ),
           ],
           if (climates.isNotEmpty || farm.areaEffect.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             AreaRulesCard(
               rules: [
                 if (climates.isNotEmpty)
@@ -370,11 +365,11 @@ class _FarmPageState extends State<FarmPage> {
             ),
           ],
           if (farm.flavor.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             AreaFlavorCard(text: farm.flavor),
           ],
           if (farm.leases.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AreaCard.gap),
             _LeaseCard(
               leases: farm.leases,
               refusals: own?.refusals ?? const {},
@@ -499,24 +494,20 @@ class _LeaseCard extends StatelessWidget {
                   ),
                 ),
               if (refusals[l.name] case final refusal?)
-                Align(
-                  alignment: Alignment.centerRight,
+                Padding(
+                  padding: const EdgeInsets.only(left: 36, top: 4),
                   child: refusal.isEmpty
-                      ? TextButton(
-                          onPressed: busy ? null : () => onLease(l),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.raspberry,
-                          ),
-                          child: const Text('契約する'),
+                      ? AreaActionButton(
+                          label: '契約する',
+                          icon: Icons.history_edu_rounded,
+                          tooltip: '${l.name}を契約する',
+                          onTap: busy ? null : () => onLease(l),
                         )
-                      : Padding(
-                          padding: const EdgeInsets.only(left: 36, top: 2),
-                          child: Text(
-                            refusal,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.raspberry,
-                            ),
+                      : Text(
+                          refusal,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.raspberry,
                           ),
                         ),
                 ),

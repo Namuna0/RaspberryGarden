@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
+import '../wallpaper_label.dart';
 
 /// 「ログ」：Bot の記録（チャット）を開く。普段は使わない補助の機能なので、小さく控えめに出す。
 /// onTap が null のときは押せない（処理中など）。
@@ -18,6 +19,8 @@ class BattleLogButton extends StatelessWidget {
       label: const Text('ログ'),
       style: TextButton.styleFrom(
         foregroundColor: AppColors.inkSoft,
+        backgroundColor: wallpaperPlate,
+        disabledBackgroundColor: wallpaperPlate,
         visualDensity: VisualDensity.compact,
         textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
       ),
@@ -40,6 +43,8 @@ class BattleSurrender extends StatelessWidget {
       label: const Text('降参'),
       style: TextButton.styleFrom(
         foregroundColor: AppColors.inkSoft,
+        backgroundColor: wallpaperPlate,
+        disabledBackgroundColor: wallpaperPlate,
         visualDensity: VisualDensity.compact,
         textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
       ),

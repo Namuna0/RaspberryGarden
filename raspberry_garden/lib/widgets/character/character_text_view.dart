@@ -40,6 +40,10 @@ class CharacterTextView extends StatelessWidget {
   final bool Function(CharacterTap tap)? canTap;
   final ValueChanged<CharacterTap>? onTap;
 
+  /// 押せる札の中の文字と、押せない文字の左端をそろえるための字下げ（札の左の余白と同じ幅）。
+  /// この部品を載せるカードは、左の余白をこの分だけ狭くする。
+  static const double inset = 8;
+
   static final _label = RegExp(r'【([^】]+)】');
   static final _item = RegExp(r'^《([^》]+)》(.*)$');
 
@@ -83,7 +87,7 @@ class CharacterTextView extends StatelessWidget {
       } else if (line.startsWith('――')) {
         children.add(
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.fromLTRB(inset, 4, 0, 4),
             child: Text(
               line,
               style: TextStyle(
@@ -109,7 +113,7 @@ class CharacterTextView extends StatelessWidget {
     );
   }
 
-  /// 【ラベル】値 の並んだ行。押せる項目があれば、項目ごとの札に分けて並べる。
+  /// 【ラベル】値 の並んだ行。項目ごとに分けて並べる（押せる項目は札にする）。
   Widget _labelLine(String line, String heading) {
     final matches = CharacterTextView._label.allMatches(line).toList();
     final parts = <(String, String)>[];
@@ -124,7 +128,11 @@ class CharacterTextView extends StatelessWidget {
       for (final (label, value) in parts)
         _tapFor(CharacterTap(heading: heading, label: label, value: value)),
     ];
-    if (taps.every((t) => t == null)) return _LabelLine(line);
+    if (taps.every((t) => t == null)) {
+      return parts.length > 1 && matches.first.start == 0
+          ? _LabelColumns(parts)
+          : _LabelLine(line);
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Wrap(
@@ -187,7 +195,7 @@ class CharacterTextView extends StatelessWidget {
   }
 }
 
-/// 押せる要素の札。押せないものは、ふつうの文字と同じに出す。
+/// 押せる要素の札。押せないものは、ふつうの文字と同じに出す（左端は札の中の文字にそろえる）。
 class _TapTarget extends StatelessWidget {
   const _TapTarget({required this.onTap, required this.child});
 
@@ -197,7 +205,12 @@ class _TapTarget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tap = onTap;
-    if (tap == null) return child;
+    if (tap == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(CharacterTextView.inset, 1, 0, 1),
+        child: child,
+      );
+    }
     return Material(
       color: AppColors.blush.withValues(alpha: 0.38),
       borderRadius: BorderRadius.circular(10),
@@ -205,7 +218,7 @@ class _TapTarget extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: tap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 1, 6, 1),
+          padding: const EdgeInsets.fromLTRB(CharacterTextView.inset, 1, 6, 1),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -245,14 +258,22 @@ class _Heading extends StatelessWidget {
       child: Row(
         children: [
           if (tap == null)
-            Text(title, style: style)
+            Padding(
+              padding: const EdgeInsets.only(left: CharacterTextView.inset),
+              child: Text(title, style: style),
+            )
           else
             // 見出しを押すと、その一覧をまとめて変える窓を開く（空の一覧にも付け足せる）。
             InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: tap,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(8, 1, 6, 1),
+                padding: const EdgeInsets.fromLTRB(
+                  CharacterTextView.inset,
+                  1,
+                  6,
+                  1,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.blush.withValues(alpha: 0.38),
                   borderRadius: BorderRadius.circular(10),
@@ -308,7 +329,10 @@ class _Chip extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(top: 4, bottom: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(
+          horizontal: CharacterTextView.inset,
+          vertical: 2,
+        ),
         decoration: BoxDecoration(
           color: AppColors.blush.withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(10),
@@ -333,7 +357,7 @@ class _ItemRow extends StatelessWidget {
     // 食事セット効果や占い効果のように説明が続くものは、左右に分けず、続けて折り返す
     if (!CharacterTextView._count.hasMatch(rest)) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 1),
+        padding: const EdgeInsets.fromLTRB(CharacterTextView.inset, 1, 0, 1),
         child: Text.rich(
           TextSpan(
             style: CharacterTextView._valueStyle,
@@ -349,7 +373,7 @@ class _ItemRow extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.fromLTRB(CharacterTextView.inset, 3, 0, 3),
       child: Row(
         children: [
           Expanded(
@@ -375,6 +399,55 @@ class _ItemRow extends StatelessWidget {
   }
 }
 
+/// 1行にいくつも並ぶ【ラベル】値（能力値Bの「【生命】5【精神】5…」など）。
+/// 短いうちは等間隔の列にして上下の行とそろえ、長いものは詰めずに次の行へ送る。
+class _LabelColumns extends StatelessWidget {
+  const _LabelColumns(this.parts);
+
+  final List<(String, String)> parts;
+
+  static const double _gap = 12;
+
+  /// 広い画面で、列のあいだが空きすぎないようにする。
+  static const double _widest = 130;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(CharacterTextView.inset, 1, 0, 1),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final column = (box.maxWidth / parts.length).floorToDouble().clamp(
+          0.0,
+          _widest,
+        );
+        return Wrap(
+          children: [
+            for (final (label, value) in parts)
+              ConstrainedBox(
+                constraints: BoxConstraints(minWidth: column),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: _gap),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$label  ',
+                          style: CharacterTextView._labelStyle,
+                        ),
+                        TextSpan(text: value),
+                      ],
+                      style: CharacterTextView._valueStyle,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 /// 【ラベル】値 を行の中で色分けする。
 class _LabelLine extends StatelessWidget {
   const _LabelLine(this.line);
@@ -395,7 +468,7 @@ class _LabelLine extends StatelessWidget {
     }
     if (last < line.length) spans.add(TextSpan(text: line.substring(last)));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+      padding: const EdgeInsets.fromLTRB(CharacterTextView.inset, 1, 0, 1),
       child: Text.rich(
         TextSpan(style: CharacterTextView._valueStyle, children: spans),
       ),
