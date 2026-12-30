@@ -25,6 +25,7 @@ import '../session/app_session.dart';
 import '../utils/app_lifecycle.dart';
 import '../widgets/character/character_action_sheets.dart';
 import '../widgets/character/character_login_form.dart';
+import '../widgets/keyboard_space.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'page_fade.dart';
@@ -277,9 +278,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      // ホームは、キーボードが出ても背景と魔法陣を動かさない（ログインの欄は、ホームの側でキーボードを避ける）
-      resizeToAvoidBottomInset: _section != AppSection.home,
+    return KeyboardScaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
