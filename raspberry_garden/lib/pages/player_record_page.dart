@@ -14,8 +14,8 @@ import '../widgets/info_card.dart';
 import '../widgets/page_header.dart';
 
 /// 「プレイヤー記録」。ログイン中のキャラクターを登録しているプレイヤーの、名前・キャラクターの枠・プレイヤーアイテム。
-/// まだ登録していなければユーザー名を決め、空いている枠には前からのキャラクターを登録できる。
-/// プレイヤー名とキャラクター名は、名前の横の鉛筆からいつでも変えられる。
+/// まだ登録していなければユーザー名を決める。プレイヤー名は、名前の横の鉛筆からいつでも変えられる。
+/// キャラクターの枠でできるのは、前からのキャラクターを空いている枠に登録することと、その登録の解除だけ。
 class PlayerRecordPage extends StatefulWidget {
   const PlayerRecordPage({
     super.key,
@@ -156,31 +156,46 @@ class _PlayerRecordPageState extends State<PlayerRecordPage> {
     );
   }
 
-  /// プレイヤー名を変える。[character] を渡すと、そのキャラクターの名前を変える。
-  Future<void> _rename(String now, {String character = ''}) async {
-    final forCharacter = character.isNotEmpty;
+  /// プレイヤー名を変える。
+  Future<void> _rename(String now) async {
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameDialog(now: now, forCharacter: forCharacter),
+      builder: (_) => _RenameDialog(now: now),
     );
     if (name == null || !mounted) return;
     await _send(
-      forCharacter ? 'キャラクター名の変更' : 'プレイヤー名の変更',
+      'プレイヤー名の変更',
       () => widget.session.player.rename(
         appUserId: widget.session.userId,
         name: name,
-        character: character,
       ),
-      done: '「$now」の名前を「$name」に変えました。',
+      done: 'プレイヤー名を「$now」から「$name」に変えました。',
     );
   }
 
-  Widget _renameButton(String now, {String character = ''}) => IconButton(
-    tooltip: '「$now」の名前を変える',
-    visualDensity: VisualDensity.compact,
-    onPressed: _busy ? null : () => _rename(now, character: character),
-    icon: Icon(Icons.edit_rounded, size: 18, color: AppColors.raspberry),
-  );
+  /// 確かめてから、キャラクターの登録を解除する。
+  Future<void> _remove(PlayerRecord record, String character) async {
+    final ok = await confirmAction(
+      context,
+      title: '「$character」の登録を解除する',
+      body: [
+        '「${record.name}」の枠から外します。キャラクターのデータは消えません。',
+        'また登録するときは、そのキャラクターのパスワードが要ります（決めてある場合）。',
+        if (character == record.character)
+          '今ログインしているキャラクターです。解除すると、ほかの登録してあるキャラクターでログインするまで、「${record.name}」の記録は出ません。',
+      ].join('\n'),
+      action: '解除する',
+    );
+    if (!ok || !mounted) return;
+    await _send(
+      '登録の解除',
+      () => widget.session.player.removeCharacter(
+        appUserId: widget.session.userId,
+        character: character,
+      ),
+      done: '「$character」の登録を解除しました。',
+    );
+  }
 
   Future<void> _add() async {
     final character = _character.text.trim();
@@ -287,7 +302,16 @@ class _PlayerRecordPageState extends State<PlayerRecordPage> {
             Expanded(
               child: Text(record.name, style: _value.copyWith(fontSize: 18)),
             ),
-            _renameButton(record.name),
+            IconButton(
+              tooltip: 'プレイヤー名を変える',
+              visualDensity: VisualDensity.compact,
+              onPressed: _busy ? null : () => _rename(record.name),
+              icon: Icon(
+                Icons.edit_rounded,
+                size: 18,
+                color: AppColors.raspberry,
+              ),
+            ),
           ],
         ),
       ]);
@@ -324,10 +348,25 @@ class _PlayerRecordPageState extends State<PlayerRecordPage> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-            if (slot.character.isNotEmpty)
-              _renameButton(slot.character, character: slot.character),
+            if (slot.character.isNotEmpty) ...[
+              const SizedBox(width: 10),
+              Tooltip(
+                message: '「${slot.character}」の登録を解除する',
+                child: BattlePillButton(
+                  label: '解除',
+                  style: 'secondary',
+                  onTap: _busy || record.lastOne
+                      ? null
+                      : () => _remove(record, slot.character),
+                ),
+              ),
+            ],
           ],
         ),
+      ],
+      if (record.lastOne) ...[
+        const SizedBox(height: 10),
+        Text('登録が1人だけのあいだは、解除できません（この記録を開けなくなるため）。', style: sheetHint),
       ],
     ],
   );
@@ -341,29 +380,31 @@ class _PlayerRecordPageState extends State<PlayerRecordPage> {
             Text('${item.name}×${item.count}', style: _value),
       ]);
 
-  Widget _createCard(PlayerRecord record) =>
-      _card(Icons.history_edu_rounded, 'ユーザー名を決める', [
-        Text(
-          'あなたのユーザー名（プレイヤー名）を決めてください。「${record.character}」がキャラクター1になります。\n'
-          'アチーブメントとプレイヤーアイテムは、このユーザー名に記録します。名前は、あとからこの画面で変えられます。',
-          style: sheetHint,
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          key: const ValueKey('player-name'),
-          controller: _name,
-          enabled: !_busy,
-          maxLength: 50,
-          onSubmitted: (_) => _create(),
-          decoration: sheetField('ユーザー名').copyWith(counterText: ''),
-        ),
-        const SizedBox(height: 12),
-        BattlePillButton(
-          label: _busy ? '記録中…' : 'この名前に決める',
-          style: 'primary',
-          onTap: _busy ? null : _create,
-        ),
-      ]);
+  Widget _createCard(
+    PlayerRecord record,
+  ) => _card(Icons.history_edu_rounded, 'ユーザー名を決める', [
+    Text(
+      'あなたのユーザー名（プレイヤー名）を決めてください。「${record.character}」がキャラクター1になります。\n'
+      'アチーブメントとプレイヤーアイテムは、このユーザー名に記録します。名前は、あとからこの画面で変えられます。\n'
+      'もうユーザー名があるときは、そこに登録してあるキャラクターでログインしてから、「${record.character}」を登録してください。',
+      style: sheetHint,
+    ),
+    const SizedBox(height: 10),
+    TextField(
+      key: const ValueKey('player-name'),
+      controller: _name,
+      enabled: !_busy,
+      maxLength: 50,
+      onSubmitted: (_) => _create(),
+      decoration: sheetField('ユーザー名').copyWith(counterText: ''),
+    ),
+    const SizedBox(height: 12),
+    BattlePillButton(
+      label: _busy ? '記録中…' : 'この名前に決める',
+      style: 'primary',
+      onTap: _busy ? null : _create,
+    ),
+  ]);
 
   Widget _addCard() => _card(Icons.person_add_alt_1_rounded, 'キャラクターを登録する', [
     Text('前からいる自分のキャラクターを、空いている枠に登録できます。', style: sheetHint),
@@ -405,12 +446,11 @@ class _PlayerRecordPageState extends State<PlayerRecordPage> {
   ]);
 }
 
-/// 新しい名前を入れる窓。決めた名前を返して閉じる（やめたら null）。
+/// 新しいプレイヤー名を入れる窓。決めた名前を返して閉じる（やめたら null）。
 class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({required this.now, required this.forCharacter});
+  const _RenameDialog({required this.now});
 
   final String now;
-  final bool forCharacter;
 
   @override
   State<_RenameDialog> createState() => _RenameDialogState();
@@ -425,11 +465,10 @@ class _RenameDialogState extends State<_RenameDialog> {
     super.dispose();
   }
 
-  /// 決められる名前（空・今と同じ・キャラクター名に空白があるときは null）。
+  /// 決められる名前（空と、今と同じ名前のときは null）。
   String? get _next {
     final name = _name.text.trim();
-    if (name.isEmpty || name == widget.now) return null;
-    return widget.forCharacter && name.contains(RegExp(r'\s')) ? null : name;
+    return name.isEmpty || name == widget.now ? null : name;
   }
 
   void _submit() {
@@ -439,19 +478,13 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     icon: Icon(Icons.edit_rounded, color: AppColors.raspberry, size: 32),
-    title: Text(widget.forCharacter ? 'キャラクター名を変える' : 'プレイヤー名を変える'),
+    title: const Text('プレイヤー名を変える'),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.forCharacter
-                ? '50文字まで・空白は使えません。次からのログインには、新しい名前を使います。'
-                      '戦闘中やパーティーに参加しているあいだは変えられません。'
-                : '50文字まで。アチーブメントとプレイヤーアイテムは、そのまま引き継がれます。',
-            style: sheetHint,
-          ),
+          Text('50文字まで。アチーブメントとプレイヤーアイテムは、そのまま引き継がれます。', style: sheetHint),
           const SizedBox(height: 10),
           TextField(
             key: const ValueKey('rename-name'),

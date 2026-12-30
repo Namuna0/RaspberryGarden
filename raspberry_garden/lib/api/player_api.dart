@@ -25,21 +25,31 @@ class PlayerApi {
         as Map<String, dynamic>,
   );
 
-  /// 名前を変える。[character] を渡すとそのキャラクターの名前、渡さなければプレイヤー名。
+  /// プレイヤー名を変える。
   Future<PlayerRecord> rename({
     required String appUserId,
     required String name,
-    String character = '',
   }) async => PlayerRecord.fromJson(
     await _api.post('/api/player/rename', {
           'appUserId': appUserId,
           'name': name,
-          if (character.isNotEmpty) 'character': character,
         })
         as Map<String, dynamic>,
   );
 
-  /// 前からいる自分のキャラクターを追加する。パスワードのあるキャラクターは [password] が要る
+  /// キャラクターの登録を解除する（枠が空くだけで、キャラクターのデータは変わらない）。
+  Future<PlayerRecord> removeCharacter({
+    required String appUserId,
+    required String character,
+  }) async => PlayerRecord.fromJson(
+    await _api.post('/api/player/character/remove', {
+          'appUserId': appUserId,
+          'character': character,
+        })
+        as Map<String, dynamic>,
+  );
+
+  /// 前からいる自分のキャラクターを登録する。パスワードのあるキャラクターは [password] が要る
   /// （無ければ ApiException の data に passwordRequired: true）。
   Future<PlayerRecord> addCharacter({
     required String appUserId,
