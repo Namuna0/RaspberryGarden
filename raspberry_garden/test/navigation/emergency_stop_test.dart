@@ -125,7 +125,7 @@ void main() {
     // やめれば、何も送らず、画面もそのまま
     await _press(tester);
     expect(find.text('緊急停止しますか？'), findsOneWidget);
-    expect(find.textContaining('途中まで振った進行ロール'), findsOneWidget);
+    expect(find.textContaining('途中の進行ロール（最後の戦闘を止めたときも'), findsOneWidget);
     expect(find.textContaining('所持品、所持金、現在地'), findsOneWidget);
     // 画面に出ているほかの方の戦闘を終わらせるのは、バトルの画面で押したときだけ
     expect(find.textContaining('この画面に出ている戦闘'), findsNothing);

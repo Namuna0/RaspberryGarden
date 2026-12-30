@@ -118,11 +118,11 @@ class _EmergencyStopDialogState extends State<_EmergencyStopDialog> {
           ? 'この画面に出ている戦闘と探索（ほかの方の戦闘でも終わります）'
           : '参加している戦闘と探索（いっしょにいる方の戦闘も終わります）',
     ),
-    const _Line('途中まで振った進行ロール（次は1回目から振ります）'),
+    const _Line('途中の進行ロール（最後の戦闘を止めたときも、次は1回目から振ります）'),
     const _Line('途中の宣言と、パーティーへの参加'),
     const _Heading('残るもの'),
     const _Line('今のHPなどの値、所持品、所持金、現在地'),
-    const _Line('達成した進行ロールと、まだ記録していない入手'),
+    const _Line('終えた進行ロールと、まだ記録していない入手'),
     const SizedBox(height: 10),
     Text(
       'バトルの画面で始めた試しの戦闘は、HPや所持品を戦闘前に戻します。',
