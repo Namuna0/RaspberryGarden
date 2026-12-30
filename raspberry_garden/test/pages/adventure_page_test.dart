@@ -308,6 +308,15 @@ Future<void> _settle(WidgetTester tester, [int steps = 50]) async {
   }
 }
 
+/// 「宣言できること」の入口（スキルを宣言など）を押して、一覧の窓を開く。
+Future<void> _openList(WidgetTester tester, String title) async {
+  final entry = find.text(title);
+  await tester.scrollUntilVisible(entry, 200);
+  await tester.pump();
+  await tester.tap(entry);
+  await _settle(tester, 10);
+}
+
 void main() {
   testWidgets('町のエリアの名前・地方・町の印・説明・施設を出す', (tester) async {
     final server = _Server();
@@ -427,14 +436,21 @@ void main() {
     expect(top('宣言できること'), greaterThan(top('酒場宿')));
     expect(top('パーティー'), greaterThan(top('宣言できること')));
 
-    // 施設のボタンで扱う宿泊・お買い物は、宣言できることには出さない（スキルだけ）
-    final skill = find.text('《ヒール》');
-    await tester.scrollUntilVisible(skill, 200);
-    await tester.pump();
+    // 施設のボタンで扱う宿泊・お買い物は、宣言できることには出さない
     expect(find.text('酒場宿に泊まる'), findsNothing);
     expect(find.text('ポーション×1'), findsNothing);
+    // スキルは数が多いので、入口だけを出し、押すと戦闘と同じ窓の一覧から選ぶ。使えるものが無い種類は押せない
+    expect(find.text('《ヒール》'), findsNothing);
+    expect(find.text('使えるスキル：1'), findsOneWidget);
+    expect(find.text('今使えるアイテムはありません'), findsOneWidget);
+    await tester.tap(find.text('アイテムを宣言'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    await _openList(tester, 'スキルを宣言');
+    expect(find.text('ゾルファ\n>> 使用するスキルを選択してください。'), findsOneWidget);
+    expect(server.sent, isEmpty);
 
-    await tester.tap(skill);
+    await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
     // 宣言の確認は窓で開く
@@ -468,16 +484,19 @@ void main() {
     );
     await _settle(tester, 10);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     // 以前は送ってから 0.25 秒待って読み直していた。今は返事のすぐ後に読み直す
     await _settle(tester, 4);
     expect(_card('《ヒール》を宣言します。'), findsOneWidget);
 
     await tester.tap(find.text('宣言'));
-    await _settle(tester, 4);
+    await _settle(tester, 6);
     expect(server.sent, ['?dec 《ヒール》', '?y']);
     expect(find.byType(BottomSheet), findsNothing);
     // 結果が見えたら、続けて次の宣言を送れる（以前は 1.75 秒のあいだ送れなかった）
+    await tester.tap(find.text('スキルを宣言'));
+    await _settle(tester, 8);
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester, 4);
     expect(server.sent, ['?dec 《ヒール》', '?y', '?dec 《ヒール》']);
@@ -602,12 +621,20 @@ void main() {
     await tester.pump();
     await tester.tap(well.first);
     await _settle(tester, 10);
-    // 続ける回数を選ぶ窓にも、今の所持金を出す
-    expect(_card(held), findsOneWidget);
+    // 回数を先に聞かず、まず宣言の内容を1回分の予定で出す。回数はその窓の中で選び、予定の数を選んだ回数分に直す
+    expect(server.declares.last.containsKey('times'), isFalse);
+    expect(_card('戦士：$gather\n${counts(null)}'), findsOneWidget);
+    expect(find.text('続けて採取する回数（今日の残り5/5回）'), findsOneWidget);
     await tester.tap(find.text('3回'));
     await _settle(tester, 10);
     expect(server.declares.last['times'], 3);
-    expect(_card('戦士：$gather\n${counts(3)}\n採取する回数：3回'), findsOneWidget);
+    expect(_card('戦士：$gather\n${counts(3)}'), findsOneWidget);
+    // 1回に戻すと、予定の数も戻る
+    await tester.tap(find.text('1回'));
+    await _settle(tester, 10);
+    expect(server.declares.last['times'], 1);
+    await tester.tap(find.text('3回'));
+    await _settle(tester, 10);
     server.declares.clear();
     await tester.tap(find.text('宣言'));
     await _settle(tester, 40);
@@ -620,6 +647,7 @@ void main() {
     await _settle(tester, 20);
     expect(server.declares.single['preview'], isTrue);
     expect(_card('戦士：$gather\n${counts(null)}'), findsOneWidget);
+    expect(find.textContaining('続けて採取する回数'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -744,10 +772,19 @@ void main() {
     );
     await _settle(tester, 10);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester, 10);
     // 対象は Bot の案内と同じ窓・同じ文面で選ぶ
-    expect(find.text('>> 対象を選択してください。'), findsOneWidget);
+    expect(find.text('《ヒール》\n>> 対象を選択してください。'), findsOneWidget);
+    // 取消すと、戦闘と同じくスキルの一覧に戻る（窓は開いたまま）。何も送らない
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(find.textContaining('使用するスキルを選択してください'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(server.declares, isEmpty);
+    await tester.tap(find.text('《ヒール》'));
+    await _settle(tester, 10);
     await tester.tap(find.text('ミナ'));
     await _settle(tester, 10);
     expect(find.textContaining('対象：ミナ'), findsOneWidget);
@@ -755,7 +792,7 @@ void main() {
     await _settle(tester, 10);
     expect(server.declares.single['targets'], ['ミナ']);
     // 対象で変わる使用方法は、サーバーに聞かれてから選ぶ
-    expect(find.text('>> 使用方法を選択してください。'), findsOneWidget);
+    expect(find.text('《ヒール》\n>> 使用方法を選択してください。'), findsOneWidget);
     await tester.tap(find.text('ミナ, 素手'));
     await _settle(tester, 10);
     expect(server.declares.length, 2);
@@ -796,6 +833,14 @@ void main() {
           'effect': '経験値+7, 決意+7',
           'reason': '合計グレードが足りません。',
         },
+        {
+          'label': '食事・酒場宿・海風酒場の定番ディナー',
+          'facility': '酒場宿',
+          'name': '海風酒場の定番ディナー',
+          'requirement': '〈NPCメインディッシュ〉+〈NPC飲み物〉、6ジルダから',
+          'effect': '経験値+2, 決意+2',
+          'reason': '',
+        },
       ];
     Map<String, Object?> dish(String category, List<String> names) => {
       'status': 'need',
@@ -829,10 +874,11 @@ void main() {
     );
     await _settle(tester, 10);
 
-    // 一覧には入口だけを出し、セット効果の1つずつは並べない
+    // 一覧には入口だけを出し、セット効果の1つずつは並べない。施設の食事のものは、ここには出さない
     expect(find.text(label), findsNothing);
-    await tester.tap(find.text('セット効果'));
+    await tester.tap(find.text('セット効果').last);
     await _settle(tester, 10);
+    expect(find.text('《海風酒場の定番ディナー》'), findsNothing);
     expect(find.text('《質素な食事》'), findsOneWidget);
     expect(find.textContaining('経験値+7, 決意+7'), findsOneWidget);
     expect(find.text('合計グレードが足りません。'), findsOneWidget);
@@ -859,6 +905,118 @@ void main() {
     expect(declared.single['dishes'], ['メインディッシュ・鹿のソテー☆4', '飲み物・みかんジュース☆3']);
     expect(find.textContaining('食事セット効果《質素な食事》'), findsWidgets);
     expect(server.sent, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('食事のできる施設には「セット効果」を出し、その施設の食事のセット効果を先に並べる', (tester) async {
+    const label = '食事・酒場宿・海風酒場の定番ディナー';
+    Map<String, Object?> set(String label, String name, String facility) => {
+      'label': label,
+      'facility': facility,
+      'name': name,
+      'requirement': '〈飲み物〉',
+      'effect': '経験値+2, 決意+2',
+      'reason': '',
+    };
+    final server = _Server()
+      ..choices = [_oneShot(label, preview: 'ゾルファ：$label')]
+      ..foodSets = [
+        set('食事セット効果・質素な食事', '質素な食事', ''),
+        set(label, '海風酒場の定番ディナー', '酒場宿'),
+        set('食事・別の店・昼の膳', '昼の膳', '別の店'),
+      ];
+    (server.adventure['area']! as Map)['facilities'] = [
+      {
+        'name': '酒場宿',
+        'actions': ['宿泊', '食事'],
+        'details': [
+          {'name': '食事', 'kind': 'meal', 'text': ''},
+        ],
+      },
+      {
+        'name': '市場',
+        'actions': ['購入'],
+      },
+    ];
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 食事のできる施設（1つ）と、宣言できることの枠（1つ）
+    expect(find.text('セット効果'), findsNWidgets(2));
+    await tester.tap(find.text('セット効果').first);
+    await _settle(tester, 10);
+    final own = find.text('《海風酒場の定番ディナー》');
+    expect(own, findsOneWidget);
+    expect(
+      tester.getTopLeft(own).dy,
+      lessThan(tester.getTopLeft(find.text('《質素な食事》')).dy),
+    );
+    expect(find.text('《昼の膳》'), findsNothing);
+    await tester.tap(own);
+    await _settle(tester, 10);
+    expect(_card('ゾルファ：$label'), findsOneWidget);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares.single['label'], label);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('選べる食事のセット効果が1つも無ければ、「セット効果」は押せない', (tester) async {
+    Map<String, Object?> set(String name, String facility, String reason) => {
+      'label': '食事・$name',
+      'facility': facility,
+      'name': name,
+      'requirement': '〈飲み物〉',
+      'effect': '経験値+2',
+      'reason': reason,
+    };
+    final server = _Server()
+      ..foodSets = [
+        set('質素な食事', '', '所持品に〈飲み物〉がありません。'),
+        set('豪華な食事', '', '所持品に〈メインディッシュ〉がありません。'),
+        set('定番ディナー', '酒場宿', 'ジルダが足りません。'),
+        set('昼の膳', '別の店', ''),
+      ];
+    Map<String, Object?> eatery(String name) => {
+      'name': name,
+      'actions': ['食事'],
+      'details': [
+        {'name': '食事', 'kind': 'meal', 'text': ''},
+      ],
+    };
+    (server.adventure['area']! as Map)['facilities'] = [
+      eatery('酒場宿'),
+      eatery('別の店'),
+    ];
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+
+    // 酒場宿・別の店・宣言できることの枠。選べるもののある「別の店」だけが開く
+    expect(find.text('セット効果'), findsNWidgets(3));
+    expect(find.text('今選べるセット効果はありません'), findsOneWidget);
+    for (final blocked in [
+      find.text('セット効果').first,
+      find.byKey(const ValueKey('food-sets')),
+    ]) {
+      await tester.tap(blocked);
+      await _settle(tester, 10);
+      expect(find.textContaining('決まった種類の食べ物を'), findsNothing);
+    }
+    await tester.tap(find.text('セット効果').at(1));
+    await _settle(tester, 10);
+    expect(find.text('《昼の膳》'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -934,29 +1092,43 @@ void main() {
     );
     await _settle(tester, 10);
 
-    // 持っているアイテムは「アイテム」、製作は「レシピ」にレシピ書ごとに並ぶ（もとの《調理》は並べない）
-    expect(find.text('アイテム'), findsOneWidget);
-    expect(find.text('レシピ'), findsOneWidget);
+    // 持っているアイテムは「アイテムを宣言」、製作は「レシピを宣言」にレシピ書ごとに並ぶ（もとの《調理》は並べない）
+    expect(find.text('使えるスキル：1'), findsOneWidget);
+    expect(find.text('使えるアイテム：1'), findsOneWidget);
+    expect(find.text('使えるレシピ書：2'), findsOneWidget);
+    await _openList(tester, 'アイテムを宣言');
+    expect(find.textContaining('使用するアイテムを選択してください'), findsOneWidget);
+    expect(find.text('《ポーション》'), findsOneWidget);
+    expect(find.text('《ヒール》'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await _settle(tester, 10);
+    expect(find.byType(BottomSheet), findsNothing);
+    await _openList(tester, 'レシピを宣言');
     expect(find.text('《調理》'), findsNothing);
     expect(find.text('《牧場生活のレシピ書》'), findsOneWidget);
 
     await tester.tap(find.text('《$bread》'));
     await _settle(tester, 10);
     // レシピ書を開くと、その内容が並ぶ
-    expect(find.text('>> 《$bread》の内容を選択してください。'), findsOneWidget);
+    expect(find.text('《調理》\n>> 《$bread》の内容を選択してください。'), findsOneWidget);
     await tester.tap(find.text('丸パン'));
     await _settle(tester, 10);
-    expect(find.text('>> 使用する素材を選択してください。'), findsOneWidget);
+    // 素材を選ぶあいだも、何を作るのかを出す
+    expect(
+      find.text('《調理》\nレシピ：《$bread》丸パン\n>> 使用する素材を選択してください。'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('綺麗な水'));
     await _settle(tester, 10);
-    // 採取と同じく、続けて製作する回数を選ぶ
-    expect(find.textContaining('続けて製作する回数を選択してください'), findsOneWidget);
+    // 採取と同じく、続けて製作する回数は、作るものの確認の窓の中で選ぶ
+    expect(find.text('レシピを宣言します：丸パン'), findsOneWidget);
+    expect(find.textContaining('消費：小麦粉×1、綺麗な水×1'), findsOneWidget);
+    expect(find.textContaining('続けて製作する回数'), findsOneWidget);
     await tester.tap(find.text('2回'));
     await _settle(tester, 10);
     // ここまでは確認の文章を聞いているだけで、まだ宣言していない
     expect(server.declares.every((d) => d['preview'] == true), isTrue);
     expect(find.textContaining('消費：小麦粉×1、綺麗な水×1'), findsOneWidget);
-    expect(find.textContaining('製作する回数：2回'), findsOneWidget);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     final declared = [
@@ -987,6 +1159,7 @@ void main() {
     );
     await _settle(tester, 10);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ポーション調合》'));
     await _settle(tester, 10);
     expect(server.declares, isEmpty);
@@ -1041,6 +1214,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.textContaining('前の結果'), findsNothing);
 
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ポーション調合》'));
     await _settle(tester);
     await tester.tap(find.text('宣言'));
@@ -1083,9 +1257,6 @@ void main() {
     await _settle(tester, 10);
 
     await tester.tap(find.text('浜辺の貝殻'));
-    await _settle(tester, 10);
-    // 採取は、まず続けて採取する回数を選ぶ
-    await tester.tap(find.text('1回'));
     await _settle(tester, 10);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
@@ -1161,14 +1332,16 @@ void main() {
 
     await tester.tap(find.text('浜辺の貝殻'));
     await _settle(tester, 10);
-    // 選べるのは今日の残り回数まで
-    expect(find.textContaining('今日の残り3/5回'), findsOneWidget);
+    // まず何の宣言かを、スキルの詳細と同じ囲みで出し、回数はその窓の中で選ぶ。選べるのは今日の残り回数まで
+    expect(_card('ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉'), findsOneWidget);
+    expect(find.text('続けて採取する回数（今日の残り3/5回）'), findsOneWidget);
     expect(find.text('3回'), findsOneWidget);
     expect(find.text('4回'), findsNothing);
     await tester.tap(find.text('3回'));
     await _settle(tester, 10);
-    // 宣言の確認は、スキルの詳細と同じ囲みで出し、選んだ回数も添える
-    expect(_card('ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉\n採取する回数：3回'), findsOneWidget);
+    // 回数を選んでも、宣言の内容は出したまま
+    expect(_card('ゾルファ：《浜辺の貝殻》\n【判定】〈知覚〉'), findsOneWidget);
+    expect(server.declares, isEmpty);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 40);
     // 確認は1回だけで続けて宣言し、使い切ったところで止める
@@ -1210,9 +1383,6 @@ void main() {
     await _settle(tester, 10);
 
     await tester.tap(find.text('浜辺の小石'));
-    await _settle(tester, 10);
-    // 採取は、まず続けて採取する回数を選ぶ
-    await tester.tap(find.text('1回'));
     await _settle(tester, 10);
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
@@ -1395,10 +1565,8 @@ void main() {
     );
     await _settle(tester, 10);
 
-    final skill = find.text('《ヒール》');
-    await tester.scrollUntilVisible(skill, 200);
-    await tester.pump();
-    await tester.tap(skill);
+    await _openList(tester, 'スキルを宣言');
+    await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(find.textContaining('GMまたはエリア指定の目標値を入力してください。'), findsOneWidget);
     // 選択肢もボタンも無い案内でも、入力欄と「取消」が出る（止まらない）。
@@ -1523,8 +1691,7 @@ void main() {
     expect(find.byType(BattlePage), findsNothing);
     expect(server.battleQueries, isEmpty);
     expect(server.choiceReads, greaterThan(0));
-    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
-    await tester.pump();
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
@@ -1594,12 +1761,12 @@ void main() {
     );
     await _settle(tester, 10);
 
-    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
-    await tester.pump();
+    await _openList(tester, 'スキルを宣言');
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester);
     expect(server.sent, ['?dec 《ヒール》']);
     expect(find.byType(BattlePage), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('スライム'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
@@ -1685,6 +1852,8 @@ void main() {
           service: 'questDeliver',
           quest: '良依頼',
         ),
+        // 放棄は活動の画面から行うので、ここには出さない
+        _oneShot('クエスト放棄・やめる依頼', service: 'questAbandon', quest: 'やめる依頼'),
       ]
       ..unavailable = {'クエスト納品・別の依頼': '納品するものが足りません。'};
     server.onDeclare = (body) {
@@ -1713,6 +1882,8 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('納品するものが足りません。'), 200);
     expect(find.text('別の依頼'), findsOneWidget);
+    expect(find.textContaining('やめる依頼', skipOffstage: false), findsNothing);
+    expect(find.textContaining('クエスト放棄', skipOffstage: false), findsNothing);
     await tester.ensureVisible(find.text('良依頼'));
     await tester.pump();
     await tester.tap(find.text('良依頼'));
@@ -1827,7 +1998,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('クエストの受注は、まとめて受注する数を先に聞く', (tester) async {
+  testWidgets('クエストの受注は、まとめて受注する数を、宣言の確認の窓の中で選ぶ', (tester) async {
     const label = 'クエスト受注・蔓に覆われた家・良依頼';
     final server = _Server();
     server.adventure = {
@@ -1863,14 +2034,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('クエスト受注'));
     await _settle(tester, 20);
-    // 今受注できる数（サーバーが返した数）までを選ぶ
-    expect(find.textContaining('《良依頼》を受注する数を選択してください。'), findsOneWidget);
+    // 先に数は聞かず、何の宣言かを見せて、今受注できる数（サーバーが返した数）までを窓の中で選ぶ
+    expect(_card('【依頼内容】5個の納品'), findsOneWidget);
+    expect(find.text('行動を宣言します'), findsOneWidget);
+    expect(find.textContaining('受注する数（達成は1個ずつです'), findsOneWidget);
     expect(find.text('1個'), findsOneWidget);
     expect(find.text('3個'), findsNothing);
     await tester.tap(find.text('2個'));
     await _settle(tester, 20);
-    expect(_card('【依頼内容】5個の納品\n受注する数：2個'), findsOneWidget);
-    expect(find.text('行動を宣言します'), findsOneWidget);
+    expect(_card('【依頼内容】5個の納品'), findsOneWidget);
+    expect(server.declares, isEmpty);
     await tester.tap(find.text('宣言').last);
     await _settle(tester, 20);
     expect(server.declares.single['quantity'], 2);
@@ -1933,7 +2106,7 @@ void main() {
     await tester.tap(find.text('寄付'));
     await _settle(tester, 20);
     expect(_card(full), findsOneWidget);
-    expect(find.text('>> $title'), findsOneWidget);
+    expect(find.text('クエスト納品・寄付\n>> $title'), findsOneWidget);
     await tester.tap(find.text('パン（☆3・残り2個）'));
     await _settle(tester, 20);
     expect(_card(full), findsOneWidget);
@@ -1943,18 +2116,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('今は納品できないクエストも、全文を窓で読める', (tester) async {
-    const label = 'クエスト納品・薬草狩り';
-    const reason = '納品するものが足りません。\n【今持っている数】《薬草》×1（所有品・必要な数は3）';
+  testWidgets('まだ報酬を受け取れないクエストも、全文を窓で読める', (tester) async {
+    const label = 'クエスト達成・スライム退治';
+    const reason = 'まだ達成していません。\n《スライム》の撃破 1/2\n報酬を受け取る場所：「村」か「町」';
     final server = _Server()
       ..unavailable = {label: reason, 'クエスト納品・古い依頼': '達成できません。'}
-      ..unavailableDetails = {label: '【納品クエスト】薬草狩り'};
+      ..unavailableDetails = {label: '【討伐クエスト】スライム退治'};
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
     );
     await _settle(tester, 10);
     await tester.scrollUntilVisible(find.text(reason), 200);
     await tester.pump();
+    expect(find.text('まだ報酬を受け取れないクエスト'), findsOneWidget);
+    expect(find.text('スライム退治'), findsOneWidget);
     // 全文の届いていないものには、ボタンを出さない
     expect(find.text('クエストの全文を見る'), findsOneWidget);
     await tester.ensureVisible(find.text('クエストの全文を見る'));
@@ -1962,7 +2137,7 @@ void main() {
     await tester.tap(find.text('クエストの全文を見る'));
     await _settle(tester, 20);
     expect(find.text('今は宣言できません'), findsOneWidget);
-    expect(_card('【納品クエスト】薬草狩り'), findsOneWidget);
+    expect(_card('【討伐クエスト】スライム退治'), findsOneWidget);
     await tester.tap(find.text('閉じる').last);
     await _settle(tester, 20);
     expect(find.text('今は宣言できません'), findsNothing);
@@ -2000,7 +2175,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、回数を聞いてから、今の数と予定の数を見せてまとめて交換する', (
+  testWidgets('施設の「交換」は、適用レートと選べない理由を出し、今の数と予定の数を見ながら、窓の中で回数を決めてまとめて交換する', (
     tester,
   ) async {
     const label = '交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）';
@@ -2011,8 +2186,11 @@ void main() {
       'basis': '【宣言条件】自身の種族が〈魔法生物〉であること\n【自身の種族】エルフ〈魔法生物〉',
     };
     const held = '【今持っている数】\n《フィファナ霊貨》7（所有品）\n【所持金】432ジルダ';
+    const first =
+        '戦士：交換・港・ジルダ銅貨×2（《フィファナ霊貨》×3）\n【今持っている数 → 予定の数】\n《フィファナ霊貨》7 → 4（所有品）\n【所持金】432ジルダ → 434ジルダ';
     const confirm =
         '戦士：交換・港・ジルダ銅貨×4（《フィファナ霊貨》×6）\n【今持っている数 → 予定の数】\n《フィファナ霊貨》7 → 1（所有品）\n【所持金】432ジルダ → 436ジルダ';
+    const short = '所有品の《フィファナ霊貨》が足りません（36枚必要・所有7枚）。';
     final rateText = '【適用レート】\n${rate['row']}\n${rate['basis']}';
     final applied = _card(rateText);
     final server = _Server()
@@ -2020,7 +2198,11 @@ void main() {
       ..unavailable = {other: reason}
       ..unavailableRates = {other: rate}
       ..onDeclare = (body) => body['preview'] == true
-          ? {'status': 'confirm', 'message': confirm}
+          ? switch (body['quantity']) {
+              null || 1 => {'status': 'confirm', 'message': first},
+              2 => {'status': 'confirm', 'message': confirm},
+              _ => {'status': 'error', 'message': short},
+            }
           : {
               'status': 'done',
               'log': ['4ジルダ獲得'],
@@ -2060,19 +2242,38 @@ void main() {
 
     await tester.tap(inSheet('ジルダ銅貨×2'));
     await _settle(tester, 10);
-    expect(find.textContaining('交換する回数を入力してください'), findsOneWidget);
-    expect(_card('$rateText\n$held'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, '2');
-    await tester.testTextInput.receiveAction(TextInputAction.send);
-    await _settle(tester, 10);
+    // 先に回数は聞かず、1回分の確認を出す
     expect(find.text('交換します'), findsOneWidget);
-    // 今持っている数と予定の数は、選んだ回数でサーバーが数えたものを出す
     expect(server.declares.single['preview'], isTrue);
-    expect(server.declares.single['quantity'], 2);
-    expect(_card('$confirm\n交換する回数：2'), findsOneWidget);
+    expect(server.declares.single.containsKey('quantity'), isFalse);
+    expect(_card(first), findsOneWidget);
+    expect(find.text('交換する回数（1〜99）'), findsOneWidget);
+
+    // 続けて押しても、手が止まってから1回だけ数え直す。足りなければ、理由を出して前の回数に戻す
+    await tester.tap(find.text('+10'));
+    await tester.tap(find.text('+1'));
+    await tester.pump();
+    expect(find.widgetWithText(TextField, '12'), findsOneWidget);
+    // 予定の数が選んだ回数のものになるまで、宣言は押せない
     await tester.tap(find.text('宣言'));
     await _settle(tester, 10);
     expect(server.declares, hasLength(2));
+    expect(server.declares.last['quantity'], 12);
+    expect(server.declares.last['preview'], isTrue);
+    expect(find.text('12回にはできません。$short'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '1'), findsOneWidget);
+    expect(_card(first), findsOneWidget);
+
+    // 数字の入力でも決められる。今持っている数と予定の数は、選んだ回数でサーバーが数えたものを出す
+    await tester.enterText(find.byType(TextField).last, '2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _settle(tester, 10);
+    expect(server.declares, hasLength(3));
+    expect(_card(confirm), findsOneWidget);
+    expect(find.textContaining('にはできません'), findsNothing);
+    await tester.tap(find.text('宣言'));
+    await _settle(tester, 10);
+    expect(server.declares, hasLength(4));
     expect(server.declares.last['label'], label);
     expect(server.declares.last['quantity'], 2);
     expect(server.declares.last.containsKey('preview'), isFalse);
@@ -2163,7 +2364,7 @@ void main() {
     await tester.tap(toggle);
     await _settle(tester);
     expect(find.text('共通商店を閉じる'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('《ヒール》'), 200);
+    await tester.scrollUntilVisible(find.text('スキルを宣言'), 200);
     expect(find.text('ダガー×1'), findsNothing);
 
     // 施設のまとまりの「購入」からも、その店の品を窓で選べる
@@ -2299,6 +2500,8 @@ void main() {
 
     final button = find.text('行き先');
     await tester.scrollUntilVisible(button, 200);
+    // 開いた窓で移動を宣言できるので、ほかの宣言と同じ見た目にする
+    expect(find.byTooltip('行き先を宣言する'), findsOneWidget);
     await tester.tap(button);
     await _settle(tester, 10);
     expect(find.text('ルケルケ島：8ジルダ'), findsOneWidget);

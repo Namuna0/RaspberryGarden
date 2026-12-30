@@ -26,6 +26,9 @@ void main() {
       expect(s.menuSection, AppSection.status);
       expect(AppSection.menu.contains(s), s == AppSection.status);
     }
+    // スキル習得は、切り替えには並べず、ステータスから開く
+    expect(AppSection.skillLearning.menuSection, AppSection.status);
+    expect(AppSection.menu, isNot(contains(AppSection.skillLearning)));
     expect(AppSection.farm.menuSection, AppSection.farm);
   });
 

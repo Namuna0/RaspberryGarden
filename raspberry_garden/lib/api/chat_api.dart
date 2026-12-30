@@ -20,6 +20,6 @@ class ChatApi {
 
   /// アプリの利用者として発言する。コマンド（?s 1 など）も同じ経路で送る。
   Future<void> send({required String message, required String appUserId}) async {
-    await _api.post('/api/discord/send', {'message': message, 'appUserId': appUserId});
+    await _api.post('/api/discord/send', {'message': message, 'appUserId': appUserId}, switchesCharacter: isLoginCommand(message));
   }
 }

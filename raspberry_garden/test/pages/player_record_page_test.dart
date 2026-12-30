@@ -128,7 +128,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('鉛筆から、キャラクター名とプレイヤー名を変えられる', (tester) async {
+  testWidgets('変えられる名前は、プレイヤー名だけ', (tester) async {
     final sent = <Object?>[];
     var record = _record([('ルミネギリア', ''), ('ユリアン', ''), ('', '')]);
     await tester.pumpWidget(
@@ -137,62 +137,123 @@ void main() {
         expect(req.url.path, '/api/player/rename');
         final body = jsonDecode(req.body) as Map<String, dynamic>;
         sent.add(body);
-        if (body['name'] == 'ルミネ') {
-          return _json({'message': '「ルミネ」というキャラクターはもういます。'}, 422);
+        if (body['name'] == 'ほかの人') {
+          return _json({'message': '「ほかの人」というユーザー名はもう使われています。'}, 422);
         }
-        record = body['character'] == null
-            ? {...record, 'name': body['name'] as String}
-            : _record([('ルミネギリア', ''), ('ユリア', ''), ('', '')]);
+        record = {...record, 'name': body['name'] as String};
         return _json(record);
       }),
     );
     await tester.pumpAndSettle();
-    // 空きの枠には出さない（プレイヤー名と、キャラクター2人）
-    expect(find.byIcon(Icons.edit_rounded), findsNWidgets(3));
+    // キャラクターの枠には、名前を変える鉛筆を出さない
+    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
 
-    Future<void> rename(String now, String next) async {
-      await tester.tap(find.byTooltip('「$now」の名前を変える'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const ValueKey('rename-name')), next);
-      await tester.pump();
-      await tester.tap(find.text('変える'));
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> close(String button) async {
+    Future<void> press(String button) async {
       await tester.tap(find.text(button));
       await tester.pumpAndSettle();
     }
 
-    // 今と同じ・空・空白入りのキャラクター名は送らない
-    for (final bad in ['ユリアン', ' ', 'ユリ アン']) {
-      await rename('ユリアン', bad);
-      expect(find.text('キャラクター名を変える'), findsOneWidget, reason: bad);
-      await close('やめる');
+    Future<void> rename(String next) async {
+      await tester.tap(find.byTooltip('プレイヤー名を変える'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('rename-name')), next);
+      await tester.pump();
+      await press('変える');
+    }
+
+    // 今と同じ・空の名前は送らない
+    for (final bad in ['Lack Black', ' ']) {
+      await rename(bad);
+      expect(find.text('プレイヤー名を変える'), findsOneWidget, reason: bad);
+      await press('やめる');
     }
     expect(sent, isEmpty);
 
-    await rename('ユリアン', ' ユリア ');
-    expect(find.text('「ユリアン」の名前を「ユリア」に変えました。'), findsOneWidget);
-    await close('閉じる');
-    expect(find.text('ユリア'), findsOneWidget);
-    expect(find.text('ユリアン'), findsNothing);
-
-    await rename('Lack Black', 'White Lack');
-    expect(find.text('プレイヤー名の変更：できました'), findsOneWidget);
-    await close('閉じる');
+    await rename(' White Lack ');
+    expect(
+      find.text('プレイヤー名を「Lack Black」から「White Lack」に変えました。'),
+      findsOneWidget,
+    );
+    await press('閉じる');
     expect(find.text('White Lack'), findsOneWidget);
 
     // 断られたら理由を見せて、名前はそのまま
-    await rename('ルミネギリア', 'ルミネ');
-    expect(find.text('「ルミネ」というキャラクターはもういます。'), findsOneWidget);
-    await close('閉じる');
-    expect(find.text('ルミネギリア'), findsOneWidget);
-
+    await rename('ほかの人');
+    expect(find.text('「ほかの人」というユーザー名はもう使われています。'), findsOneWidget);
+    await press('閉じる');
+    expect(find.text('White Lack'), findsOneWidget);
     expect(sent, [
-      {'appUserId': 'U1', 'name': 'ユリア', 'character': 'ユリアン'},
       {'appUserId': 'U1', 'name': 'White Lack'},
-      {'appUserId': 'U1', 'name': 'ルミネ', 'character': 'ルミネギリア'},
+      {'appUserId': 'U1', 'name': 'ほかの人'},
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('登録してあるキャラクターは、確かめてから解除できる。最後の1人は解除できない', (tester) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <Object?>[];
+    var slots = [('ルミネギリア', ''), ('ユリアン', ''), ('ヴィーチェ', '')];
+    await tester.pumpWidget(
+      _page((req) {
+        if (req.method == 'GET') return _json(_record(slots));
+        expect(req.url.path, '/api/player/character/remove');
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        sent.add(body);
+        slots = [
+          for (final (name, ticket) in slots)
+            (name == body['character'] ? '' : name, ticket),
+        ];
+        return _json(_record(slots));
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('解除'), findsNWidgets(3));
+    // 空きが無いあいだは、登録の欄を出さない
+    expect(find.text('登録する'), findsNothing);
+
+    Future<void> press(String button) async {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> release(String name) async {
+      await tester.tap(find.byTooltip('「$name」の登録を解除する'));
+      await tester.pumpAndSettle();
+    }
+
+    // やめれば何も送らない
+    await release('ユリアン');
+    expect(find.textContaining('キャラクターのデータは消えません'), findsOneWidget);
+    expect(find.textContaining('今ログインしているキャラクターです'), findsNothing);
+    await press('やめる');
+    expect(sent, isEmpty);
+
+    await release('ユリアン');
+    await press('解除する');
+    expect(find.text('登録の解除：できました'), findsOneWidget);
+    expect(find.text('「ユリアン」の登録を解除しました。'), findsOneWidget);
+    await press('閉じる');
+    expect(find.text('ユリアン'), findsNothing);
+    expect(find.text('（空き）'), findsOneWidget);
+    expect(find.text('登録する'), findsOneWidget);
+
+    // ログイン中のキャラクターは、記録が出なくなることも知らせる
+    await release('ルミネギリア');
+    expect(find.textContaining('今ログインしているキャラクターです'), findsOneWidget);
+    await press('やめる');
+
+    await release('ヴィーチェ');
+    await press('解除する');
+    await press('閉じる');
+    // 最後の1人
+    expect(find.textContaining('登録が1人だけのあいだは、解除できません'), findsOneWidget);
+    await release('ルミネギリア');
+    expect(find.text('解除する'), findsNothing);
+    expect(sent, [
+      {'appUserId': 'U1', 'character': 'ユリアン'},
+      {'appUserId': 'U1', 'character': 'ヴィーチェ'},
     ]);
     expect(tester.takeException(), isNull);
   });

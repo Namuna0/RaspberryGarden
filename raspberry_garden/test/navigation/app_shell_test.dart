@@ -8,8 +8,10 @@ import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/navigation/app_section.dart';
 import 'package:raspberry_garden/navigation/app_shell.dart';
 import 'package:raspberry_garden/navigation/status_tabs.dart';
+import 'package:raspberry_garden/pages/character_text_page.dart';
 import 'package:raspberry_garden/pages/home_page.dart';
 import 'package:raspberry_garden/pages/placeholder_page.dart';
+import 'package:raspberry_garden/pages/skill_learning_page.dart';
 import 'package:raspberry_garden/session/app_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -121,6 +123,61 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.text('ハウジング記録の画面は、これから用意します。'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('スキル習得は、キャラクター記録のステータスから開き、ステータスへ戻れる', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient(
+          (req) async => http.Response.bytes(
+            utf8.encode(
+              jsonEncode(switch (req.url.path) {
+                '/api/character/current' => {'loggedIn': true, 'name': 'ゾルファ'},
+                '/api/character/status' => {'name': 'ゾルファ', 'text': '【レベル】3'},
+                _ => {'name': 'ゾルファ', 'determination': 12, 'skills': []},
+              }),
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ),
+        ),
+      ),
+      userId: 'U1',
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(session: session, initial: AppSection.status),
+      ),
+    );
+    await settle();
+    // 入口は、ステータスの一番下
+    expect(
+      tester.getTopLeft(find.text('習得するスキル・クラスを選ぶ')).dy,
+      greaterThan(tester.getBottomLeft(find.text('βテストスイッチ')).dy),
+    );
+    await tester.ensureVisible(find.text('習得するスキル・クラスを選ぶ'));
+    await tester.pump();
+    await tester.tap(find.text('習得するスキル・クラスを選ぶ'));
+    await settle();
+    expect(find.byType(SkillLearningPage), findsOneWidget);
+    expect(find.byType(CharacterTextPage), findsNothing);
+    expect(find.text('12'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('ステータスへ戻る'));
+    await settle();
+    expect(find.byType(CharacterTextPage), findsOneWidget);
+    expect(find.byType(SkillLearningPage), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

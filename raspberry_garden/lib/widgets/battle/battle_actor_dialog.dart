@@ -89,6 +89,7 @@ class BattleActorDialog extends StatelessWidget {
                   r.max > 0
                       ? '${formatNumber(r.value)} / ${formatNumber(r.max)}'
                       : formatNumber(r.value),
+                  note: r.name == 'ACT' ? actor.actNote : '',
                 ),
               if (defense != null) _line('防御点', formatNumber(defense)),
               const SizedBox(height: 10),
@@ -121,7 +122,8 @@ class BattleActorDialog extends StatelessWidget {
     );
   }
 
-  Widget _line(String label, String value) => Padding(
+  /// 1行の値。[note] は、値がいつもと違う理由（ACT の「《猪突猛進》+6」など）。
+  Widget _line(String label, String value, {String note = ''}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       children: [
@@ -133,8 +135,21 @@ class BattleActorDialog extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Text(
-            value,
+          child: Text.rich(
+            TextSpan(
+              text: value,
+              children: [
+                if (note.isNotEmpty)
+                  TextSpan(
+                    text: '（$note）',
+                    style: TextStyle(
+                      color: AppColors.inkSoft,
+                      fontSize: 12,
+                      fontWeight: FontWeight.normal,
+                    ),
+                  ),
+              ],
+            ),
             style: TextStyle(
               color: AppColors.ink,
               fontSize: 14,

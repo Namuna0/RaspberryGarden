@@ -23,6 +23,7 @@ class CharacterCreationApi {
               '/api/character/create',
               request,
               timeout: createTimeout,
+              switchesCharacter: true,
             )
             as Map<String, dynamic>;
     return CreationOutcome.fromJson(json, request['name'].toString());

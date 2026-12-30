@@ -106,7 +106,7 @@ class AdventureApi {
     await _api.post('/api/adventure/send', {
       'message': message,
       'appUserId': appUserId,
-    });
+    }, switchesCharacter: isLoginCommand(message));
   }
 
   /// 現在地のエリアのチャンネルの最近の発言（古い順）。
@@ -400,8 +400,6 @@ class AdventureDeclareRequest {
         chooseRoll = answer.values.firstOrNull == 'choose';
       case 'rollPick':
         rollPick = int.tryParse(answer.values.firstOrNull ?? '');
-      case 'quantity' || 'questCount':
-        quantity = int.tryParse(answer.values.firstOrNull ?? '');
       case 'recipeBook':
         book = answer.values.firstOrNull;
         recipe = null;

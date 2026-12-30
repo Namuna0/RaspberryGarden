@@ -34,9 +34,17 @@ class BattleApi {
     return WipeRollOutcome.fromJson(data);
   }
 
+  /// 降参（代表者だけ）。パーティー全員が HP0・《戦闘不能》になって戦闘が終わり、続けて全滅ロールの結果が記録される。
+  /// 試しの戦闘では、全滅ロールは行われない。
+  Future<SurrenderOutcome> surrender({required String appUserId}) async {
+    final data = await _api.post('/api/battle/surrender', _body(appUserId)) as Map<String, dynamic>;
+    return SurrenderOutcome.fromJson(data);
+  }
+
   /// 戦闘を閉じる（?battle close）。閉じた結果の表示を返す（試しの戦闘では、HP などと状態を戦闘前に戻した記録も入る）。
-  Future<String> close({required String appUserId}) async {
-    final data = await _api.post('/api/battle/close', _body(appUserId)) as Map<String, dynamic>;
+  /// 進行ロールの途中の戦闘は、緊急停止（[force]）でだけ閉じられる。
+  Future<String> close({required String appUserId, bool force = false}) async {
+    final data = await _api.post('/api/battle/close', {..._body(appUserId), if (force) 'force': true}) as Map<String, dynamic>;
     return data['message']?.toString() ?? '';
   }
 
@@ -45,6 +53,34 @@ class BattleApi {
     final data = await _api.post('/api/battle/declare', {..._body(appUserId), ...request.toJson()}) as Map<String, dynamic>;
     return BattleDeclareOutcome.fromJson(data);
   }
+}
+
+/// 降参の結果：誰の HP がいくつから 0 になったかと、続けて行った全滅ロール（試しの戦闘では null）。
+class SurrenderOutcome {
+  const SurrenderOutcome({this.members = const [], this.message = '', this.wipe});
+
+  factory SurrenderOutcome.fromJson(Map<String, dynamic> json) => SurrenderOutcome(
+    members: [for (final m in json['members'] as List<dynamic>? ?? []) m.toString()],
+    message: json['message']?.toString() ?? '',
+    wipe: switch (json['wipe']) {
+      final Map<String, dynamic> wipe => WipeRollOutcome.fromJson(wipe),
+      _ => null,
+    },
+  );
+
+  final List<String> members;
+
+  /// 処理に時間がかかって、結果を待たずに返したときの知らせ。
+  final String message;
+  final WipeRollOutcome? wipe;
+
+  /// 窓に出す文。
+  String get text => [
+    '✥降参',
+    if (message.isNotEmpty) message,
+    if (members.isNotEmpty) members.join('\n'),
+    if (wipe case final w?) w.text,
+  ].join('\n\n');
 }
 
 /// 全滅ロールの結果。failure があれば記録できなかった（それまでの記録は戻してある）。

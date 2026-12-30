@@ -6,6 +6,7 @@ import '../garden_popup.dart';
 import '../data/data_card.dart';
 import '../pill_input_bar.dart';
 import 'battle_controls.dart';
+import 'battle_count_stepper.dart';
 
 /// 操作の窓（ポップアップ）。Bot が今求めている案内（スキルの宣言・実行処理など）を、
 /// 文章と選択肢・ボタンで出す。押したコマンドを返す。戦場の上に重ねるので、戦場の並びは動かない。
@@ -19,6 +20,7 @@ class BattlePromptSheet extends StatefulWidget {
     required this.onSendText,
     this.busy = false,
     this.onEmergencyClose,
+    this.onSurrender,
     this.readOnly = false,
   });
 
@@ -39,6 +41,9 @@ class BattlePromptSheet extends StatefulWidget {
 
   /// 緊急停止。窓の見出しの横に出す。無いときは出さない。処理中でも押せる。
   final VoidCallback? onEmergencyClose;
+
+  /// 降参。緊急停止の横に出す。無いとき（代表者でないとき）は出さない。処理中は押せない。
+  final VoidCallback? onSurrender;
 
   /// ほかの人宛ての案内か。見るだけで、選択肢・ボタン・入力欄は押せない。
   final bool readOnly;
@@ -130,6 +135,8 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                           ),
                         ),
                       ),
+                      if (widget.onSurrender != null)
+                        BattleSurrender(onTap: widget.busy ? null : widget.onSurrender),
                       if (widget.onEmergencyClose != null)
                         BattleEmergencyClose(onTap: widget.onEmergencyClose!),
                     ],
@@ -179,6 +186,16 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                       style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
                     ),
                   ],
+                  // 選べる数が多いとき（購入・交換）は、増減と入力で決める（数え直しているあいだも、続けて変えられる）。
+                  if (prompt.maxCount > BattleCountPanel.listLimit) ...[
+                    const SizedBox(height: 10),
+                    BattleCountStepper(
+                      prompt: prompt,
+                      buttons: _buttons,
+                      busy: widget.busy || widget.readOnly,
+                      onSend: widget.onAnswer,
+                    ),
+                  ] else
                   // 処理中・見るだけの案内は、選択肢・ボタン・入力欄を押せないようにする（見た目も薄くする）。
                   IgnorePointer(
                     ignoring: widget.busy || widget.readOnly,
@@ -195,6 +212,17 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                               key: ValueKey(prompt.key),
                               choices: prompt.choices,
                               maxSelections: prompt.maxSelections,
+                              onSend: widget.onAnswer,
+                            ),
+                          ],
+                          // 続けて宣言する回数（採取・製作）は、何の宣言かを見ながら、同じ窓で選ぶ。
+                          if (prompt.maxCount > 1) ...[
+                            const SizedBox(height: 10),
+                            BattleCountPanel(
+                              label: prompt.countLabel,
+                              unit: prompt.countUnit,
+                              count: prompt.count,
+                              maxCount: prompt.maxCount,
                               onSend: widget.onAnswer,
                             ),
                           ],

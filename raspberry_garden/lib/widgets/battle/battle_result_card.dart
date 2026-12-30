@@ -27,7 +27,7 @@ class BattleResultCard extends StatelessWidget {
   final VoidCallback? onFile;
 
   /// 「閉じる」を押したとき。null のときは閉じるを出さない
-  /// （下の案内に「探索を終了」などの閉じる操作があるときは、そちらを使う）。
+  /// （下の案内に「閉じる」の操作があるときは、そちらを使う）。
   final VoidCallback? onClose;
 
   /// 味方が全滅したときの「全滅ロール」を押したとき。null のときは押せない（処理中など）。

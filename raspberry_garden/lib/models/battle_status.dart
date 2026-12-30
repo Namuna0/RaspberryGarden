@@ -16,6 +16,8 @@ class BattleStatus {
     this.isHost = false,
     this.resultPhase = false,
     this.continues = false,
+    this.canSurrender = false,
+    this.test = false,
     this.gains = const [],
     this.result,
     this.turn = 0,
@@ -48,6 +50,8 @@ class BattleStatus {
       isHost: json['isHost'] == true,
       resultPhase: json['resultPhase'] == true,
       continues: json['continues'] == true,
+      canSurrender: json['canSurrender'] == true,
+      test: json['test'] == true,
       gains: PendingGain.listFrom(json['gains']),
       result: resultJson is Map<String, dynamic>
           ? BattleResult.fromJson(resultJson)
@@ -100,6 +104,12 @@ class BattleStatus {
 
   /// 結果のあと、進行ロールの残りに進めるか（勝てば続けて次の進行・戦闘を行う）。
   final bool continues;
+
+  /// 降参を宣言できるか（パーティーの代表者で、戦闘の決着がまだついていない）。
+  final bool canSurrender;
+
+  /// 試しの戦闘か（閉じると、HP や状態などが戦闘前の値に戻る）。
+  final bool test;
 
   /// 自分の記録待ちの入手（記録先のリストを、窓で選んでもらう）。
   final List<PendingGain> gains;
@@ -173,7 +183,7 @@ String? _nonEmpty(Object? value) {
 
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
 /// hit（攻撃を受けた。actorId は受けた人、text は「物理」か「魔法」）・
-/// phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
+/// act（ターンの開始時に効果で ACT が変わった。text は理由と変化）・phase（フェーズの移行）・turn（行動順が回ってきた）。phase と turn は上の帯に出す。
 /// injury（重症ロールの結果。skill は付いた重症で、付かなければ空。text は効果、roll は出目）は、閉じるまで消えない窓で出す。
 class BattleEvent {
   const BattleEvent({
@@ -252,6 +262,12 @@ class BattlePrompt {
     this.forMe = true,
     this.detail = '',
     this.area = false,
+    this.countLabel = '',
+    this.countUnit = '回',
+    this.countNote = '',
+    this.count = 1,
+    this.maxCount = 1,
+    this.title = '',
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -331,6 +347,18 @@ class BattlePrompt {
   /// エリア・施設の行動の宣言か（スキルではないので、見出しを変える）。
   final bool area;
 
+  /// 続けて宣言する回数（採取・製作）や、まとめて受注する数（クエスト）。[countUnit] は数の単位。[maxCount] が2以上なら、宣言の確認の窓の中で選べる（押すと「?count 回数」）。
+  final String countLabel;
+  final String countUnit;
+
+  /// 選んだ数にできなかった理由（所持金が足りないなど）。
+  final String countNote;
+  final int count;
+  final int maxCount;
+
+  /// 窓の見出し。空なら、案内の種類で決まる見出し。
+  final String title;
+
   bool get multi => maxSelections > 1;
 
   /// 宣言の確認の見出し。購入・交換・宿泊などの施設やエリアの行動はスキルではないので、スキルとは呼ばない。
@@ -342,6 +370,8 @@ class BattlePrompt {
     r'|《[^《》]+》×\d+)）$',
   );
 
+  static final _recipeLine = RegExp(r'^レシピ：(.+)$', multiLine: true);
+
   static String declarationHeading(String text, {bool area = false}) {
     final first = text.trimLeft().split('\n').first;
     final at = first.indexOf('：');
@@ -350,6 +380,9 @@ class BattlePrompt {
     if (name.startsWith('販売・')) return '販売します';
     if (name.startsWith('交換・')) return '交換します';
     if (area) return '行動を宣言します';
+    // レシピは、スキルの名前（《鍛冶》など）だけでは何を作るか分からないので、作るものを見出しに出す
+    final recipe = _recipeLine.firstMatch(text)?.group(1);
+    if (recipe != null) return 'レシピを宣言します：$recipe';
     const actions = [
       '宿泊',
       '修理',
@@ -362,6 +395,7 @@ class BattlePrompt {
       '移動',
       '捕獲',
       'クエスト納品',
+      'クエスト達成',
       'クエスト報酬',
       'クエスト放棄',
     ];
@@ -375,6 +409,7 @@ class BattlePrompt {
 
   /// 窓の見出し（案内の種類ごと）。
   String get heading => switch (kind) {
+    _ when title.isNotEmpty => title,
     'declare' => 'スキルを宣言',
     'target' => '対象選択',
     'other' => 'その他の処理',
@@ -387,12 +422,12 @@ class BattlePrompt {
   };
 
   /// 同じ案内かを見分ける鍵。同じ案内が続くあいだは、窓を開き直さない。
+  /// 窓の中で数を選ぶ案内は、数を変えると文章（予定の数）も変わるが、同じ案内とする。
   String get key => [
     kind,
     typed,
     input,
-    text,
-    detail,
+    if (maxCount > 1) countLabel else ...[text, detail],
     for (final b in buttons) b.command,
     for (final c in choices) c.value,
   ].join('|');
@@ -522,6 +557,7 @@ class BattleActor {
     required this.mine,
     required this.state,
     required this.act,
+    this.actNote = '',
     required this.resources,
     required this.buffs,
     this.iconUrl,
@@ -538,6 +574,7 @@ class BattleActor {
     mine: json['mine'] == true,
     state: json['state']?.toString() ?? '',
     act: (json['act'] as num?)?.toDouble() ?? 0,
+    actNote: json['actNote']?.toString() ?? '',
     resources: (json['resources'] as List<dynamic>? ?? [])
         .map((e) => BattleResource.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -555,6 +592,9 @@ class BattleActor {
   final bool mine;
   final String state;
   final double act;
+
+  /// ターンの開始時に効果で変わった ACT の内訳（「《猪突猛進》+6」。無ければ空）。
+  final String actNote;
   final List<BattleResource> resources;
   final List<String> buffs;
 

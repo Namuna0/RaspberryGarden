@@ -487,7 +487,7 @@ class _BattlePageState extends State<BattlePage>
   BattlePrompt _idleOperation() {
     if (_status.resultPhase) {
       final drops = _status.gains.isNotEmpty;
-      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。
+      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは緊急停止だけ）。
       // ドロップが記録待ちなら、「次へ進む」で記録先を選んでから進む（窓を閉じて選び直さなくてよい）
       if (_status.continues) {
         return BattlePrompt(
@@ -496,11 +496,6 @@ class _BattlePageState extends State<BattlePage>
               : '戦闘は終了しました。次の進行に進んでください。',
           buttons: const [
             BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
-            BattlePromptButton(
-              label: '探索を終了',
-              command: '?battle close',
-              style: 'danger',
-            ),
           ],
         );
       }
@@ -642,6 +637,10 @@ class _BattlePageState extends State<BattlePage>
     }
   }
 
+  /// 戦闘の途中か、勝ったあとも進行ロールが残っている（連続で行う）。この間に打ち切るのは緊急停止だけ。
+  bool get _unfinished =>
+      _status.inCombat && (!_status.resultPhase || _status.continues);
+
   /// 操作の窓を開く。自動で開いたものは、案内が消えたら閉じる。
   void _openSheet({required bool auto}) {
     if (sheetOpen) return;
@@ -660,10 +659,11 @@ class _BattlePageState extends State<BattlePage>
               readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
-              // 緊急停止は、戦闘の中（結果の段階を除く）で窓の見出しの横に出す。押すと確かめてから終わる。
-              onEmergencyClose: _status.inCombat && !_status.resultPhase
+              // 緊急停止は、終われない間（_unfinished）だけ、窓の見出しの横に出す。押すと確かめてから終わる。
+              onEmergencyClose: _unfinished
                   ? () => _run('?battle close')
                   : null,
+              onSurrender: _status.canSurrender ? _surrender : null,
             );
           },
         ),
@@ -770,8 +770,9 @@ class _BattlePageState extends State<BattlePage>
   /// 戦闘を閉じたら、その結果（試しの戦闘で HP などを戦闘前に戻した記録など）を窓で見せる。
   Future<void> _run(String command) async {
     if (command == '?battle close') {
-      if (!_status.resultPhase && !await _confirmClose()) return;
-      await _close();
+      final force = _unfinished;
+      if (force && !await _confirmClose()) return;
+      await _close(force: force);
       return;
     }
     if (command == '?dec') {
@@ -794,7 +795,7 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// ドロップの記録先を選んでもらって記録し、記録した内容と「次へ進む」を同じ窓で見せる。
-  /// 「次へ進む」を押したら、残りの進行に進む（?y）。閉じたら何も送らない。
+  /// 「次へ進む」を押したら、残りの進行に進む（?y）。
   Future<void> _fileGainsThenNext() async {
     if (_declaring || filingGains || localPrompt != null) return;
     String? reply;
@@ -813,11 +814,6 @@ class _BattlePageState extends State<BattlePage>
           kind: 'result',
           buttons: const [
             BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
-            BattlePromptButton(
-              label: '閉じる',
-              command: '?n',
-              style: 'secondary',
-            ),
           ],
         ),
       );
@@ -871,66 +867,73 @@ class _BattlePageState extends State<BattlePage>
       ),
     );
     if (ok != true || !mounted) return;
-    _sending = true;
-    setState(() {});
-    _syncPrompt();
-    WipeRollOutcome outcome;
-    try {
-      outcome = await _battle.wipe(
-        appUserId: widget.session.userId,
-      );
-    } catch (e) {
-      debugPrint('wipe roll error: $e');
-      _sending = false;
-      if (!mounted) return;
-      setState(() {});
-      _syncPrompt();
-      _notice(failureText('全滅ロールを送れませんでした', e));
-      return;
-    }
-    _sending = false;
-    await _refresh(fresh: true);
-    if (!mounted) return;
-    try {
-      await askLocal(
-        LocalPrompt(
-          text: outcome.text,
-          kind: 'result',
-          buttons: const [
-            BattlePromptButton(
-              label: '閉じる',
-              command: '?n',
-              style: 'secondary',
-            ),
-          ],
+    await _sendThenShow(
+      () async => (await _battle.wipe(appUserId: widget.session.userId)).text,
+      failed: '全滅ロールを送れませんでした',
+    );
+  }
+
+  /// 降参：確かめてから宣言し、誰が《戦闘不能》になったかと、続けて行った全滅ロールの結果を窓で見せる。
+  Future<void> _surrender() async {
+    final test = _status.test;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('降参しますか？'),
+        content: SingleChildScrollView(
+          child: Text(
+            '勝機がない、戦闘に時間が掛かりすぎる、パーティーメンバーが不在などのとき、代表者は戦闘を即座に終了できます。\n\n'
+            '・パーティーメンバーのキャラクターは全員HP0になり、永続的に《戦闘不能》になります。\n'
+            '${test ? '・試しの戦闘なので、全滅ロールは行いません。閉じると、戦闘前の値に戻ります。' : '・続けて全滅ロールを行い、パーティー全員の結果（経験値・決意・ジルダ・状態・現在地など）を記録します。'}',
+          ),
         ),
-      );
-    } finally {
-      endLocalPrompt();
-      if (mounted) {
-        setState(() {});
-        _syncPrompt();
-      }
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('続ける'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('降参する'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // 宣言の入力の途中なら、やめる
+    endLocalPrompt();
+    await _sendThenShow(
+      () async =>
+          (await _battle.surrender(appUserId: widget.session.userId)).text,
+      failed: '降参を送れませんでした',
+    );
   }
 
   /// 戦闘を閉じて、閉じた結果を窓で見せる。
-  Future<void> _close() async {
+  Future<void> _close({bool force = false}) => _sendThenShow(
+    () => _battle.close(appUserId: widget.session.userId, force: force),
+    failed: '戦闘を閉じられませんでした',
+  );
+
+  /// 戦闘を終える操作を送り、戦況を読み直してから、結果の文（空なら出さない）を窓で見せる。
+  Future<void> _sendThenShow(
+    Future<String> Function() send, {
+    required String failed,
+  }) async {
     _sending = true;
     setState(() {});
     _syncPrompt();
     String message;
     try {
-      message = await _battle.close(
-        appUserId: widget.session.userId,
-      );
+      message = await send();
     } catch (e) {
-      debugPrint('battle close error: $e');
+      debugPrint('battle end error: $e');
       _sending = false;
       if (!mounted) return;
       setState(() {});
       _syncPrompt();
-      _notice(failureText('戦闘を閉じられませんでした', e));
+      _notice(failureText(failed, e));
       return;
     }
     _sending = false;
@@ -1145,9 +1148,10 @@ class _BattlePageState extends State<BattlePage>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('緊急停止しますか？'),
-        content: const Text(
+        content: Text(
           '今の戦闘（探索）を打ち切ります。通常のルールの操作ではありません。'
-          '進行が止まってしまったときなどに使ってください。',
+          '進行が止まってしまったときなどに使ってください。'
+          '${_status.continues ? '\n\n進行ロールが残っています。打ち切っても、残りの進行ロールを終えるまで、冒険のほかの宣言はできません。' : ''}',
         ),
         actions: [
           TextButton(
@@ -1219,19 +1223,21 @@ class _BattlePageState extends State<BattlePage>
       ],
       _utilityRow(
         // 終わった探索の結果は、結果の欄の「閉じる」で閉じる（緊急停止は出さない）
-        close: _status.inCombat && !_status.resultPhase,
-        // 処理中はログも開けない（緊急停止だけは押せる）。
-        logEnabled: !processing,
+        close: _unfinished,
+        // 処理中はログも降参も押せない（緊急停止だけは押せる）。
+        enabled: !processing,
       ),
     ];
   }
 
-  /// 下のすみの小さな操作：「ログ」（補助）と「緊急停止」（目立たない文字）。
-  Widget _utilityRow({required bool close, bool logEnabled = true}) {
+  /// 下のすみの小さな操作：「ログ」（補助）と、代表者の「降参」・「緊急停止」（目立たない文字）。
+  Widget _utilityRow({required bool close, bool enabled = true}) {
     return Row(
       children: [
-        BattleLogButton(onTap: logEnabled ? _openLog : null),
+        BattleLogButton(onTap: enabled ? _openLog : null),
         const Spacer(),
+        if (_status.canSurrender)
+          BattleSurrender(onTap: enabled ? _surrender : null),
         if (close) BattleEmergencyClose(onTap: () => _run('?battle close')),
       ],
     );

@@ -48,6 +48,28 @@ class BattleEmergencyClose extends StatelessWidget {
   }
 }
 
+/// 「降参」（代表者だけが宣言できる）。緊急停止と同じ、目立たない小さな文字にする。押すと確認を出す（確認は画面側）。
+class BattleSurrender extends StatelessWidget {
+  const BattleSurrender({super.key, required this.onTap});
+
+  /// null のときは押せない（処理中）。
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.flag_outlined, size: 14),
+      label: const Text('降参'),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.inkSoft,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
+      ),
+    );
+  }
+}
+
 /// 名前で選ぶ選択肢（スキル・対象・武器など）。押すと ?s 番号 を送る。
 /// 複数選べる案内（maxSelections が 2 以上）では、選んでから「決める」を押す。
 class BattleChoicePanel extends StatefulWidget {
@@ -156,7 +178,8 @@ class _ChoiceChip extends StatelessWidget {
             gradient: selected ? AppColors.gradient : null,
             color: selected ? null : Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: selected ? null : Border.all(color: AppColors.blush, width: 1.5),
+            // 選んでも大きさが変わらないように、枠の幅は残す
+            border: Border.all(color: selected ? Colors.transparent : AppColors.blush, width: 1.5),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
@@ -179,12 +202,70 @@ class _ChoiceChip extends StatelessWidget {
   }
 }
 
+/// 続けて宣言する回数や、まとめて受注する数を選ぶ欄（宣言の確認の窓の中。選んだものに色を付ける）。
+class BattleCountPanel extends StatelessWidget {
+  const BattleCountPanel({
+    super.key,
+    required this.label,
+    this.unit = '回',
+    required this.count,
+    required this.maxCount,
+    required this.onSend,
+  });
+
+  /// この数までは、すべての数を並べる。もっと多ければ、増減と入力で決める（BattleCountStepper）。
+  static const listLimit = 10;
+
+  final String label;
+  final String unit;
+  final int count;
+  final int maxCount;
+
+  /// 送るコマンド（例：?count 3）。
+  final ValueChanged<String> onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: glassCard(radius: 16, opacity: 0.54),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var n = 1; n <= maxCount; n++)
+                _ChoiceChip(
+                  label: '$n$unit',
+                  selected: n == count,
+                  onTap: () => onSend('?count $n'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 名前つきのボタンを並べる（案内が出したボタン・戦闘の開始や終了など）。
 class BattleButtonRow extends StatelessWidget {
-  const BattleButtonRow({super.key, required this.buttons, required this.onSend});
+  const BattleButtonRow({super.key, required this.buttons, required this.onSend, this.enabled});
 
   final List<BattlePromptButton> buttons;
   final ValueChanged<String> onSend;
+
+  /// 押せるか。無ければ、どれも押せる。
+  final bool Function(BattlePromptButton)? enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +278,7 @@ class BattleButtonRow extends StatelessWidget {
           BattlePillButton(
             label: button.label,
             style: button.style,
-            onTap: () => onSend(button.command),
+            onTap: enabled?.call(button) ?? true ? () => onSend(button.command) : null,
           ),
       ],
     );
@@ -212,10 +293,14 @@ class BattlePillButton extends StatelessWidget {
     required this.style,
     required this.onTap,
     this.onLongPress,
+    this.compact = false,
   });
 
   final String label;
   final String style;
+
+  /// 1行にいくつも並べる短い名前のボタンか（左右の余白を詰める）。
+  final bool compact;
 
   /// null のときは押せない（薄く表示する）。
   final VoidCallback? onTap;
@@ -252,10 +337,11 @@ class BattlePillButton extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 14),
               child: Center(
                 child: Text(
                   label,
+                  softWrap: !compact,
                   style: TextStyle(color: foreground, fontSize: 13, fontWeight: FontWeight.bold),
                 ),
               ),

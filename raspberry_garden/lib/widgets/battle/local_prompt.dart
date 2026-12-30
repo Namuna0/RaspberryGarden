@@ -11,6 +11,7 @@ import '../../models/battle_status.dart';
 class LocalPrompt {
   LocalPrompt({
     required String text,
+    String title = '',
     String kind = 'choice',
     List<AdventureNeedChoice> choices = const [],
     int max = 1,
@@ -18,11 +19,17 @@ class LocalPrompt {
     String input = '',
     String detail = '',
     bool area = false,
+    String countLabel = '',
+    String countUnit = '回',
+    String countNote = '',
+    int count = 1,
+    int maxCount = 1,
     List<BattlePromptButton> buttons = const [],
   }) : values = [for (final c in choices) c.value],
        labels = [for (final c in choices) c.label],
        prompt = BattlePrompt(
          text: text,
+         title: title,
          kind: kind,
          choices: [
            for (final (i, c) in choices.indexed)
@@ -37,6 +44,11 @@ class LocalPrompt {
          input: input,
          detail: detail,
          area: area,
+         countLabel: countLabel,
+         countUnit: countUnit,
+         countNote: countNote,
+         count: count,
+         maxCount: maxCount,
          buttons: buttons,
          forMe: true,
        );
@@ -91,6 +103,12 @@ class LocalPrompt {
           labels.elementAtOrNull(values.indexOf(v)) ?? v,
       ].join('、');
 }
+
+/// 窓で選んだ回数（「?count 3」）。違えば null。
+int? readPromptCount(String? reply) =>
+    reply != null && reply.startsWith('?count ')
+    ? int.tryParse(reply.substring('?count '.length))
+    : null;
 
 /// 取消のボタン（押すと ?n）。
 const cancelButton = BattlePromptButton(

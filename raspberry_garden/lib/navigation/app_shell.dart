@@ -28,6 +28,7 @@ import '../widgets/character/character_login_form.dart';
 import '../widgets/page_header.dart';
 import 'app_section.dart';
 import 'page_fade.dart';
+import 'page_reads.dart';
 import '../widgets/home/home_backdrop.dart';
 import 'side_menu.dart';
 import 'status_tabs.dart';
@@ -82,10 +83,24 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   static const _loadingLimit = Duration(seconds: 20);
   static const _imageLimit = Duration(seconds: 5);
 
+  /// 前に読み終えたページを開き直すときに待つ上限。先に読んだ返事が間に合っていれば新しい内容で開き、
+  /// 間に合わなければ前の内容のまま開いて、届いたら替える。
+  static const _seenLimit = Duration(milliseconds: 100);
+
   late AppSection _section = widget.initial;
 
   /// 一度でも開いた画面。開くまでは作らない（起動時に全画面のデータや大きな地図を読まない）。
   late final _visited = <AppSection>{widget.initial};
+
+  /// 今の画面を出したときの、要求の印。
+  late int _openedAt = widget.session.api.mark;
+
+  /// 読み終えてから離れた画面と、それを出したときの要求の印（読めなかった画面は入れない）。
+  final _read = <AppSection, int>{};
+
+  /// [section] に、前に読み終えた、今のキャラクターの内容が残っているか。
+  bool _hasRead(AppSection section) =>
+      (_read[section] ?? -1) >= widget.session.api.switchedAt;
 
   /// ログアウトするたびに増やし、前のキャラクターの内容が残らないよう、全部の画面を作り直す。
   int _generation = 0;
@@ -168,6 +183,8 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       _visited
         ..clear()
         ..add(AppSection.home);
+      _read.clear();
+      _openedAt = session.api.mark;
     });
     _syncClock();
     notice('ログアウトしました。');
@@ -188,6 +205,14 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       _swap(section);
       return;
     }
+    // 絵を重ねているあいだに、読み始めておく
+    if (section != _next) {
+      prepareSection(
+        widget.session,
+        section,
+        first: !_visited.contains(section),
+      );
+    }
     setState(() => _next = section);
     if (_veil.covered) {
       _turnPage();
@@ -207,6 +232,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   }
 
   /// 背景だけになったところでページを替え、読み込みが終わったら透かしていく。
+  /// 前に読み終えたページは、終わるのを待たずに開き、裏で読み直す。
   void _turnPage() {
     final next = _next;
     if (next == null) return;
@@ -215,6 +241,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     final images = PaintingBinding.instance.imageCache;
     final mark = api.mark;
     final before = images.pendingImageCount;
+    final limit = _hasRead(next) ? _seenLimit : _loadingLimit;
     _swap(next);
     _loading?.cancel();
     var checks = 0;
@@ -225,7 +252,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
       final busy =
           api.busySince(mark) ||
           (waited < _imageLimit && images.pendingImageCount > before);
-      quiet = busy && waited < _loadingLimit ? 0 : quiet + 1;
+      quiet = busy && waited < limit ? 0 : quiet + 1;
       if (quiet < _quietChecks) return;
       timer.cancel();
       _loading = null;
@@ -234,6 +261,13 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
   }
 
   void _swap(AppSection section) {
+    final api = widget.session.api;
+    if (api.readSince(_openedAt)) {
+      _read[_section] = _openedAt;
+    } else {
+      _read.remove(_section);
+    }
+    _openedAt = api.mark;
     setState(() {
       _section = section;
       _visited.add(section);
@@ -335,10 +369,12 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         active: active,
         onOpenMenu: _open,
       ),
+      // キャラクター記録のステータスから開く画面
       AppSection.skillLearning => SkillLearningPage(
         session: session,
         active: active,
         onOpenMenu: _open,
+        onBack: () => _show(AppSection.status),
       ),
       AppSection.achievement => AchievementPage(
         session: session,
@@ -396,6 +432,7 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
         ],
         editor: StatusEditor(session),
         showIcon: true,
+        onLearnSkills: () => _show(AppSection.skillLearning),
         showBetaSwitch: true,
         onOpenMenu: _open,
       ),

@@ -33,6 +33,10 @@ class AppSession {
   /// バトルと冒険のどちらの画面で閉じても、もう一度は出さない。
   int closedInjurySeq = 0;
 
+  /// もう見せた（または、冒険の画面を開く前からあった）宣言の結果の番号。新しい結果が届いたら、冒険の画面が窓で見せる。
+  /// ほかの画面（活動の放棄）で見せた結果も、ここに書いて、もう一度は出さない。
+  String? seenResultId;
+
   final ChatApi chat;
   final DatabaseApi database;
   final BattleApi battle;

@@ -319,6 +319,12 @@ class AdventureFacility {
     return service.isNotEmpty && service != 'travel';
   }
 
+  /// 押した先で宣言できる行動か（施設のボタンの色を決める）。
+  /// 行き先も、開いた窓で行き先を選ぶと移動を宣言するので、ほかの宣言と同じ色にする。
+  bool offers(String action) =>
+      serviceOf(action).isNotEmpty ||
+      (detailOf(action)?.destinations.isNotEmpty ?? false);
+
   /// 行き先を選ぶ行動か。
   bool travels(String action) =>
       serviceOf(action) == 'travel' || isTravelAction(action);
@@ -372,7 +378,7 @@ class AdventureDestination {
   final String value;
 }
 
-/// レシピ不要の食事セット効果1つ（持っている食べ物をまとめて食べる）。
+/// 食事セット効果1つ。施設の食事（代金を払って料理を選ぶ）と、レシピ不要のもの（持っている食べ物をまとめて食べる）。
 class FoodSet {
   const FoodSet({
     required this.label,
@@ -380,6 +386,7 @@ class FoodSet {
     this.requirement = '',
     this.effect = '',
     this.reason = '',
+    this.facility = '',
   });
 
   factory FoodSet.fromJson(Map<String, dynamic> json) => FoodSet(
@@ -388,6 +395,7 @@ class FoodSet {
     requirement: json['requirement']?.toString() ?? '',
     effect: json['effect']?.toString() ?? '',
     reason: json['reason']?.toString() ?? '',
+    facility: json['facility']?.toString() ?? '',
   );
 
   /// 宣言する行動の名前。
@@ -401,7 +409,24 @@ class FoodSet {
   /// 今は選べない理由。選べるなら空。
   final String reason;
 
+  /// 施設の食事なら、その施設の名前。持っている食べ物で受けるものは空。
+  final String facility;
+
   bool get available => reason.isEmpty;
+
+  /// [facility] の窓（空なら、持っている食べ物で受けるものだけ）に、今選べるセット効果があるか。
+  static bool anyAvailable(Iterable<FoodSet> sets, [String facility = '']) =>
+      sets.any(
+        (s) => s.available && (s.facility.isEmpty || s.facility == facility),
+      );
+
+  /// どれも選べないときに、入口のボタンに出す文。理由がどれも同じなら（1日1回を使い切ったなど）、その理由。
+  static String blockedNote(Iterable<FoodSet> sets) {
+    final reasons = {for (final s in sets) s.reason};
+    return reasons.length == 1 && reasons.first.isNotEmpty
+        ? reasons.first
+        : '今選べるセット効果はありません';
+  }
 }
 
 /// 宣言できる手段のまとまり（宿泊・お店・進行・移動・採取・捕獲・スキル）。
@@ -549,8 +574,8 @@ List<AdventureChoiceGroup> groupAdventureChoices(
         '特殊行動',
         parts.sublist(1).join('・'),
       ),
-      // 受注は施設のボタンから宣言する。納品・特別報酬の選択・放棄は、ここにまとめる
-      'クエスト納品' || 'クエスト報酬' || 'クエスト放棄' when parts.length >= 2 => (
+      // 受注は施設のボタンから宣言する。納品・達成（討伐などの報酬の受け取り）・特別報酬の選択・放棄は、ここにまとめる
+      'クエスト納品' || 'クエスト達成' || 'クエスト報酬' || 'クエスト放棄' when parts.length >= 2 => (
         AdventureChoiceKind.quest,
         parts.first,
         parts.sublist(1).join('・'),
@@ -615,14 +640,15 @@ String progressBlockedReason(
       '';
 }
 
-/// クエストの納品の宣言の頭（「クエスト納品・名前」）。
-const questDeliveryPrefix = 'クエスト納品・';
+/// まだ報酬を受け取れない受注中のクエスト。label は宣言の名前（「クエスト納品・名前」「クエスト達成・名前」）。
+typedef BlockedQuest = ({String label, String name, String reason});
 
-/// 今は納品できない受注中のクエスト（名前と理由）。[unavailable] は Bot が送った、宣言できない理由。
-List<(String, String)> blockedDeliveries(Map<String, String> unavailable) => [
+/// まだ報酬を受け取れない（納品できない）受注中のクエスト。[unavailable] は Bot が送った、宣言できない理由。
+List<BlockedQuest> blockedQuests(Map<String, String> unavailable) => [
   for (final e in unavailable.entries)
-    if (e.key.startsWith(questDeliveryPrefix))
-      (e.key.substring(questDeliveryPrefix.length), e.value),
+    for (final head in const ['クエスト納品・', 'クエスト達成・'])
+      if (e.key.startsWith(head))
+        (label: e.key, name: e.key.substring(head.length), reason: e.value),
 ];
 
 /// 宣言の一覧にある、[facility] から [destination] への移動（「移動・施設・行き先（料金）」）。無ければ null。
@@ -855,6 +881,11 @@ const maxPurchaseQuantity = 99;
 /// 宣言の一覧の名前が購入か（「購入・市場・ポーション×1（6ジルダ）」）。
 bool isPurchaseLabel(String label) => label.trim().startsWith('購入・');
 
+/// 購入の宣言で、1回に買える数（「購入・道具屋・土×4（1ジルダ）」なら4）。書いてなければ1。
+int purchasePack(String label) => int.parse(
+  RegExp(r'×(\d+)(?=（[^（）]*）$|$)').firstMatch(label.trim())?.group(1) ?? '1',
+);
+
 /// 適用された交換のレート。[row] は両側（「《ジルダ銅貨》×2：《フィファナ霊貨》×3」）、
 /// [basis] はそのレートになった理由（「【宣言条件】…」と「【自身の種族】…」）。
 class ExchangeRate {
@@ -895,12 +926,6 @@ bool isExchangeAction(String action) => action.contains('交換');
 bool isExchangeLabel(String label) =>
     isExchangeAction(label.trim().split('・').first);
 
-/// 購入する数として受け付けられるか（1〜[maxPurchaseQuantity] の整数）。
-bool isPurchaseQuantity(String text) {
-  final n = int.tryParse(text.trim());
-  return n != null && n >= 1 && n <= maxPurchaseQuantity;
-}
-
 /// 続けて製作できる回数の上限。
 const maxCraftCount = 10;
 
@@ -923,11 +948,8 @@ String purchaseItemName(String title) =>
 /// 宣言の一覧の名前が採取か（「採取・浜辺の貝殻」「採取（…）」など）。
 bool isGatheringLabel(String label) => label.trim().startsWith('採取');
 
-/// 続けて採取する回数として選べる数（1〜今日の残り回数）。サーバーが数えていなければ、1日の上限まで。
-List<int> gatherCounts(int? left, int limit) {
-  final n = (left ?? limit).clamp(0, limit);
-  return [for (var i = 1; i <= n; i++) i];
-}
+/// 続けて採取できる回数の上限（今日の残り回数）。サーバーが数えていなければ、1日の上限まで。
+int maxGatherCount(int? left, int limit) => (left ?? limit).clamp(0, limit);
 
 /// 採取の名前の、見出しを外した部分（「採取・浜辺の貝殻（…）」→「浜辺の貝殻」）。
 String gatheringTitle(String label) {

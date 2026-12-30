@@ -45,4 +45,7 @@ class PlayerRecord {
 
   bool get registered => name.isNotEmpty;
   bool get hasRoom => slots.any((s) => s.character.isEmpty);
+
+  /// 登録してあるキャラクターが1人だけか（この人を解除すると、だれもこの記録を開けなくなる）。
+  bool get lastOne => slots.where((s) => s.character.isNotEmpty).length == 1;
 }

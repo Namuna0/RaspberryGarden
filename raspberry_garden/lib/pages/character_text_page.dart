@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../models/character.dart';
 import '../models/character_slots.dart';
+import '../navigation/app_section.dart';
 import '../services/beta_test_switch.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
@@ -94,6 +95,7 @@ class CharacterTextPage extends StatefulWidget {
     this.pageCommand,
     this.editor,
     this.showIcon = false,
+    this.onLearnSkills,
     this.showBetaSwitch = false,
     this.subHeader,
   });
@@ -115,6 +117,9 @@ class CharacterTextPage extends StatefulWidget {
 
   /// 上に顔アイコンの欄（見て、変えられる）を出すか（ステータスの画面）。
   final bool showIcon;
+
+  /// 「スキル習得」の画面を開く。あれば、一番下に入口を出す（ステータスの画面）。
+  final VoidCallback? onLearnSkills;
 
   /// 上にβテストスイッチ（ステータス・所有品などを自由に編集できるか）を出すか（ステータスの画面）。
   final bool showBetaSwitch;
@@ -515,17 +520,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
           ),
         if (widget.showBetaSwitch) const BetaTestSwitchCard(),
         for (final s in widget.sections) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-            child: Text(
-              s.label,
-              style: TextStyle(
-                color: AppColors.raspberry,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
+          _SectionLabel(s.label),
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
@@ -544,6 +539,7 @@ class _CharacterTextPageState extends State<CharacterTextPage> {
                   ),
           ),
         ],
+        if (widget.onLearnSkills case final open?) _SkillLearningEntry(open),
       ],
     );
   }
@@ -726,6 +722,61 @@ class CarryUsageBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// カードの上に置く、区画の名前。
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: AppColors.raspberry,
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+  );
+}
+
+/// ステータスの一番下に置く、スキル習得の画面への入口。
+class _SkillLearningEntry extends StatelessWidget {
+  const _SkillLearningEntry(this.onTap);
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _SectionLabel(AppSection.skillLearning.label),
+      Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        decoration: descriptionCard(radius: 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '決意を消費して、新しいスキルやクラスを習得します。',
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            BattlePillButton(
+              label: '習得するスキル・クラスを選ぶ',
+              style: 'primary',
+              onTap: onTap,
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 /// βテストスイッチの欄。ON のあいだは、ステータス・所有品・装備の画面の値を今までどおり自由に編集できる。

@@ -70,6 +70,6 @@ class FarmApi {
       'message': message,
       'appUserId': appUserId,
       'farm': farm,
-    });
+    }, switchesCharacter: isLoginCommand(message));
   }
 }

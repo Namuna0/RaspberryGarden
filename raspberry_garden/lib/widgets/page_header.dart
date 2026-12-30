@@ -28,11 +28,24 @@ class HomeLink extends InheritedWidget {
 /// 各ページで同じ位置に題名とメニューを置く。長い部屋名は飾りより優先する。
 /// 木苺の挿絵を押すとホームへ戻る（[HomeLink] があるとき。狭いときや長い題名では、挿絵を小さくして残す）。
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, this.icon, this.onMenu});
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.icon,
+    this.onMenu,
+    this.onBack,
+    this.backLabel = '戻る',
+  });
 
   final String title;
   final IconData? icon;
   final VoidCallback? onMenu;
+
+  /// 開いた元の画面へ戻る。あれば、左のアイコンの場所を戻るボタンにする。
+  final VoidCallback? onBack;
+
+  /// 戻るボタンの説明（「ステータスへ戻る」など）。
+  final String backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -41,33 +54,50 @@ class PageHeader extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(17) > 20;
     final onHome = HomeLink.maybeOf(context);
     final roomy = !compact && title.length <= 10;
+    final mark = DecoratedBox(
+      decoration: BoxDecoration(color: AppColors.petal, shape: BoxShape.circle),
+      child: Padding(
+        padding: const EdgeInsets.all(9),
+        child: Icon(
+          onBack != null
+              ? Icons.arrow_back_ios_new_rounded
+              : icon ?? Icons.local_florist_rounded,
+          size: 18,
+          color: AppColors.raspberry,
+        ),
+      ),
+    );
     return Container(
       decoration: glassCard(radius: 25, opacity: .96),
       padding: const EdgeInsets.all(3),
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.only(left: 6),
         decoration: BoxDecoration(
           border: Border.all(color: AppColors.petal),
           borderRadius: BorderRadius.circular(21),
         ),
         child: Row(
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.petal,
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(9),
-                child: Icon(
-                  icon ?? Icons.local_florist_rounded,
-                  size: 18,
-                  color: AppColors.raspberry,
+            // 戻るボタンは、押せる広さを見た目の丸より広く取る（並ぶ位置はアイコンと同じ）
+            if (onBack case final back?)
+              Tooltip(
+                message: backLabel,
+                child: Semantics(
+                  button: true,
+                  label: backLabel,
+                  child: InkResponse(
+                    radius: 24,
+                    onTap: back,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Center(child: mark),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 10),
+              )
+            else
+              Padding(padding: const EdgeInsets.only(left: 6), child: mark),
+            SizedBox(width: onBack == null ? 10 : 4),
             Expanded(
               child: Semantics(
                 header: true,
