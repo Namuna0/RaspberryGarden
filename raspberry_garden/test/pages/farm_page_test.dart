@@ -389,6 +389,7 @@ void main() {
         'notes': '',
         'count': 2,
         'feed': '小麦',
+        'reroll': '',
       },
     ]);
     expect(find.text('繋養：できました'), findsOneWidget);

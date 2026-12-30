@@ -160,6 +160,7 @@ class _FarmPageState extends State<FarmPage> {
         work: work,
         count: chosen.count,
         feed: chosen.feed,
+        reroll: chosen.reroll,
       ),
     );
   }

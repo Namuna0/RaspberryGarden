@@ -40,6 +40,7 @@ class FarmApi {
     required FarmWork work,
     required int count,
     String feed = '',
+    String reroll = '',
   }) async => CharacterRunResult.fromJson(
     await _api.post('/api/farm/work', {
           'appUserId': appUserId,
@@ -49,6 +50,7 @@ class FarmApi {
           'notes': work.notes,
           'count': count,
           'feed': feed,
+          'reroll': reroll,
         })
         as Map<String, dynamic>,
   );

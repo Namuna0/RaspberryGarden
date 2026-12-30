@@ -127,10 +127,10 @@ class _WorkChip extends StatelessWidget {
 }
 
 /// 作業の条件と効果を見せ、数と使う食べ物などを選んでもらう。やめた・できないときは null。
-Future<({int count, String feed})?> showFarmWorkDialog(
+Future<({int count, String feed, String reroll})?> showFarmWorkDialog(
   BuildContext context,
   FarmWork work,
-) => showDialog<({int count, String feed})>(
+) => showDialog<({int count, String feed, String reroll})>(
   context: context,
   builder: (_) => _FarmWorkDialog(work: work),
 );
@@ -147,6 +147,9 @@ class _FarmWorkDialog extends StatefulWidget {
 class _FarmWorkDialogState extends State<_FarmWorkDialog> {
   int _count = 1;
   String? _feed;
+
+  /// 失敗したときに使う振り直しのアイテム（使わないなら空）。
+  String _reroll = '';
 
   FarmWork get _work => widget.work;
 
@@ -239,6 +242,41 @@ class _FarmWorkDialogState extends State<_FarmWorkDialog> {
                     ],
                   ),
               ],
+              if (_work.rerolls.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '通常の失敗をしたとき、アイテムを1つ使って振り直しますか？',
+                  style: TextStyle(color: AppColors.ink, fontSize: 12.5),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final r in [(name: '', count: 0), ..._work.rerolls])
+                      ChoiceChip(
+                        label: Text(r.name.isEmpty ? '使わない' : r.name),
+                        selected: r.name == _reroll,
+                        onSelected: (_) => setState(() => _reroll = r.name),
+                      ),
+                  ],
+                ),
+                for (final r in _work.rerolls)
+                  if (r.name == _reroll)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '【今持っている数 → 予定の数】\n'
+                        '${r.name}　${r.count} → '
+                        '${(r.count - _count).clamp(0, r.count)}〜${r.count}'
+                        '（失敗した数だけ使います）',
+                        style: TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 12.5,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+              ],
             ],
           ],
         ),
@@ -254,7 +292,7 @@ class _FarmWorkDialogState extends State<_FarmWorkDialog> {
                 ? null
                 : () => Navigator.of(
                     context,
-                  ).pop((count: _count, feed: _feed ?? '')),
+                  ).pop((count: _count, feed: _feed ?? '', reroll: _reroll)),
             style: TextButton.styleFrom(foregroundColor: AppColors.raspberry),
             child: Text('${_work.action}を行う'),
           ),
