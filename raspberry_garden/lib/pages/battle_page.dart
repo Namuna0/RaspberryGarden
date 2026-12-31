@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../api/adventure_api.dart';
 import '../api/api_client.dart';
 import '../api/battle_api.dart';
 import '../models/battle_status.dart';
@@ -531,7 +532,7 @@ class _BattlePageState extends State<BattlePage>
     }
     if (!_status.started && _status.area.isNotEmpty) {
       // もう自分のキャラクターが参加していれば、参加のボタンは出さない
-      final joined = _status.actors.any((a) => a.mine);
+      final joined = _status.joined || _status.actors.any((a) => a.mine);
       return BattlePrompt(
         text: joined
             ? (_status.isHost
@@ -752,8 +753,9 @@ class _BattlePageState extends State<BattlePage>
     _answeredAt = DateTime.now();
     _syncPrompt();
     if (mounted) setState(() {});
+    final String refusal;
     try {
-      await _battle.command(
+      refusal = await _battle.command(
         command: command,
         appUserId: widget.session.userId,
       );
@@ -772,6 +774,13 @@ class _BattlePageState extends State<BattlePage>
     // Bot は処理し終えてから返事をするので、すぐに読み直せば結果（次の案内）が見える。
     // 案内が変わっていなければ（Bot が混んでいて待たずに返した、または古い Bot）、少し待ってからもう一度読む。
     await _refresh(fresh: true);
+    // 断られたら、その理由を窓で見せる（チャンネルの記録を見なくても、なぜ進まないのかが分かるように）
+    if (refusal.isNotEmpty) {
+      _sending = false;
+      _answeredKey = null;
+      await _showResult('できませんでした。\n\n$refusal');
+      return;
+    }
     if (_shownContent().prompt.key == _answeredKey) {
       await Future<void>.delayed(_afterSendDelay);
       await _refresh();
@@ -958,6 +967,11 @@ class _BattlePageState extends State<BattlePage>
     }
     _sending = false;
     await _refresh(fresh: true);
+    await _showResult(message);
+  }
+
+  /// 操作の結果の文（空なら出さない）を窓で見せる。閉じたら、今の案内に戻す。
+  Future<void> _showResult(String message) async {
     if (!mounted || message.trim().isEmpty) return;
     try {
       await askLocal(
@@ -1167,21 +1181,33 @@ class _BattlePageState extends State<BattlePage>
     _run('?enc $area');
   }
 
-  /// 「ログ」：Bot の記録（チャット）を開く。補助の機能なので、押したときだけ読む。
+  /// 「ログ」：この戦闘の記録を開く。補助の機能なので、押したときだけ読む。
+  /// 冒険の戦闘は現在地のエリアのチャンネル、バトルの画面で始めた戦闘はチャットの部屋の記録を読み、同じ所に送る。
   Future<void> _openLog() async {
+    final session = widget.session;
+    final area = widget.embedded || _status.areaLog;
+    Future<AdventureLog> load() async => area
+        ? await session.adventure.log(me: session.userId)
+        : AdventureLog(
+            channel: '',
+            messages: await session.chat.fetchMessages(me: session.userId),
+          );
     try {
-      final messages = await widget.session.chat.fetchMessages(
-        me: widget.session.userId,
-      );
+      final log = await load();
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (_) => BattleLogSheet(
-          messages: messages,
-          chat: widget.session.chat,
-          appUserId: widget.session.userId,
+          log: log,
+          load: load,
+          send: (message) => area
+              ? session.adventure.send(
+                  message: message,
+                  appUserId: session.userId,
+                )
+              : session.chat.send(message: message, appUserId: session.userId),
         ),
       );
     } catch (e) {
@@ -1263,6 +1289,9 @@ class _BattlePageState extends State<BattlePage>
         onOpenAdventure: widget.embedded
             ? widget.onFinished
             : widget.onOpenAdventure,
+        onStart: _status.isHost && _status.joined && !_processing
+            ? () => _run('?battle start')
+            : null,
       );
     } else if (_status.resultPhase && _settled) {
       // 戦闘が終わったら、戦場の代わりに結果を出す（閉じるなどの操作は窓で出す）。

@@ -63,9 +63,12 @@ final _places = <String, Widget Function(ApiClient)>{
   ),
   '戦闘ログ': (api) => Scaffold(
     body: BattleLogSheet(
-      messages: const [],
-      chat: ChatApi(api),
-      appUserId: 'U1',
+      log: const AdventureLog(channel: '', messages: []),
+      load: () async => AdventureLog(
+        channel: '',
+        messages: await ChatApi(api).fetchMessages(me: 'U1'),
+      ),
+      send: (text) => ChatApi(api).send(message: text, appUserId: 'U1'),
     ),
   ),
 };

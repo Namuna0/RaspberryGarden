@@ -24,8 +24,10 @@ class BattleApi {
   }
 
   /// バトルの操作を送る。操作の発言はチャットに残さず、Bot の案内だけがチャットに出る。
-  Future<void> command({required String command, required String appUserId}) async {
-    await _api.post('/api/battle/command', {'message': command, ..._body(appUserId)});
+  /// 断られたら、その理由を返す（通ったら空）。
+  Future<String> command({required String command, required String appUserId}) async {
+    final data = await _api.post('/api/battle/command', {'message': command, ..._body(appUserId)});
+    return data is Map<String, dynamic> ? data['refusal']?.toString() ?? '' : '';
   }
 
   /// アプリの全滅ロール（チャットの ?dthr はロールだけ。こちらは記録まで行う）。ダイスロールの結果と、データベースに記録した内容を返す。

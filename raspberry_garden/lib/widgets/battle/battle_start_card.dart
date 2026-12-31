@@ -153,9 +153,13 @@ class BattleWaitingCard extends StatelessWidget {
     super.key,
     required this.status,
     this.onOpenAdventure,
+    this.onStart,
   });
 
   final BattleStatus status;
+
+  /// 「戦闘開始」を押したとき。今は押せないとき（処理中・まだ参加していないなど）は null。
+  final VoidCallback? onStart;
 
   /// 冒険の画面を開く（戦闘が終わって、探索の続きを進めるとき）。
   final VoidCallback? onOpenAdventure;
@@ -218,6 +222,14 @@ class BattleWaitingCard extends StatelessWidget {
                 height: 1.6,
               ),
             ),
+            if (!_betweenBattles && onStart != null) ...[
+              const SizedBox(height: 12),
+              BattlePillButton(
+                label: '戦闘開始',
+                style: 'primary',
+                onTap: onStart,
+              ),
+            ],
             if (_betweenBattles && onOpenAdventure != null) ...[
               const SizedBox(height: 12),
               BattlePillButton(

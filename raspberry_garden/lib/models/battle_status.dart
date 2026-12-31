@@ -14,6 +14,8 @@ class BattleStatus {
     this.busy = false,
     this.started = false,
     this.isHost = false,
+    this.joined = false,
+    this.areaLog = false,
     this.resultPhase = false,
     this.continues = false,
     this.canSurrender = false,
@@ -48,6 +50,8 @@ class BattleStatus {
       busy: json['busy'] == true,
       started: json['started'] == true,
       isHost: json['isHost'] == true,
+      joined: json['joined'] == true,
+      areaLog: json['areaLog'] == true,
       resultPhase: json['resultPhase'] == true,
       continues: json['continues'] == true,
       canSurrender: json['canSurrender'] == true,
@@ -100,6 +104,12 @@ class BattleStatus {
 
   /// 今の戦闘の進行役か（戦闘開始などを押せるのは進行役だけ）。
   final bool isHost;
+
+  /// 戦闘の開始前：自分がもうパーティーに参加しているか。
+  final bool joined;
+
+  /// この戦闘の記録が、現在地のエリアのチャンネルにあるか（false ならチャットの部屋）。
+  final bool areaLog;
   final bool resultPhase;
 
   /// 結果のあと、進行ロールの残りに進めるか（勝てば続けて次の進行・戦闘を行う）。

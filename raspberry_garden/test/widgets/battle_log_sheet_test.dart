@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raspberry_garden/api/adventure_api.dart';
 import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/api/chat_api.dart';
 import 'package:raspberry_garden/models/discord_message.dart';
@@ -14,6 +15,19 @@ Widget _host(Widget child) => MaterialApp(
   home: Scaffold(
     body: Align(alignment: Alignment.bottomCenter, child: child),
   ),
+);
+
+/// チャットの部屋の記録を読み書きする戦闘ログ。
+BattleLogSheet _sheet(
+  ChatApi chat, [
+  List<DiscordMessage> messages = const [],
+]) => BattleLogSheet(
+  log: AdventureLog(channel: '', messages: messages),
+  load: () async => AdventureLog(
+    channel: '',
+    messages: await chat.fetchMessages(me: 'U1'),
+  ),
+  send: (message) => chat.send(message: message, appUserId: 'U1'),
 );
 
 http.Response _json(Object body) => http.Response(
@@ -50,13 +64,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      _host(
-        BattleLogSheet(
-          messages: [DiscordMessage.fromJson(messages.first)],
-          chat: chat,
-          appUserId: 'U1',
-        ),
-      ),
+      _host(_sheet(chat, [DiscordMessage.fromJson(messages.first)])),
     );
 
     await tester.enterText(find.byType(TextField), ' ?s 1 ');
@@ -89,9 +97,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(
-      _host(BattleLogSheet(messages: const [], chat: chat, appUserId: 'U1')),
-    );
+    await tester.pumpWidget(_host(_sheet(chat)));
 
     await tester.enterText(find.byType(TextField), '?s 1');
     await tester.tap(find.byIcon(Icons.north_east_rounded));
@@ -122,9 +128,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(
-      _host(BattleLogSheet(messages: const [], chat: chat, appUserId: 'U1')),
-    );
+    await tester.pumpWidget(_host(_sheet(chat)));
 
     await tester.enterText(find.byType(TextField), '?s 1');
     await tester.tap(find.byIcon(Icons.north_east_rounded));

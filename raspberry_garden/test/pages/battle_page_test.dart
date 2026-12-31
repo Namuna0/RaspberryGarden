@@ -858,6 +858,105 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('冒険の戦闘のログは現在地のエリアのチャンネルを読み書きし、バトルの画面の戦闘はチャットの部屋を読む', (tester) async {
+      Future<List<String>> openLog({required bool embedded, bool areaLog = false}) async {
+        final paths = <String>[];
+        final session = AppSession(
+          api: ApiClient(
+            baseUrl: 'https://example.test',
+            apiKey: 'KEY',
+            httpClient: MockClient((req) async {
+              if (req.url.path == '/api/battle/status') return _json({..._status(), 'areaLog': areaLog});
+              paths.add(req.url.path);
+              final message = {'user': 'Bot', 'content': '進行ロール', 'time': '2027-01-01T10:00:00Z'};
+              return switch (req.url.path) {
+                '/api/adventure/log' => _json({
+                  'channel': 'ミルアンデの花檻',
+                  'messages': [message],
+                }),
+                '/api/discord/messages' => _json([message]),
+                _ => _json({'ok': true}),
+              };
+            }),
+          ),
+          userId: 'U1',
+        );
+        await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: BattlePage(session: session, embedded: embedded)));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        paths.clear();
+        await tester.tap(find.text('ログ'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        expect(find.text('戦闘ログ（記録）'), findsOneWidget);
+        expect(find.text('進行ロール'), findsOneWidget);
+        final area = embedded || areaLog;
+        expect(find.text('#ミルアンデの花檻'), area ? findsOneWidget : findsNothing);
+        await tester.enterText(find.byType(TextField), 'こんにちは');
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+        await tester.pumpWidget(const SizedBox());
+        return paths;
+      }
+
+      const adventure = ['/api/adventure/log', '/api/adventure/send', '/api/adventure/log'];
+      expect(await openLog(embedded: true), adventure);
+      expect(await openLog(embedded: false, areaLog: true), adventure);
+      expect(await openLog(embedded: false), ['/api/discord/messages', '/api/discord/send', '/api/discord/messages']);
+    });
+
+    testWidgets('戦闘開始を断られたら理由を窓で見せ、参加済みの人には「参加」を出さない', (tester) async {
+      const reason = 'ペット《黒猫》の定義がありません。';
+      final commands = <String>[];
+      final waiting = <String, Object?>{
+        'inCombat': true,
+        'started': false,
+        'isHost': true,
+        'joined': true,
+        'area': 'ミルアンデの花檻',
+        'enemies': ['フラワースプライト'],
+        'party': ['ゾルファ'],
+        'lastEventSeq': 1,
+      };
+      final session = AppSession(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          apiKey: 'KEY',
+          httpClient: MockClient((req) async {
+            if (req.url.path == '/api/battle/command') {
+              commands.add((jsonDecode(req.body) as Map<String, dynamic>)['message'] as String);
+              return _json({'ok': false, 'refusal': reason});
+            }
+            return _json(waiting);
+          }),
+        ),
+        userId: 'U1',
+      );
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session, embedded: true)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.tap(find.text('操作'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(inSheet('参加'), findsNothing);
+      expect(inSheet('戦闘開始'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      // 「操作」を開かなくても、待っている画面から始められる
+      await tester.tap(find.text('戦闘開始'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(commands, ['?battle start']);
+      expect(find.textContaining(reason), findsOneWidget);
+
+      // 閉じたら、もう一度「戦闘開始」を押せる
+      await tester.tap(inSheet('閉じる'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.textContaining(reason), findsNothing);
+      if (find.byType(BottomSheet).evaluate().isEmpty) {
+        await tester.tap(find.text('操作'));
+        await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      }
+      expect(inSheet('戦闘開始'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('降参は代表者だけに出て、確かめてから送り、全滅ロールまでの結果を窓で見せる', (tester) async {
       final sent = <Map<String, dynamic>>[];
       var status = <String, Object?>{..._status(), 'canSurrender': false};
