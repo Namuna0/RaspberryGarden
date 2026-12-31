@@ -27,6 +27,7 @@ class BattleStatus {
     this.lastRun = '',
     this.area = '',
     this.progress = '',
+    this.rolls = const [],
     this.activeTeam = '',
     this.phaseName = '',
     this.phase = '',
@@ -65,6 +66,10 @@ class BattleStatus {
       lastRun: json['lastRun']?.toString() ?? '',
       area: json['area']?.toString() ?? '',
       progress: json['progress']?.toString() ?? '',
+      rolls: [
+        for (final r in json['rolls'] as List<dynamic>? ?? const [])
+          BattleProgressRoll.fromJson(r as Map<String, dynamic>),
+      ],
       activeTeam: json['activeTeam']?.toString() ?? '',
       phaseName: json['phaseName']?.toString() ?? '',
       phase: json['phase']?.toString() ?? '',
@@ -139,6 +144,9 @@ class BattleStatus {
 
   /// 探索の進み具合（例：進行：2/5）。
   final String progress;
+
+  /// 進行ロールの一覧（遭遇しても止めずに、初めに全部振った結果）。進行ロールの戦闘でなければ空。
+  final List<BattleProgressRoll> rolls;
   final String activeTeam;
 
   /// フェーズの名前（例：メインフェーズ）と、その記号（Encounter・Action など）。
@@ -189,6 +197,35 @@ List<String> _strings(Object? value) =>
 String? _nonEmpty(Object? value) {
   final text = value?.toString() ?? '';
   return text.isEmpty ? null : text;
+}
+
+/// 進行ロール1回分の結果（戦闘の画面の一覧に出す）。
+class BattleProgressRoll {
+  const BattleProgressRoll({
+    required this.step,
+    required this.die,
+    required this.text,
+    this.now = false,
+    this.done = false,
+  });
+
+  factory BattleProgressRoll.fromJson(Map<String, dynamic> json) =>
+      BattleProgressRoll(
+        step: (json['step'] as num?)?.toInt() ?? 0,
+        die: (json['die'] as num?)?.toInt() ?? 0,
+        text: json['text']?.toString() ?? '',
+        now: json['now'] == true,
+        done: json['done'] == true,
+      );
+
+  /// 何回目の進行ロールか、出目、何が起こるか（遭遇するエネミー・イベントの名前）。
+  final int step;
+  final int die;
+  final String text;
+
+  /// 今の戦闘のものか、もう済んだものか。
+  final bool now;
+  final bool done;
 }
 
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
@@ -643,6 +680,34 @@ class BattleActor {
 
   /// 味方か（味方以外はエネミー）。
   bool get isAlly => team == '味方';
+
+  /// HP を [amount] だけ戻したもの（受けたダメージを見せる前の姿）。
+  BattleActor beforeDamage(double amount) => BattleActor(
+    id: id,
+    name: name,
+    team: team,
+    isNpc: isNpc,
+    mine: mine,
+    state: state,
+    act: act,
+    actNote: actNote,
+    buffs: buffs,
+    iconUrl: iconUrl,
+    defense: defense,
+    approached: approached,
+    resources: [
+      for (final r in resources)
+        r.name != 'HP'
+            ? r
+            : BattleResource(
+                name: r.name,
+                value: r.max > 0 && r.value + amount > r.max
+                    ? r.max
+                    : r.value + amount,
+                max: r.max,
+              ),
+    ],
+  );
 
   /// 名前で資源を探す（無ければ null）。
   BattleResource? resource(String name) {

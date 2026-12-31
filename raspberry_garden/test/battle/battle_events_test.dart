@@ -408,4 +408,88 @@ void main() {
     final used = out.indexWhere((c) => !c.isOutcome);
     expect(delays[out.indexOf(got.first)] - delays[used], after);
   });
+
+  group('開始アニメ', () {
+    Map<String, dynamic> phase(int seq, String name, String team, int turn, {bool first = false}) => {
+      ..._event(seq, 'phase', text: name),
+      'tags': [name, team, '$turn', first ? 'first' : ''],
+    };
+    const gap = Duration(milliseconds: 1600), roll = Duration(milliseconds: 900);
+
+    test('何も宣言できなくても、戦闘開始から最初のターンまでを順に、重ねずに出す', () {
+      final tracker = BattleEventTracker()..update(_status(seq: 1));
+      final status = BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'lastEventSeq': 12,
+        'actors': [
+          {'id': 'E', 'name': 'チルピッピ', 'team': '敵', 'isNpc': true, 'resources': []},
+        ],
+        'rolls': [
+          {'step': 1, 'die': 24, 'text': '《チルピッピ》と遭遇', 'done': true},
+          {'step': 2, 'die': 15, 'text': '《チルピッピ》と遭遇', 'now': true},
+        ],
+        'events': [
+          _event(2, 'progress', text: '花檻：進行2/2 1d100(15)'),
+          _event(3, 'progress', text: '毒の霧：HP-5'),
+          _event(4, 'progress', text: '花檻：チルピッピが現れました。'),
+          phase(5, 'Encounter', '味方', 1, first: true),
+          phase(6, 'BeforeInitiative', '味方', 1, first: true),
+          {..._event(7, 'initiative', ok: false), 'roll': 12, 'target': 30.5},
+          phase(8, 'Standby', '敵', 1, first: true),
+          phase(9, 'Start', '敵', 1, first: true),
+          phase(10, 'Action', '敵', 1, first: true),
+          {..._event(11, 'roll', actorId: 'E', ok: true, text: '《つつく》'), 'roll': 40, 'target': 20},
+          {..._event(12, 'hit', actorId: 'A', text: '物理'), 'amount': 8},
+        ],
+      });
+      final out = tracker.update(status);
+      final cuts = [for (final c in out) ?c.cutIn];
+      expect(cuts.map((c) => c.title), [
+        '戦闘開始',
+        'エンカウントフェーズ',
+        'スタンバイフェーズ',
+        '行動順ロール',
+        'メインフェーズ',
+      ]);
+      expect(cuts.first.subtitle, '進行 2/2');
+      expect(cuts.first.enemies, ['チルピッピ']);
+      expect(cuts.first.lines, ['毒の霧：HP-5']);
+      expect(cuts[3].subtitle, '敵チームが先行');
+      expect((cuts[3].allyRoll, cuts[3].enemyRoll), (12, 30.5));
+      expect(cuts[4].subtitle, '敵のターン');
+
+      // 前のアニメが終わってから次を始め、行動は全てのアニメのあと
+      final delays = playbackDelays(out, stepGap: gap, afterRoll: roll);
+      var at = Duration.zero;
+      for (final (i, c) in cuts.indexed) {
+        expect(delays[i], at);
+        at += c.duration;
+      }
+      expect(delays[5], at);
+      expect(delays[6], at + roll);
+      expect(resultDelay(out, stepGap: gap, afterRoll: roll), at + roll);
+    });
+
+    test('行動のあとのターンの開始とリザルトも出し、HP の変化は行動のところで見せる', () {
+      final tracker = BattleEventTracker()..update(_status(seq: 1));
+      final out = tracker.update(_status(seq: 7, events: [
+        {..._event(2, 'roll', actorId: 'A', ok: true, text: '《頭突き》'), 'roll': 90, 'target': 40},
+        {..._event(3, 'hit', actorId: 'E', text: '物理'), 'amount': 30},
+        phase(4, 'End', '味方', 1),
+        phase(5, 'Start', '敵', 1),
+        phase(6, 'Result', '勝利', 0),
+        _event(7, 'drop', text: 'ドロップ：《小さな羽根》×1'),
+      ]));
+      expect(out.map((c) => c.cutIn?.title), [null, null, '敵のターン', 'リザルトフェーズ', null]);
+      expect(out[3].cutIn!.subtitle, '勝利');
+      expect(out.map((c) => c.step), [0, 0, 1, 2, 3]);
+      expect(resultDelay(out, stepGap: gap, afterRoll: roll), roll);
+    });
+
+    test('tags を送らない古い Bot のフェーズの知らせでは、アニメを出さない', () {
+      final tracker = BattleEventTracker()..update(_status(seq: 1));
+      expect(tracker.update(_status(seq: 2, events: [_event(2, 'phase', text: 'メインフェーズ')])), isEmpty);
+    });
+  });
 }

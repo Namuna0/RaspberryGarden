@@ -4,6 +4,7 @@ import '../../models/battle_status.dart';
 import '../../navigation/app_section.dart';
 import '../../theme/app_theme.dart';
 import 'battle_controls.dart';
+import 'battle_cut_in.dart';
 
 /// 戦闘が無いときの入口。エリア名を入れると、参加者を集める画面になる（?enc エリア名）。
 class BattleStartCard extends StatefulWidget {
@@ -208,6 +209,11 @@ class BattleWaitingCard extends StatelessWidget {
               label: '参加者',
               value: status.party.isEmpty ? 'まだいません' : status.party.join('、'),
             ),
+            if (status.rolls.length > 1) ...[
+              const SizedBox(height: 4),
+              const _WaitingLine(label: '進行ロール', value: ''),
+              BattleRollBoard(rolls: status.rolls),
+            ],
             const SizedBox(height: 12),
             Text(
               _betweenBattles

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
+import 'battle_cut_in.dart';
 
 /// 戦闘の上の帯。戦場の上に、ずっと見えるように出す。
 /// 1段目：今のフェーズ・ターン・どちらの番か・進行。
@@ -9,7 +10,15 @@ import '../../theme/app_theme.dart';
 /// 3段目：処理中の印、または今の番の人・今行動できる人。3段目は常に同じ高さの行を取る（出し入れで帯の高さは変わらない）。
 /// 処理中の印はここに出すので、操作の窓（ポップアップ）の中の高さは処理のたびに変わらない。
 class BattlePhaseBar extends StatelessWidget {
-  const BattlePhaseBar({super.key, required this.status, this.busy = false});
+  const BattlePhaseBar({
+    super.key,
+    required this.status,
+    this.busy = false,
+    this.playing,
+  });
+
+  /// 開始アニメを順に見せているあいだは、いま見せているところ（帯だけが先に進まないように）。
+  final BattleCutIn? playing;
 
   final BattleStatus status;
 
@@ -18,9 +27,30 @@ class BattlePhaseBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final notice = status.latestNotice;
-    final who = _whoLine();
-    final side = _sideLabel();
+    final playing = this.playing;
+    final notice = playing == null
+        ? status.latestNotice
+        : BattleEvent(
+            seq: 0,
+            kind: 'phase',
+            actorId: '',
+            actor: '',
+            skill: '',
+            ok: null,
+            // 行動順は、数字が決まる前に先行のチームを見せない
+            text: [
+              playing.title,
+              if (playing.kind != BattleCutInKind.initiative) playing.subtitle,
+            ].where((s) => s.isNotEmpty).join('：'),
+          );
+    final who = playing == null ? _whoLine() : '';
+    final side = playing == null
+        ? _sideLabel()
+        : playing.kind == BattleCutInKind.turn
+        ? '${playing.team}の番'
+        : '';
+    final turn = playing?.turn ?? status.turn;
+    final phase = playing?.phaseName ?? status.phaseName;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -37,13 +67,13 @@ class BattlePhaseBar extends StatelessWidget {
                   children: [
                     Flexible(
                       child: _Chip(
-                        status.phaseName.isEmpty ? '戦闘中' : status.phaseName,
+                        phase.isEmpty ? '戦闘中' : phase,
                         filled: true,
                       ),
                     ),
-                    if (status.turn > 0) ...[
+                    if (turn > 0) ...[
                       const SizedBox(width: 6),
-                      _Chip('ターン ${status.turn}'),
+                      _Chip('ターン $turn'),
                     ],
                     if (side.isNotEmpty) ...[
                       const SizedBox(width: 6),

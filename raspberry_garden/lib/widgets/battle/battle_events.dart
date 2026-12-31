@@ -1,5 +1,6 @@
 import '../../models/battle_status.dart';
 import 'battle_cue.dart';
+import 'battle_cut_in.dart';
 
 /// 出来事の見え方（成功は緑、失敗は赤、遭遇とドロップは金、それ以外は白）。
 enum BattleTone { neutral, success, failure, alert }
@@ -21,7 +22,11 @@ class BattleCallout {
     this.rollTarget,
     this.amount,
     this.cue,
+    this.cutIn,
   });
+
+  /// 戦場いっぱいに出す開始アニメ（戦闘開始・フェーズ・行動順・ターン・リザルト）。無ければ null。
+  final BattleCutIn? cutIn;
 
   /// キャラクターの演出（動き・光の形・色）。出来事の種類とスキルのカテゴリーから決まる。無ければ null。
   final BattleCue? cue;
@@ -73,8 +78,49 @@ class BattleEventTracker {
     // 発動ロール（roll）の後に届いた同じ人のスキルの解決は、同じ行動として扱う。
     var step = 0;
     String? starter;
+    // 開始アニメは、それだけで1つの行動として数える（前後の行動と重ねない）
+    var afterCutIn = false;
+    void cutIn(BattleCutIn value) {
+      if (out.isNotEmpty) step++;
+      out.add(
+        BattleCallout(
+          id: ++_id,
+          text: value.title,
+          tone: BattleTone.neutral,
+          step: step,
+          cutIn: value,
+        ),
+      );
+      starter = null;
+      afterCutIn = true;
+    }
+
+    final opens = status.events.any(
+      (e) => e.seq > seen && e.kind == 'phase' && e.tags.firstOrNull == 'Encounter',
+    );
+    // 次の戦闘までの進行の知らせは、戦闘開始のアニメの中に出す
+    final lines = <String>[];
+    var opened = false;
     for (final e in status.events) {
       if (e.seq <= seen) continue;
+      if (opens && !opened && e.kind == 'progress') {
+        // 出目は進行ロールの一覧に出るので、判定やイベントなど、それ以外に起きたことだけを残す
+        if (!_plainRoll.hasMatch(e.text)) lines.add(e.text);
+        continue;
+      }
+      if (opens && e.kind == 'encounter') continue;
+      if (BattleCutIn.forPhase(e) case final value?) {
+        if (e.kind == 'phase' && e.tags.first == 'Encounter') {
+          opened = true;
+          cutIn(BattleCutIn.opening(status, lines: lines));
+        }
+        cutIn(value);
+        continue;
+      }
+      if (!e.isPhaseNotice && !e.isInjury && afterCutIn) {
+        step++;
+        afterCutIn = false;
+      }
       if (e.kind == 'roll' || e.kind == 'skill') {
         final sameAction = e.kind == 'skill' && starter == 'roll:${e.actorId}';
         if (starter != null && !sameAction) step++;
@@ -137,6 +183,11 @@ class BattleEventTracker {
     return out;
   }
 
+  /// 出目と、現れたエネミーだけの進行の知らせ（一覧に出るので、重ねて出さない）。
+  static final _plainRoll = RegExp(
+    r'(進行\d+/\d+ 1d100\(\d+\)|が現れました。)$|^(✥|>>)',
+  );
+
   /// 出来事の見え方。
   static BattleTone toneOf(BattleEvent e) => switch (e.kind) {
     'skill' || 'roll' when e.ok == true => BattleTone.success,
@@ -171,7 +222,15 @@ Duration resultDelay(
 }) {
   if (fresh.isEmpty) return Duration.zero;
   final (:start, :rolled) = _stepStarts(fresh, stepGap, afterRoll);
-  final last = start.keys.reduce((a, b) => a > b ? a : b);
+  // 開始アニメがあるときは、最後に誰かが行動したところで見せる（誰も行動していなければ、すぐに見せる）
+  final acted = [
+    for (final c in fresh)
+      if (c.actorId.isNotEmpty) c.step,
+  ];
+  if (acted.isEmpty && fresh.any((c) => c.cutIn != null)) return Duration.zero;
+  final last = (acted.isEmpty ? start.keys : acted).reduce(
+    (a, b) => a > b ? a : b,
+  );
   return start[last]! + (rolled.contains(last) ? afterRoll : Duration.zero);
 }
 
@@ -190,12 +249,19 @@ Duration resultDelay(
     for (final c in fresh)
       if (c.isOutcome) c.step,
   };
+  final cutIns = {
+    for (final c in fresh)
+      if (c.cutIn case final cutIn?) c.step: cutIn.duration,
+  };
   final start = <int, Duration>{};
   var at = Duration.zero;
   var previous = 0;
   for (final step in steps) {
     // 前の行動から、行動の番号の差だけ間を空ける（今までと同じ間隔）
-    if (start.isNotEmpty) at += stepGap * (step - previous);
+    // 開始アニメの次は、アニメが終わってから始める。
+    if (start.isNotEmpty) {
+      at += (cutIns[previous] ?? stepGap) + stepGap * (step - previous - 1);
+    }
     start[step] = at;
     if (rolled.contains(step) && hit.contains(step)) at += afterRoll;
     previous = step;

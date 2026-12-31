@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raspberry_garden/widgets/battle/battle_cut_in.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
 import 'package:raspberry_garden/widgets/battle/battle_injury_card.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
@@ -259,6 +260,70 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('開始アニメを順に出し、押すと次へ進み、見せ終えるまで結果も案内も出さない', (tester) async {
+    var status = _status();
+    final session = AppSession(
+      api: ApiClient(
+        baseUrl: 'https://example.test',
+        apiKey: 'KEY',
+        httpClient: MockClient((req) async => _json(status)),
+      ),
+      userId: 'U1',
+    );
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    Map<String, Object?> phase(int seq, String name, String team) => {
+      'seq': seq,
+      'kind': 'phase',
+      'text': name,
+      'tags': [name, team, '1', 'first'],
+    };
+    status = {
+      ..._status(
+        seq: 5,
+        prompt: {
+          'text': '使用するスキルを選択してください。',
+          'forMe': true,
+          'buttons': [
+            {'label': '行動終了', 'command': '?end', 'style': 'danger'},
+          ],
+        },
+        events: [
+          phase(2, 'Encounter', '味方'),
+          phase(3, 'BeforeInitiative', '味方'),
+          {'seq': 4, 'kind': 'initiative', 'ok': true, 'text': '', 'roll': 40, 'target': 20},
+          phase(5, 'Start', '味方'),
+        ],
+      ),
+    };
+    String shown() {
+      final layers = tester.widgetList<BattleCutInLayer>(find.byType(BattleCutInLayer));
+      return layers.isEmpty ? '' : layers.single.cutIn.title;
+    }
+
+    for (var i = 0; i < 60 && shown().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final seen = [shown()];
+    // 押すたびに、残りを待たずに次のアニメへ進む
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.tap(find.byType(BattleCutInLayer));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      seen.add(shown());
+    }
+    expect(seen, ['戦闘開始', 'エンカウントフェーズ', 'スタンバイフェーズ', '行動順ロール', 'メインフェーズ']);
+    await tester.tap(find.byType(BattleCutInLayer));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(shown(), '');
+    expect(find.text('使用するスキルを選択してください。'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('敵が続けて行動したときは、行動ごとに順に演出を出す', (tester) async {
     var status = _status();

@@ -11,6 +11,7 @@ import '../models/pending_gain.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
+import '../widgets/battle/battle_cut_in.dart';
 import '../widgets/battle/battle_events.dart';
 import '../widgets/battle/battle_field.dart';
 import '../widgets/battle/battle_floats.dart';
@@ -119,12 +120,50 @@ class _BattlePageState extends State<BattlePage>
   Timer? _playTimer;
 
   /// 演出を出す・消すまでの待ち（画面を閉じたら止める）。
-  final List<Timer> _stepTimers = [];
+  final List<({DateTime due, VoidCallback action, Timer timer})> _stepTimers =
+      [];
 
   /// 少し後に行う。画面を閉じたときに止められるよう、待ちを覚えておく。
   void _later(Duration delay, VoidCallback action) {
-    _stepTimers.removeWhere((t) => !t.isActive);
-    _stepTimers.add(Timer(delay, action));
+    _stepTimers.removeWhere((t) => !t.timer.isActive);
+    _stepTimers.add((
+      due: DateTime.now().add(delay),
+      action: action,
+      timer: Timer(delay, action),
+    ));
+  }
+
+  /// いま戦場の上に出している開始アニメ（戦闘開始・フェーズ・行動順・ターン・リザルト）と、それが終わる時刻。
+  BattleCallout? _cutIn;
+  DateTime _cutInEnd = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 最後に見せた開始アニメ（続きを見せているあいだ、上の帯もここに合わせる）。すべて見せ終えたら null。
+  BattleCutIn? _playedCutIn;
+
+  /// 行動の演出のあとに開始アニメが続くとき、最初のアニメを出すまで上の帯に出しておく前の戦況。
+  BattleStatus? _heldBar;
+
+  /// 届いた開始アニメと行動を、すべて見せ始め終える時刻。このあとに届いた出来事は、これより後に見せる。
+  DateTime _queueEnd = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 開始アニメを押して飛ばす。残りの時間だけ、後の演出をすべて早める。
+  void _skipCutIn() {
+    if (_cutIn == null) return;
+    final now = DateTime.now();
+    final by = _cutInEnd.difference(now);
+    if (by <= Duration.zero) return;
+    final waiting = _stepTimers.where((t) => t.timer.isActive).toList()
+      ..sort((a, b) => a.due.compareTo(b.due));
+    _stepTimers.clear();
+    for (final t in waiting) {
+      t.timer.cancel();
+      final left = t.due.subtract(by).difference(now);
+      _later(left.isNegative ? Duration.zero : left, t.action);
+    }
+    _cutInEnd = now;
+    _queueEnd = _queueEnd.subtract(by);
+    _playingUntil = _playingUntil.subtract(by);
+    _startPlayTimer();
   }
   bool _refreshing = false;
   BattleStatus _status = BattleStatus.none;
@@ -258,7 +297,7 @@ class _BattlePageState extends State<BattlePage>
     _timer?.cancel();
     _playTimer?.cancel();
     for (final t in _stepTimers) {
-      t.cancel();
+      t.timer.cancel();
     }
     // 待っている読み直しを終わらせる（画面を閉じた後は何もしない）
     if (_diceDone case final done? when !done.isCompleted) done.complete();
@@ -290,6 +329,9 @@ class _BattlePageState extends State<BattlePage>
 
       final fresh = _eventTracker.update(status);
       final injuries = _freshInjuries(status);
+      // 次の戦闘が始まった：前の戦闘のエネミーと同じ名前でも、HP の差を数字に出さない
+      final opens = fresh.any((c) => c.cutIn?.kind == BattleCutInKind.opening);
+      if (opens) _floatTracker.reset();
       // 攻撃で受けたダメージは、行動ごとの演出（数字が転がって決まる）で出す。HP の差の数字は重ねない。
       final damaged = {
         for (final c in fresh)
@@ -315,26 +357,42 @@ class _BattlePageState extends State<BattlePage>
         await _diceDone!.future;
         if (!mounted) return;
       }
-      final delays = playbackDelays(
-        fresh,
-        stepGap: _stepGap,
-        afterRoll: _afterRoll,
-      );
+      // 前に届いた開始アニメの途中なら、それを見せ終えてから続ける
+      final behind = _queueEnd.difference(DateTime.now());
+      final base = fresh.isEmpty || behind.isNegative ? Duration.zero : behind;
+      final delays = [
+        for (final d in playbackDelays(
+          fresh,
+          stepGap: _stepGap,
+          afterRoll: _afterRoll,
+        ))
+          base + d,
+      ];
+      for (final (i, c) in fresh.indexed) {
+        if (c.cutIn case final cutIn?) {
+          _queueEnd = DateTime.now().add(delays[i] + cutIn.duration);
+        }
+      }
       // ダメージ・回復の数字と HP の変化は、この行動のサイコロが止まってから見せる
-      final resultAt = resultDelay(
-        fresh,
-        stepGap: _stepGap,
-        afterRoll: _afterRoll,
-      );
+      final resultAt =
+          base +
+          resultDelay(fresh, stepGap: _stepGap, afterRoll: _afterRoll);
       _holdForPlayback(
         hasFloats: floats.isNotEmpty,
         fresh: fresh,
         delays: delays,
         floatDelay: resultAt,
       );
-      final previousActors = _status.actors;
+      // 開始アニメの中で次の戦闘が始まるときは、前の戦闘の並びは残さず、これから見せるダメージを受ける前の姿にする
+      final previousActors = opens ? _beforeDamage(status, fresh) : _status.actors;
       setState(() {
         _serverBusy = false;
+        // フェーズやターンが変わったことは、開始アニメより先に上の帯へ出さない
+        if (_playedCutIn == null &&
+            _status.started &&
+            fresh.any((c) => c.cutIn != null)) {
+          _heldBar ??= _status;
+        }
         _status = status;
         _loaded = true;
         _error = null;
@@ -345,7 +403,11 @@ class _BattlePageState extends State<BattlePage>
         if (resultAt == Duration.zero) {
           _floats.addAll(floats);
         } else if (status.inCombat && status.started) {
-          _heldActors ??= previousActors;
+          if (opens) {
+            _heldActors = previousActors;
+          } else {
+            _heldActors ??= previousActors;
+          }
         }
       });
       if (resultAt > Duration.zero) {
@@ -377,6 +439,10 @@ class _BattlePageState extends State<BattlePage>
         final onActor = c.actorId.isNotEmpty;
         void show() {
           if (!mounted) return;
+          if (c.cutIn case final cutIn?) {
+            _showCutIn(c, cutIn);
+            return;
+          }
           setState(() {
             (onActor ? _callouts : _notes).add(c);
             if (onActor && c.roll != null) _lastRolls[c.actorId] = c;
@@ -403,6 +469,37 @@ class _BattlePageState extends State<BattlePage>
     } finally {
       _refreshing = false;
     }
+  }
+
+  /// 開始アニメを戦場の上に出し、終わったら消す。
+  void _showCutIn(BattleCallout callout, BattleCutIn cutIn) {
+    setState(() {
+      _cutIn = callout;
+      _cutInEnd = DateTime.now().add(cutIn.duration);
+      _playedCutIn = cutIn;
+      _heldBar = null;
+    });
+    _later(cutIn.duration, () {
+      if (!mounted || _cutIn?.id != callout.id) return;
+      setState(() => _cutIn = null);
+    });
+  }
+
+  /// 新しく届いた演出のダメージを受ける前のキャラクター。
+  static List<BattleActor> _beforeDamage(
+    BattleStatus status,
+    List<BattleCallout> fresh,
+  ) {
+    final taken = <String, double>{};
+    for (final c in fresh) {
+      if (c.amount case final amount?) {
+        taken[c.actorId] = (taken[c.actorId] ?? 0) + amount;
+      }
+    }
+    return [
+      for (final a in status.actors)
+        if (taken[a.id] case final amount?) a.beforeDamage(amount) else a,
+    ];
   }
 
   /// まだ窓で出していない重症ロールの結果。
@@ -453,16 +550,26 @@ class _BattlePageState extends State<BattlePage>
     for (final (i, c) in fresh.indexed) {
       // 後の行動ほど遅れて出るので、その分も待つ
       final d =
-          (c.actorId.isEmpty ? _noteDuration : _calloutDuration) + delays[i];
+          (c.cutIn?.duration ??
+              (c.actorId.isEmpty ? _noteDuration : _calloutDuration)) +
+          delays[i];
       if (d > longest) longest = d;
     }
     if (longest == Duration.zero) return;
     final until = DateTime.now().add(longest);
     if (until.isAfter(_playingUntil)) _playingUntil = until;
+    _startPlayTimer();
+  }
+
+  /// 再生が終わる時刻に、画面と案内を出し直す。
+  void _startPlayTimer() {
     _playTimer?.cancel();
     _playTimer = Timer(_playingUntil.difference(DateTime.now()), () {
       if (!mounted) return;
-      setState(() {});
+      setState(() {
+        _playedCutIn = null;
+        _heldBar = null;
+      });
       _syncPrompt();
     });
   }
@@ -1328,6 +1435,12 @@ class _BattlePageState extends State<BattlePage>
       fit: StackFit.expand,
       children: [
         body,
+        if (_cutIn case final shown? when inCombat && _status.started)
+          BattleCutInLayer(
+            key: ValueKey(shown.id),
+            cutIn: shown.cutIn!,
+            onSkip: _skipCutIn,
+          ),
         if (_injuries.isNotEmpty)
           BattleInjuryCard(injuries: _injuries, onClose: _closeInjuries),
       ],
@@ -1338,7 +1451,11 @@ class _BattlePageState extends State<BattlePage>
       body = Column(
         children: [
           // 処理中の印は、この帯の3段目に出す（窓の中には出さない）。
-          BattlePhaseBar(status: _status, busy: _processing),
+          BattlePhaseBar(
+            status: _heldBar ?? _status,
+            busy: _processing,
+            playing: _playedCutIn,
+          ),
           const SizedBox(height: 8),
           Expanded(child: body),
         ],
