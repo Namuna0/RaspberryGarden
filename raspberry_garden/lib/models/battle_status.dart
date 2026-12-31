@@ -278,6 +278,7 @@ class BattlePrompt {
     this.count = 1,
     this.maxCount = 1,
     this.title = '',
+    this.unavailable = const [],
   });
 
   factory BattlePrompt.fromJson(Map<String, dynamic> json) {
@@ -298,6 +299,7 @@ class BattlePrompt {
       input: json['input']?.toString() ?? '',
       forMe: json['forMe'] == true,
       detail: json['detail']?.toString() ?? '',
+      unavailable: UnavailableSkill.listFrom(json['unavailable']),
     );
   }
 
@@ -320,6 +322,9 @@ class BattlePrompt {
 
   /// 名前で選ぶ選択肢。value は ?s に渡す番号。
   final List<BattleChoice> choices;
+
+  /// スキルの一覧に出せないスキル（自動の戦闘で処理できない）と、その理由。
+  final List<UnavailableSkill> unavailable;
 
   /// いくつまで選べるか（2以上なら複数選択）。
   final int maxSelections;
@@ -501,6 +506,24 @@ class BattleChoice {
 
   /// 画面に出す名前（スキル名・対象の名前など）。
   final String label;
+}
+
+/// 自動の戦闘で処理できないため、宣言できないスキル。
+class UnavailableSkill {
+  const UnavailableSkill({required this.label, required this.reason});
+
+  /// Bot の返事（前の Bot には無い）から読む。
+  static List<UnavailableSkill> listFrom(Object? json) => [
+    for (final e in json as List<dynamic>? ?? [])
+      if (e is Map<String, dynamic>)
+        UnavailableSkill(
+          label: e['label']?.toString() ?? '',
+          reason: e['reason']?.toString() ?? '',
+        ),
+  ];
+
+  final String label;
+  final String reason;
 }
 
 /// 押すと command を送るボタン。style は primary / success / secondary / danger。

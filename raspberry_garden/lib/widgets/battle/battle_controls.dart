@@ -184,6 +184,42 @@ class _ChoiceChip extends StatelessWidget {
   }
 }
 
+/// 自動の戦闘で処理できないスキルの名前と理由（読むだけで、押せない）。
+class BattleUnavailablePanel extends StatelessWidget {
+  const BattleUnavailablePanel({super.key, required this.skills});
+
+  final List<UnavailableSkill> skills;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: glassCard(radius: 16, opacity: 0.54),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '自動の戦闘では使えないスキル',
+            style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+          for (final skill in skills) ...[
+            const SizedBox(height: 8),
+            Text(
+              skill.label,
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              skill.reason,
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// 続けて宣言する回数や、まとめて受注する数を選ぶ欄（宣言の確認の窓の中。選んだものに色を付ける）。
 class BattleCountPanel extends StatelessWidget {
   const BattleCountPanel({

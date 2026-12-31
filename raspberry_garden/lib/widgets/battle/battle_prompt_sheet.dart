@@ -226,6 +226,11 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                               onSend: widget.onAnswer,
                             ),
                           ],
+                          // 自動の戦闘で処理できないスキル。毎回押す選択肢とボタンの下に置く。
+                          if (prompt.unavailable.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            BattleUnavailablePanel(skills: prompt.unavailable),
+                          ],
                           // 入力欄は、番号・数値・名前を入力してもらう案内のときだけ出す。
                           if (prompt.asksInput) ...[
                             const SizedBox(height: 10),

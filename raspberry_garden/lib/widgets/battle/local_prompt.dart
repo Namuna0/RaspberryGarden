@@ -25,6 +25,7 @@ class LocalPrompt {
     int count = 1,
     int maxCount = 1,
     List<BattlePromptButton> buttons = const [],
+    List<UnavailableSkill> unavailable = const [],
   }) : values = [for (final c in choices) c.value],
        labels = [for (final c in choices) c.label],
        prompt = BattlePrompt(
@@ -50,6 +51,7 @@ class LocalPrompt {
          count: count,
          maxCount: maxCount,
          buttons: buttons,
+         unavailable: unavailable,
          forMe: true,
        );
 

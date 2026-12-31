@@ -1,3 +1,4 @@
+import '../models/battle_status.dart';
 import 'adventure_api.dart';
 
 /// バトルの宣言（/api/battle/declare）。スキル・対象・消費・武器・属性・使用方法をアプリが手元で集め、
@@ -78,6 +79,7 @@ class BattleNeed {
     this.detail = '',
     this.decline = '',
     this.repeat = false,
+    this.unavailable = const [],
   });
 
   factory BattleNeed.fromJson(Map<String, dynamic> json) => BattleNeed(
@@ -94,6 +96,7 @@ class BattleNeed {
     detail: json['detail']?.toString() ?? '',
     decline: json['decline']?.toString() ?? '',
     repeat: json['repeat'] == true,
+    unavailable: UnavailableSkill.listFrom(json['unavailable']),
   );
 
   final String kind;
@@ -108,6 +111,9 @@ class BattleNeed {
 
   /// 同じ対象を重ねて選べる（選んだ回数だけ同じ値を送る）。
   final bool repeat;
+
+  /// 一覧に出せないスキル（自動の戦闘で処理できない）と、その理由。
+  final List<UnavailableSkill> unavailable;
 }
 
 /// バトルの宣言の結果。status は need・confirm（preview が処理予定）・done・error。

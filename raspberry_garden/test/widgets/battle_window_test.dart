@@ -41,6 +41,47 @@ void main() {
     expect(sent, ['?y', '?n']);
   });
 
+  testWidgets('スキルの一覧には、自動の戦闘で使えないスキルを理由つきで出す（押しても何も送らない）', (tester) async {
+    final sent = <String>[];
+    final prompt = BattlePrompt.fromJson({
+      'text': '使用するスキルを選択してください。',
+      'kind': 'skills',
+      'forMe': true,
+      'choices': [
+        {'value': '1', 'label': '斬撃'},
+      ],
+      'unavailable': [
+        {'label': '頭突き', 'reason': '自動で処理できない内容：状態の効果を無視して攻撃する。'},
+      ],
+    });
+    await tester.pumpWidget(
+      _host(
+        BattlePromptSheet(prompt: prompt, title: '', onAnswer: sent.add, onSendText: (_) {}),
+      ),
+    );
+
+    expect(find.text('自動の戦闘では使えないスキル'), findsOneWidget);
+    expect(find.textContaining('状態の効果を無視して攻撃する。'), findsOneWidget);
+    await tester.tap(find.text('頭突き'), warnIfMissed: false);
+    expect(sent, isEmpty);
+    await tester.tap(find.text('斬撃'));
+    expect(sent, ['?s 1']);
+  });
+
+  testWidgets('自動の戦闘で使えないスキルが無ければ、見出しも出さない', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        BattlePromptSheet(
+          prompt: BattlePrompt.fromJson({'text': '選択', 'kind': 'skills'}),
+          title: '',
+          onAnswer: (_) {},
+          onSendText: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('自動の戦闘では使えないスキル'), findsNothing);
+  });
+
   testWidgets('対象選択の窓は、選択肢を押すと ?s 番号 を返す', (tester) async {
     final sent = <String>[];
     const prompt = BattlePrompt(

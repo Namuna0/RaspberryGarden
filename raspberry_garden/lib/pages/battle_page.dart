@@ -1055,6 +1055,7 @@ class _BattlePageState extends State<BattlePage>
                     ? '$name\n現在使用できるスキルはありません。'
                     : '$name\n>> 使用するスキルを選択してください。',
                 choices: need.choices,
+                unavailable: need.unavailable,
                 buttons: [
                   BattlePromptButton(
                     label: need.decline.isEmpty ? '行動終了' : need.decline,

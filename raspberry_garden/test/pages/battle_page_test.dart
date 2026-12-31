@@ -699,6 +699,9 @@ void main() {
               {'value': '斬撃', 'label': '斬撃'},
             ],
             'decline': '行動終了',
+            'unavailable': [
+              {'label': '頭突き', 'reason': '自動で処理できない内容：無視して攻撃する。'},
+            ],
           },
         };
       }
@@ -1203,9 +1206,13 @@ void main() {
         // スキルの一覧・対象・実行の確認は、Bot の案内と同じ操作の窓・同じ文面で出す
         expect(find.textContaining('>> 使用するスキルを選択してください。'), findsOneWidget);
         expect(inSheet('行動終了'), findsOneWidget);
+        // 自動の戦闘で使えないスキルは、名前と理由を出す（対象を選ぶ窓には出さない）
+        expect(inSheet('頭突き'), findsOneWidget);
+        expect(inSheet('自動で処理できない内容：無視して攻撃する。'), findsOneWidget);
         await tester.tap(inSheet('斬撃'));
         await tester.pumpAndSettle(const Duration(milliseconds: 100));
         expect(find.text('斬撃の説明'), findsOneWidget);
+        expect(inSheet('頭突き'), findsNothing);
         expect(find.textContaining('>> 対象を選択してください。'), findsOneWidget);
         await tester.tap(inSheet('スライム'));
         await tester.pumpAndSettle(const Duration(milliseconds: 100));
