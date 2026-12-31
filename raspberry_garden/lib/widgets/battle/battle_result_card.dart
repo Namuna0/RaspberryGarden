@@ -6,7 +6,7 @@ import '../../theme/app_theme.dart';
 import 'battle_controls.dart';
 
 /// 戦闘が終わったときの窓（戦場の代わりに出す）。見出しと獲得した品、データベースに記録した内容、閉じるボタン。
-/// 続きの探索があるときの次へ進む操作は、下の案内のボタンで出す。
+/// 次へ進む・終了の操作は、画面の下の欄のボタンで出す（窓は開かない）。
 class BattleResultCard extends StatelessWidget {
   const BattleResultCard({
     super.key,
@@ -14,7 +14,6 @@ class BattleResultCard extends StatelessWidget {
     this.pending = const [],
     this.onFile,
     this.onClose,
-    this.onWipeRoll,
   });
 
   /// 戦闘の結果（見出しと獲得品）。まだ届いていないときは null。
@@ -29,9 +28,6 @@ class BattleResultCard extends StatelessWidget {
   /// 「閉じる」を押したとき。null のときは閉じるを出さない
   /// （下の案内に「閉じる」の操作があるときは、そちらを使う）。
   final VoidCallback? onClose;
-
-  /// 味方が全滅したときの「全滅ロール」を押したとき。null のときは押せない（処理中など）。
-  final VoidCallback? onWipeRoll;
 
   @override
   Widget build(BuildContext context) {
@@ -65,15 +61,6 @@ class BattleResultCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          // 味方が全滅したら、全滅ロール（結果はパーティー全員に記録する）
-          if (result?.wiped ?? false) ...[
-            const SizedBox(height: 12),
-            BattlePillButton(
-              label: '全滅ロールを行う',
-              style: 'primary',
-              onTap: onWipeRoll,
-            ),
-          ],
           const SizedBox(height: 16),
           Text(
             '獲得した品',

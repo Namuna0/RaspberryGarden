@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../api/adventure_api.dart';
 import '../../api/api_client.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/discord_text.dart';
 import '../garden_popup.dart';
 import '../chat/chat_message_list.dart';
 import '../send_bar.dart';
@@ -127,7 +126,7 @@ class _BattleLogSheetState extends State<BattleLogSheet> {
                       itemBuilder: (_, i) {
                         final m = newestFirst[i];
                         return ChatMessageRow(
-                          message: m.withContent(withoutMentions(m.content)),
+                          message: m,
                         );
                       },
                     ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../navigation/garden_passage.dart';
 import '../navigation/page_fade.dart';
 import '../theme/app_theme.dart';
 import 'home/home_backdrop.dart';
@@ -51,6 +52,8 @@ class _GardenPageState extends State<GardenPage> {
     // ページを切り替えるときに重ねる絵（今出ているページにだけ渡される）
     final scope = PageVeilScope.maybeOf(context);
     final veil = scope?.veil;
+    // 同じ画面の中で町と戦闘を入れ替えるときの演出
+    final passage = GardenPassageScope.maybeOf(context);
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
@@ -104,6 +107,11 @@ class _GardenPageState extends State<GardenPage> {
                           ),
                         ),
                       ),
+                    if (passage != null)
+                      LayoutId(
+                        id: _Slot.passage,
+                        child: RepaintBoundary(child: GardenPassageArt(passage)),
+                      ),
                     LayoutId(id: _Slot.header, child: widget.header),
                   ],
                 ),
@@ -116,7 +124,7 @@ class _GardenPageState extends State<GardenPage> {
   }
 }
 
-enum _Slot { body, veil, header }
+enum _Slot { body, veil, passage, header }
 
 /// ページの余白。
 const _margin = EdgeInsets.fromLTRB(12, 8, 12, 10);
@@ -149,9 +157,10 @@ class _PageLayout extends MultiChildLayoutDelegate {
       ),
     );
     positionChild(_Slot.body, padding.topLeft + Offset(0, top));
-    if (hasChild(_Slot.veil)) {
-      layoutChild(_Slot.veil, BoxConstraints.tight(size));
-      positionChild(_Slot.veil, Offset.zero);
+    for (final slot in [_Slot.veil, _Slot.passage]) {
+      if (!hasChild(slot)) continue;
+      layoutChild(slot, BoxConstraints.tight(size));
+      positionChild(slot, Offset.zero);
     }
   }
 

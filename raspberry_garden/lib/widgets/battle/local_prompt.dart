@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/adventure_api.dart';
 import '../../models/battle_status.dart';
+import '../../utils/discord_text.dart';
 
 /// 手元で集める入力（対象・目標値・使用方法・宣言の確認など）を、Bot の案内と同じ操作の窓で出すための案内。
 /// 窓で押したもの（?s 番号・?y・?n）を [reply] で返す。窓を閉じたら null（サーバーには何も送らない）。
@@ -29,7 +30,7 @@ class LocalPrompt {
   }) : values = [for (final c in choices) c.value],
        labels = [for (final c in choices) c.label],
        prompt = BattlePrompt(
-         text: text,
+         text: appText(text),
          title: title,
          kind: kind,
          choices: [

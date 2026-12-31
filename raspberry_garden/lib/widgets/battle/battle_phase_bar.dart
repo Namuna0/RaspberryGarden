@@ -38,15 +38,23 @@ class BattlePhaseBar extends StatelessWidget {
             skill: '',
             ok: null,
             // 行動順は、数字が決まる前に先行のチームを見せない
-            text: [
-              playing.title,
-              if (playing.kind != BattleCutInKind.initiative) playing.subtitle,
-            ].where((s) => s.isNotEmpty).join('：'),
+            text: playing.kind == BattleCutInKind.actor
+                ? '${playing.title}${playing.subtitle}'
+                : [
+                    playing.title,
+                    if (playing.kind != BattleCutInKind.initiative)
+                      playing.subtitle,
+                  ].where((s) => s.isNotEmpty).join('：'),
           );
-    final who = playing == null ? _whoLine() : '';
+    final who = playing == null
+        ? _whoLine()
+        : playing.kind == BattleCutInKind.actor
+        ? '今の番：${playing.title}'
+        : '';
     final side = playing == null
         ? _sideLabel()
-        : playing.kind == BattleCutInKind.turn
+        : playing.kind == BattleCutInKind.turn ||
+              playing.kind == BattleCutInKind.actor
         ? '${playing.team}の番'
         : '';
     final turn = playing?.turn ?? status.turn;

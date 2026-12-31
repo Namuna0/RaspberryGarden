@@ -41,7 +41,11 @@ class BattlePage extends StatefulWidget {
     this.onOpenAdventure,
     this.embedded = false,
     this.onFinished,
+    this.onReady,
   });
+
+  /// 戦況を初めて読み終えたとき（冒険の画面が、入れ替えの演出を開く）。
+  final VoidCallback? onReady;
 
   final AppSession session;
 
@@ -164,6 +168,48 @@ class _BattlePageState extends State<BattlePage>
     _queueEnd = _queueEnd.subtract(by);
     _playingUntil = _playingUntil.subtract(by);
     _startPlayTimer();
+  }
+
+  /// 重症ロールの結果を読んでもらうあいだ、止めている演出（残りの待ちと、することの組）と、止めた時刻。
+  List<({Duration left, VoidCallback action})>? _paused;
+  DateTime _pausedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Completer<void>? _resumed;
+
+  /// 重症ロールの結果を窓で出し、閉じるまで、後に続く演出（戦闘終了のアニメなど）を止める。
+  void _showInjuries(List<BattleEvent> injuries) {
+    if (!mounted) return;
+    setState(() => _injuries.addAll(injuries));
+    if (_paused != null) return;
+    final now = DateTime.now();
+    final waiting = _stepTimers.where((t) => t.timer.isActive).toList()
+      ..sort((a, b) => a.due.compareTo(b.due));
+    for (final t in waiting) {
+      t.timer.cancel();
+    }
+    _stepTimers.clear();
+    _playTimer?.cancel();
+    _pausedAt = now;
+    _paused = [
+      for (final t in waiting) (left: t.due.difference(now), action: t.action),
+    ];
+    _resumed = Completer<void>();
+  }
+
+  /// 止めていた演出を、止めたところから続ける。
+  void _resumePlayback() {
+    final paused = _paused;
+    if (paused == null) return;
+    final stopped = DateTime.now().difference(_pausedAt);
+    _paused = null;
+    _cutInEnd = _cutInEnd.add(stopped);
+    _queueEnd = _queueEnd.add(stopped);
+    _playingUntil = _playingUntil.add(stopped);
+    for (final t in paused) {
+      _later(t.left.isNegative ? Duration.zero : t.left, t.action);
+    }
+    _startPlayTimer();
+    _resumed?.complete();
+    _resumed = null;
   }
   bool _refreshing = false;
   BattleStatus _status = BattleStatus.none;
@@ -301,6 +347,7 @@ class _BattlePageState extends State<BattlePage>
     }
     // 待っている読み直しを終わらせる（画面を閉じた後は何もしない）
     if (_diceDone case final done? when !done.isCompleted) done.complete();
+    _resumed?.complete();
     _sheet.dispose();
     super.dispose();
   }
@@ -332,10 +379,11 @@ class _BattlePageState extends State<BattlePage>
       // 次の戦闘が始まった：前の戦闘のエネミーと同じ名前でも、HP の差を数字に出さない
       final opens = fresh.any((c) => c.cutIn?.kind == BattleCutInKind.opening);
       if (opens) _floatTracker.reset();
-      // 攻撃で受けたダメージは、行動ごとの演出（数字が転がって決まる）で出す。HP の差の数字は重ねない。
+      // 攻撃で受けたダメージは、行動ごとの演出（数字が転がって決まる）で出す。HP の差の数字は重ねない
+      //（HP の消費も、消費の演出で出す）。
       final damaged = {
         for (final c in fresh)
-          if (c.amount != null) c.actorId,
+          if (c.amount != null || c.costs.containsKey('HP')) c.actorId,
       };
       final floats = _floatTracker
           .update(status)
@@ -356,6 +404,13 @@ class _BattlePageState extends State<BattlePage>
           _diceDone != null) {
         await _diceDone!.future;
         if (!mounted) return;
+      }
+      // 重症ロールの結果を読んでいるあいだは、閉じるまで待ってから続きを見せる
+      if (fresh.isNotEmpty || floats.isNotEmpty) {
+        while (_resumed != null) {
+          await _resumed!.future;
+          if (!mounted) return;
+        }
       }
       // 前に届いた開始アニメの途中なら、それを見せ終えてから続ける
       final behind = _queueEnd.difference(DateTime.now());
@@ -384,7 +439,9 @@ class _BattlePageState extends State<BattlePage>
         floatDelay: resultAt,
       );
       // 開始アニメの中で次の戦闘が始まるときは、前の戦闘の並びは残さず、これから見せるダメージを受ける前の姿にする
-      final previousActors = opens ? _beforeDamage(status, fresh) : _status.actors;
+      final previousActors = opens
+          ? _adjusted(status.actors, fresh, 1)
+          : _status.actors;
       setState(() {
         _serverBusy = false;
         // フェーズやターンが変わったことは、開始アニメより先に上の帯へ出さない
@@ -394,12 +451,11 @@ class _BattlePageState extends State<BattlePage>
           _heldBar ??= _status;
         }
         _status = status;
+        if (!_loaded) widget.onReady?.call();
         _loaded = true;
         _error = null;
         // 戦闘が終わったら、残しておいた達成値も消す
         if (!status.inCombat || !status.started) _lastRolls.clear();
-        // 一緒に見せる演出が無ければ、重症ロールの結果はすぐに出す
-        if (fresh.isEmpty && floats.isEmpty) _injuries.addAll(injuries);
         if (resultAt == Duration.zero) {
           _floats.addAll(floats);
         } else if (status.inCombat && status.started) {
@@ -420,11 +476,17 @@ class _BattlePageState extends State<BattlePage>
           });
         });
       }
-      // 重症ロールの結果は、そのもとになったダメージを見せてから出す
-      if (injuries.isNotEmpty && (fresh.isNotEmpty || floats.isNotEmpty)) {
-        _later(resultAt + _injuryDelay, () {
-          if (mounted) setState(() => _injuries.addAll(injuries));
-        });
+      // 重症ロールの結果は、そのもとになったダメージを見せてから出す。
+      // 一緒に見せる演出が無ければすぐに出す（前のアニメの途中なら、見せ終えてから）
+      if (injuries.isNotEmpty) {
+        final at = fresh.isNotEmpty || floats.isNotEmpty
+            ? resultAt + _injuryDelay
+            : behind;
+        if (at > Duration.zero) {
+          _later(at, () => _showInjuries(injuries));
+        } else {
+          _showInjuries(injuries);
+        }
       }
       // 案内が変わったら、送った案内の鍵を外す（次の案内は、もう一度押せる）。
       if (_answeredKey != null && _shownContent().prompt.key != _answeredKey) _answeredKey = null;
@@ -444,6 +506,10 @@ class _BattlePageState extends State<BattlePage>
             return;
           }
           setState(() {
+            // 消費とダメージは、この行動の分だけを、ここでゲージに出す（すべての演出が終わるのを待たない）
+            if (_heldActors case final held?) {
+              _heldActors = _adjusted(held, [c], -1);
+            }
             (onActor ? _callouts : _notes).add(c);
             if (onActor && c.roll != null) _lastRolls[c.actorId] = c;
           });
@@ -485,20 +551,25 @@ class _BattlePageState extends State<BattlePage>
     });
   }
 
-  /// 新しく届いた演出のダメージを受ける前のキャラクター。
-  static List<BattleActor> _beforeDamage(
-    BattleStatus status,
-    List<BattleCallout> fresh,
+  /// 演出の消費とダメージを、キャラクターに出したもの（[sign] が -1）・出す前に戻したもの（1）。
+  static List<BattleActor> _adjusted(
+    List<BattleActor> actors,
+    List<BattleCallout> callouts,
+    int sign,
   ) {
-    final taken = <String, double>{};
-    for (final c in fresh) {
-      if (c.amount case final amount?) {
-        taken[c.actorId] = (taken[c.actorId] ?? 0) + amount;
-      }
+    final changes = <String, Map<String, double>>{};
+    void add(String id, String name, double amount) {
+      final own = changes[id] ??= {};
+      own[name] = (own[name] ?? 0) + sign * amount;
+    }
+
+    for (final c in callouts) {
+      if (c.amount case final amount?) add(c.actorId, 'HP', amount);
+      c.costs.forEach((name, amount) => add(c.actorId, name, amount));
     }
     return [
-      for (final a in status.actors)
-        if (taken[a.id] case final amount?) a.beforeDamage(amount) else a,
+      for (final a in actors)
+        if (changes[a.id] case final own?) a.adjusted(own) else a,
     ];
   }
 
@@ -536,6 +607,7 @@ class _BattlePageState extends State<BattlePage>
       );
       _injuries.clear();
     });
+    _resumePlayback();
     _syncPrompt();
   }
 
@@ -611,11 +683,9 @@ class _BattlePageState extends State<BattlePage>
       // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは、メニューの緊急停止だけ）。
       // ドロップが記録待ちなら、「次へ進む」で記録先を選んでから進む（窓を閉じて選び直さなくてよい）
       if (_status.continues) {
-        return BattlePrompt(
-          text: drops
-              ? '戦闘は終了しました。「次へ進む」でドロップの記録先を選んでから、次の進行に進みます。'
-              : '戦闘は終了しました。次の進行に進んでください。',
-          buttons: const [
+        return const BattlePrompt(
+          text: '',
+          buttons: [
             BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
           ],
         );
@@ -750,13 +820,19 @@ class _BattlePageState extends State<BattlePage>
       // 再生の途中でも、処理中の印は出す（押せないことを先に示す）。
       if (!_settled && !processing) return;
       final bot = _botPrompt;
-      if (_sheetAuto && (bot == null || !bot.forMe) && !processing) {
+      // 結果の操作は下のボタンで行うので、開いたままの窓は閉じる
+      if (!processing &&
+          ((_sheetAuto && (bot == null || !bot.forMe)) ||
+              _resultButtons.isNotEmpty)) {
         closePromptSheet();
       } else {
         if (bot != null) _shownKey = bot.key;
         _sheet.value = _shownContent(busy: processing);
       }
-    } else if (widget.active && _settled && !processing) {
+    } else if (widget.active &&
+        _settled &&
+        !processing &&
+        _resultButtons.isEmpty) {
       final bot = _botPrompt;
       // 他の人宛ての案内では開かない（操作の窓からは見られる）。
       if (bot != null && bot.forMe && bot.key != _shownKey) {
@@ -931,28 +1007,33 @@ class _BattlePageState extends State<BattlePage>
   }
 
   /// ドロップの記録先を選んでもらって記録し、記録した内容と「次へ進む」を同じ窓で見せる。
-  /// 「次へ進む」を押したら、残りの進行に進む（?y）。
+  /// 「次へ進む」を押したら、残りの進行に進む（?y）。「あとで記録する」なら、そのまま進む。
+  /// 記録先を選ばずに窓を閉じたら、進まずに結果の画面に戻る。
   Future<void> _fileGainsThenNext() async {
     if (_declaring || filingGains || localPrompt != null) return;
     String? reply;
     try {
       final filing = await fileGains(_status.gains);
       if (!mounted) return;
-      if (filing.records.isNotEmpty) await _refresh();
-      if (!mounted) return;
-      reply = await askLocal(
-        LocalPrompt(
-          text: [
-            if (filing.lines.isEmpty) 'ドロップは記録していません。' else ...filing.lines,
-            '',
-            '次の進行に進みます。',
-          ].join('\n'),
-          kind: 'result',
-          buttons: const [
-            BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
-          ],
-        ),
-      );
+      if (filing.records.isEmpty) {
+        reply = filing.closed ? null : '?y';
+      } else {
+        await _refresh();
+        if (!mounted) return;
+        reply = await askLocal(
+          LocalPrompt(
+            text: filing.lines.join('\n'),
+            kind: 'result',
+            buttons: const [
+              BattlePromptButton(
+                label: '次へ進む',
+                command: '?y',
+                style: 'primary',
+              ),
+            ],
+          ),
+        );
+      }
     } finally {
       endLocalPrompt();
       if (mounted) {
@@ -1152,15 +1233,14 @@ class _BattlePageState extends State<BattlePage>
       while (mounted) {
         final outcome = await _ask(request);
         if (!mounted) return;
-        final name = outcome.actor;
         switch (outcome.status) {
           case 'need':
             final need = outcome.need!;
             if (need.kind == 'skill') {
               final local = LocalPrompt(
                 text: need.choices.isEmpty
-                    ? '$name\n現在使用できるスキルはありません。'
-                    : '$name\n>> 使用するスキルを選択してください。',
+                    ? '現在使用できるスキルはありません。'
+                    : '使用するスキルを選択してください。',
                 choices: need.choices,
                 unavailable: need.unavailable,
                 buttons: [
@@ -1184,7 +1264,7 @@ class _BattlePageState extends State<BattlePage>
               continue;
             }
             final local = LocalPrompt(
-              text: '$name\n>> ${need.title}',
+              text: need.title,
               kind: 'declare',
               choices: need.choices,
               max: need.max,
@@ -1213,7 +1293,7 @@ class _BattlePageState extends State<BattlePage>
             final preview = outcome.preview;
             final scheduled = preview.indexOf('✥処理予定');
             final local = LocalPrompt(
-              text: '$name\n>> 実行しますか？',
+              text: '実行しますか？',
               kind: 'execute',
               detail: shownDetail && scheduled > 0
                   ? preview.substring(scheduled)
@@ -1333,13 +1413,43 @@ class _BattlePageState extends State<BattlePage>
       !_status.resultPhase &&
       _status.actors.any((a) => a.mine && _status.actionable.contains(a.name));
 
+  /// 戦闘の結果のところで、下の欄にそのまま出すボタン（次へ進む・終了など。窓は開かない）。
+  /// 結果の画面の中に同じものがあれば出さない。選んだり書いたりする案内なら空（窓で答えてもらう）。
+  List<BattlePromptButton> get _resultButtons {
+    if (!_status.inCombat || !_status.resultPhase) return const [];
+    final bot = _wiped ? null : _botPrompt;
+    if (bot != null && (bot.choices.isNotEmpty || bot.asksInput)) {
+      return const [];
+    }
+    return [
+      for (final b in (bot ?? _idleOperation()).buttons)
+        if (b.command != _fileGainsCommand) b,
+    ];
+  }
+
   /// 下の欄（戦闘の中）：「操作」（案内があれば選択待ちを示す）と、下のすみの小さな操作。
   /// 高さは案内の有無で変わらない（戦場の並びを動かさない）。
   List<Widget> _footerChildren() {
     final pending = _settled && _botPrompt != null;
     final processing = _processing;
+    final result = _settled ? _resultButtons : const <BattlePromptButton>[];
+    // ほかの人（進行役）が押すのを待っているあいだは、押せない
+    //（全滅ロールは、参加している人ならだれでも行える）
+    final waits = !_wiped && _botPrompt?.forMe == false;
     return [
-      if (_status.inCombat) ...[
+      if (result.isNotEmpty) ...[
+        for (final b in result) ...[
+          BattlePillButton(
+            label: processing ? '処理中…' : b.label,
+            style: b.style,
+            onTap:
+                processing || waits || filingGains || localPrompt != null
+                ? null
+                : () => _answer(b.command),
+          ),
+          const SizedBox(height: 4),
+        ],
+      ] else if (_status.inCombat) ...[
         BattlePillButton(
           label: processing ? '処理中…' : (pending ? '操作する（選択待ち）' : '操作'),
           style: pending && !processing ? 'primary' : 'secondary',
@@ -1409,7 +1519,6 @@ class _BattlePageState extends State<BattlePage>
             result: _status.result,
             pending: _status.gains,
             onFile: _processing || filingGains ? null : _openGains,
-            onWipeRoll: _processing || localPrompt != null ? null : _wipeRoll,
           ),
         ),
       );
@@ -1417,6 +1526,7 @@ class _BattlePageState extends State<BattlePage>
       body = BattleField(
         status: _status,
         actors: _heldActors,
+        actingId: _playedCutIn == null ? null : _playedCutIn!.actor?.id ?? '',
         floats: _floats,
         callouts: _callouts,
         notes: _notes,

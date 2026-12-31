@@ -182,7 +182,7 @@ void main() {
       expect(status.area, 'アルゼーペン近郊');
       expect(status.enemies, ['チルピッピA', 'チルピッピB']);
       expect(status.party, ['ピッピ']);
-      expect(prompt.text, 'ピッピ\n>> 使用するスキルを選択してください。');
+      expect(prompt.text, '使用するスキルを選択してください。');
       expect(prompt.choices.map((c) => c.label), ['マナアロー', 'ヒール']);
       expect(prompt.choices.first.value, '1');
       expect(prompt.multi, isTrue);
@@ -196,7 +196,7 @@ void main() {
             '<@1> 参加者を集めています\n>> 今の戦闘を始めるには ?battle start\n>> 番号を入力してください。（?s 番号）',
       });
 
-      expect(prompt.text, '参加者を集めています\n>> 番号を入力してください。');
+      expect(prompt.text, '参加者を集めています\n番号を入力してください。');
     });
 
     test('案内が無いときは null、選べる数は1未満にならない', () {

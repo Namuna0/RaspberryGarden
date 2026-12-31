@@ -466,7 +466,7 @@ void main() {
     await _settle(tester, 10);
     expect(find.byType(BottomSheet), findsNothing);
     await _openList(tester, 'スキルを宣言');
-    expect(find.text('ゾルファ\n>> 使用するスキルを選択してください。'), findsOneWidget);
+    expect(find.text('使用するスキルを選択してください。'), findsOneWidget);
     expect(server.sent, isEmpty);
 
     await tester.tap(find.text('《ヒール》'));
@@ -795,7 +795,7 @@ void main() {
     await tester.tap(find.text('《ヒール》'));
     await _settle(tester, 10);
     // 対象は Bot の案内と同じ窓・同じ文面で選ぶ
-    expect(find.text('《ヒール》\n>> 対象を選択してください。'), findsOneWidget);
+    expect(find.text('《ヒール》\n対象を選択してください。'), findsOneWidget);
     // 取消すと、戦闘と同じくスキルの一覧に戻る（窓は開いたまま）。何も送らない
     await tester.tap(find.text('取消'));
     await _settle(tester, 10);
@@ -811,7 +811,7 @@ void main() {
     await _settle(tester, 10);
     expect(server.declares.single['targets'], ['ミナ']);
     // 対象で変わる使用方法は、サーバーに聞かれてから選ぶ
-    expect(find.text('《ヒール》\n>> 使用方法を選択してください。'), findsOneWidget);
+    expect(find.text('《ヒール》\n使用方法を選択してください。'), findsOneWidget);
     await tester.tap(find.text('ミナ, 素手'));
     await _settle(tester, 10);
     expect(server.declares.length, 2);
@@ -1129,12 +1129,12 @@ void main() {
     await tester.tap(find.text('《$bread》'));
     await _settle(tester, 10);
     // レシピ書を開くと、その内容が並ぶ
-    expect(find.text('《調理》\n>> 《$bread》の内容を選択してください。'), findsOneWidget);
+    expect(find.text('《調理》\n《$bread》の内容を選択してください。'), findsOneWidget);
     await tester.tap(find.text('丸パン'));
     await _settle(tester, 10);
     // 素材を選ぶあいだも、何を作るのかを出す
     expect(
-      find.text('《調理》\nレシピ：《$bread》丸パン\n>> 使用する素材を選択してください。'),
+      find.text('《調理》\nレシピ：《$bread》丸パン\n使用する素材を選択してください。'),
       findsOneWidget,
     );
     await tester.tap(find.text('綺麗な水'));
@@ -1661,7 +1661,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: AdventurePage(session: server.session())),
     );
-    await _settle(tester, 10);
+    // 町から戦闘へは、花びらを連れた光で包んでから入れ替える
+    await _settle(tester, 4);
+    expect(find.byType(BattlePage), findsNothing);
+    await _settle(tester, 30);
 
     expect(find.byType(BattlePage), findsOneWidget);
     expect(find.byType(BattleField), findsOneWidget);
@@ -1674,7 +1677,7 @@ void main() {
       ..battle = {'inCombat': false, 'actors': <Object>[]}
       ..adventure = _adventure();
     await tester.pump(const Duration(seconds: 3));
-    await _settle(tester, 10);
+    await _settle(tester, 40);
     expect(find.byType(BattlePage), findsNothing);
     expect(server.choiceReads, greaterThan(0));
 
@@ -2125,7 +2128,7 @@ void main() {
     await tester.tap(find.text('寄付'));
     await _settle(tester, 20);
     expect(_card(full), findsOneWidget);
-    expect(find.text('クエスト納品・寄付\n>> $title'), findsOneWidget);
+    expect(find.text('クエスト納品・寄付\n$title'), findsOneWidget);
     await tester.tap(find.text('パン（☆3・残り2個）'));
     await _settle(tester, 20);
     expect(_card(full), findsOneWidget);
@@ -2811,7 +2814,8 @@ void main() {
     expect(server.sent, isEmpty);
     // 送った発言が記録に出て、入力欄は空になる
     expect(find.text('こんにちは'), findsOneWidget);
-    expect(find.textContaining('【Raspberry Garden】ゾルファ'), findsOneWidget);
+    expect(find.textContaining('【Raspberry Garden】'), findsNothing);
+    expect(find.text('ゾルファ'), findsWidgets);
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.controller!.text, isEmpty);
 

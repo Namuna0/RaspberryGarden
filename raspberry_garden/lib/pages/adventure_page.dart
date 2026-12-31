@@ -7,6 +7,7 @@ import '../api/api_client.dart';
 import '../models/adventure_status.dart';
 import '../models/battle_status.dart';
 import '../models/pending_gain.dart';
+import '../navigation/garden_passage.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garden_popup.dart';
@@ -63,7 +64,7 @@ class _SheetShown {
 }
 
 class _AdventurePageState extends State<AdventurePage>
-    with PromptSheetHost, GainFiling {
+    with SingleTickerProviderStateMixin, PromptSheetHost, GainFiling {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
@@ -146,19 +147,63 @@ class _AdventurePageState extends State<AdventurePage>
   /// この画面の中で戦闘を出しているか（冒険の宣言から始まった戦闘。バトルの画面には移らない）。
   bool _inBattle = false;
 
-  /// この画面の中で戦闘を出す。
+  /// 町と戦闘を入れ替えるときの演出。
+  late final GardenPassage _passage = GardenPassage(this);
+
+  /// 隠れている画面と、演出を減らす設定では、すぐに入れ替える。
+  bool get _still => !widget.active || MediaQuery.disableAnimationsOf(context);
+
+  /// この画面の中で戦闘を出す（花びらを連れた光で包んで、戦場に入れ替える）。
   void _openBattle() {
-    if (_inBattle) return;
+    if (_inBattle || _passage.running) return;
     closePromptSheet();
-    setState(() => _inBattle = true);
+    final ready = _battleReady = Completer<void>();
+    unawaited(
+      _pass(() {
+        if (mounted) setState(() => _inBattle = true);
+      }, ready.future),
+    );
+  }
+
+  /// 入れ替えの演出を見せる。演出のあいだに届いた案内や入手の窓は、終わってから出す（演出に重ねない）。
+  Future<void> _pass(VoidCallback turn, Future<void> ready) async {
+    await _passage.run(turn, ready: ready, still: _still);
+    if (mounted && !_inBattle) _offerNews();
+  }
+
+  /// 届いている案内・宣言の結果・記録待ちの入手の窓を出す。
+  void _offerNews() {
+    if (_passage.running) return;
+    _syncPrompt();
+    // 案内に答えながら宣言したとき（レシピなど）の結果は、ここで届く
+    unawaited(_showNewResult().then((_) => _askNewGains()));
+  }
+
+  /// 戦闘の画面が、戦況を読み終えたら完了する。
+  Completer<void>? _battleReady;
+
+  void _onBattleReady() {
+    final ready = _battleReady;
+    if (ready != null && !ready.isCompleted) ready.complete();
   }
 
   /// 戦闘が終わったら（結果を見せ終えたら）、冒険の画面に戻して読み直す。
   void _leaveBattle() {
     if (!_inBattle || !mounted) return;
-    setState(() => _inBattle = false);
-    _shownKey = null;
-    _refresh(fresh: true).then((_) => _loadChoices());
+    final ready = Completer<void>();
+    void turn() {
+      if (!mounted) return;
+      setState(() => _inBattle = false);
+      _shownKey = null;
+      _refresh(fresh: true).whenComplete(ready.complete).then((_) => _loadChoices());
+    }
+
+    // 入れ替えの途中なら、演出は重ねない
+    if (_passage.running) {
+      turn();
+      return;
+    }
+    unawaited(_pass(turn, ready.future));
   }
 
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
@@ -189,6 +234,7 @@ class _AdventurePageState extends State<AdventurePage>
 
   @override
   void dispose() {
+    _passage.dispose();
     _timer?.cancel();
     _sheet.dispose();
     _scroll.dispose();
@@ -238,9 +284,7 @@ class _AdventurePageState extends State<AdventurePage>
         _openBattle();
         return;
       }
-      _syncPrompt();
-      // 案内に答えながら宣言したとき（レシピなど）の結果は、ここで届く
-      unawaited(_showNewResult().then((_) => _askNewGains()));
+      _offerNews();
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
           (_choices == null || _choicesArea != status.area.name || wasBattle) &&
@@ -436,7 +480,7 @@ class _AdventurePageState extends State<AdventurePage>
         text: [
           request.label,
           if (request.recipe case final recipe?) 'レシピ：$recipe',
-          '>> ${need.title}',
+          need.title,
         ].join('\n'),
         choices: need.choices,
         max: need.max,
@@ -566,10 +610,7 @@ class _AdventurePageState extends State<AdventurePage>
       if (group == null) break;
       final local = LocalPrompt(
         title: title,
-        text: [
-          if (status!.name.isNotEmpty) status.name,
-          '>> $question',
-        ].join('\n'),
+        text: question,
         choices: [
           for (final c in group.choices)
             AdventureNeedChoice(value: c.value, label: c.title),
@@ -1640,18 +1681,23 @@ class _AdventurePageState extends State<AdventurePage>
   bool get _canShowLog => _status != null && !_needsLogin;
 
   @override
-  Widget build(BuildContext context) {
-    final status = _status;
+  Widget build(BuildContext context) => GardenPassageScope(
+    passage: _passage,
     // 戦闘は、この画面の中で再生する（バトルの画面には移らない）
-    if (_inBattle) {
-      return BattlePage(
-        session: widget.session,
-        active: widget.active,
-        onOpenMenu: widget.onOpenMenu,
-        embedded: true,
-        onFinished: _leaveBattle,
-      );
-    }
+    child: _inBattle
+        ? BattlePage(
+            session: widget.session,
+            active: widget.active,
+            onOpenMenu: widget.onOpenMenu,
+            embedded: true,
+            onReady: _onBattleReady,
+            onFinished: _leaveBattle,
+          )
+        : _buildTown(context),
+  );
+
+  Widget _buildTown(BuildContext context) {
+    final status = _status;
     final logMode = _logMode && _canShowLog;
     return LogSlidePage(
       name: 'adventure',

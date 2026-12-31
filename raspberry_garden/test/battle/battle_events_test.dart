@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 import 'package:raspberry_garden/widgets/battle/battle_cue.dart';
+import 'package:raspberry_garden/widgets/battle/battle_cut_in.dart';
 import 'package:raspberry_garden/widgets/battle/battle_events.dart';
 
 BattleStatus _status({
@@ -481,10 +482,46 @@ void main() {
         phase(6, 'Result', '勝利', 0),
         _event(7, 'drop', text: 'ドロップ：《小さな羽根》×1'),
       ]));
-      expect(out.map((c) => c.cutIn?.title), [null, null, '敵のターン', 'リザルトフェーズ', null]);
+      expect(out.map((c) => c.cutIn?.title), [null, null, '敵のターン', '戦闘終了', 'リザルトフェーズ', null]);
       expect(out[3].cutIn!.subtitle, '勝利');
-      expect(out.map((c) => c.step), [0, 0, 1, 2, 3]);
+      expect(out.map((c) => c.step), [0, 0, 1, 2, 3, 4]);
       expect(resultDelay(out, stepGap: gap, afterRoll: roll), roll);
+    });
+
+    test('行動の番は、エネミーでも名前を見せてから行動を出し、消費は行動と一緒に出す', () {
+      Map<String, Object?> actor(String id, String name, String team) =>
+          {'id': id, 'name': name, 'team': team, 'act': 0, 'resources': <Object>[]};
+      final tracker = BattleEventTracker()..update(_status(seq: 0));
+      final out = tracker.update(BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'phase': 'Action',
+        'turn': 2,
+        'lastEventSeq': 9,
+        'actors': [actor('A', 'ゾルファ', '味方'), actor('E', 'チルピッピA', '敵')],
+        'events': [
+          phase(1, 'Action', '敵', 1),
+          _event(2, 'turn', actorId: 'E', text: 'チルピッピAの行動順が回ってきました'),
+          {..._event(3, 'roll', actorId: 'E', ok: true, text: '《つつく》'), 'roll': 40, 'target': 20},
+          {..._event(4, 'cost', actorId: 'E'), 'tags': ['SP:5', 'ACT:1']},
+          {..._event(5, 'skill', actorId: 'A', ok: true, text: 'カウンター《回避》成功'), 'roll': 50, 'target': 20},
+          {..._event(6, 'cost', actorId: 'A'), 'tags': ['MP:3']},
+          // 発動ロールの無い行動は、消費が先に届く
+          {..._event(7, 'cost', actorId: 'E'), 'tags': ['SP:2']},
+          _event(8, 'skill', actorId: 'E', text: '《構える》'),
+          phase(9, 'Action', '味方', 2),
+        ],
+      }));
+      expect(out.first.cutIn!.kind, BattleCutInKind.actor);
+      expect((out.first.cutIn!.title, out.first.cutIn!.team), ('チルピッピA', '敵'));
+      // 戦況がもう次のターンに進んでいても、行動したときのターンを出す
+      expect(out.first.cutIn!.turn, 1);
+      expect(out.map((c) => c.step), [0, 1, 1, 2, 2, 3, 3]);
+      expect([for (final c in out) if (c.costs.isNotEmpty) (c.actorId, '${c.costs}')], [
+        ('E', '{SP: 5.0, ACT: 1.0}'),
+        ('A', '{MP: 3.0}'),
+        ('E', '{SP: 2.0}'),
+      ]);
     });
 
     test('tags を送らない古い Bot のフェーズの知らせでは、アニメを出さない', () {

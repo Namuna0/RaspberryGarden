@@ -83,5 +83,32 @@ TextSpan discordInlineSpan(String text, TextStyle style, {Color? codeColor}) {
 
 final _mention = RegExp(r'<@[!&]?\d+>\s*');
 
-/// Discord 向けの宛先（<@123>・<@&123>）を外す。アプリでは宛先の番号を見せない。
-String withoutMentions(String text) => text.replaceAll(_mention, '');
+/// Bot がアプリの利用者の発言に付ける印。
+const _appLabel = '【Raspberry Garden】';
+
+/// 案内の頭の、宛先（と名前）だけの行。すぐ下に「>> …」の案内が続くものだけ。
+final _addressLine = RegExp(
+  r'^(?:<@[!&]?\d+>|' +
+      _appLabel +
+      r')[^\S\n]*(?![^\n]*(?:ます|ました|です|ません)[^\S\n]*\n)[^\n✥《》。：]*\n(?=>> )',
+  multiLine: true,
+);
+final _label = RegExp(_appLabel + r'[^\S\n]*');
+final _arrow = RegExp(r'^>> ?(?!>)', multiLine: true);
+
+/// Discord 向けに書かれた文章を、アプリに出す文章にする。
+/// 宛先（<@123>・【Raspberry Garden】キャラクター名）と、行の頭の「>>」は付けない。
+String appText(String text) => text
+    .replaceAll('\r\n', '\n')
+    .replaceAll(_addressLine, '')
+    .replaceAll(_mention, '')
+    .replaceAll(_label, '')
+    .replaceAll(_arrow, '');
+
+/// 発言した人の名前（アプリの利用者の印は付けない）。
+String appSpeaker(String user) {
+  final name = user.startsWith(_appLabel)
+      ? user.substring(_appLabel.length).trim()
+      : user;
+  return name.isEmpty ? 'Raspberry Garden' : name;
+}

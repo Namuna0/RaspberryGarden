@@ -40,6 +40,12 @@ flutter:
         - asset: assets/fonts/ZenMaruGothic-Medium.ttf
         - asset: assets/fonts/ZenMaruGothic-Bold.ttf
           weight: 700
+    # 演出の見出しだけに使う Kaisei Decol（SIL Open Font License 1.1。assets/fonts/KaiseiDecol-OFL.txt）。
+    # 使う文字だけを抜き出してあるので、見出しに新しい漢字を使うときは、抜き出し直す（無い文字は Zen Maru Gothic になる）。
+    - family: KaiseiDecol
+      fonts:
+        - asset: assets/fonts/KaiseiDecol-Bold-Subset.ttf
+          weight: 700
 
 flutter_launcher_icons:
   image_path: assets/icon/app_icon.png

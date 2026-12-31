@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../utils/discord_text.dart';
+
 /// Bot の API が失敗したときの例外。message はそのまま利用者に見せてよい文章。
 class ApiException implements Exception {
   const ApiException(
@@ -217,7 +219,7 @@ class ApiClient {
   Object? _decode(http.Response res) {
     if (res.statusCode != 200) {
       throw ApiException(
-        _messageOf(res),
+        appText(_messageOf(res)),
         statusCode: res.statusCode,
         data: _dataOf(res),
       );

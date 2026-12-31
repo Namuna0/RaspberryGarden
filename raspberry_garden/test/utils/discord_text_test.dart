@@ -3,6 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/utils/discord_text.dart';
 
 void main() {
+  test('アプリに出す文章には、宛先・キャラクター名の行・行の頭の >> を付けない', () {
+    expect(appText('【Raspberry Garden】 ゾルファ\n>> 使用するスキルを選択してください。'), '使用するスキルを選択してください。');
+    expect(appText('<@123>\n>> 対象を選択してください。'), '対象を選択してください。');
+    expect(
+      appText('【Raspberry Garden】 ✥チルピッピAの《つつく》に対するカウンター宣言\n>> 選択してください。'),
+      '✥チルピッピAの《つつく》に対するカウンター宣言\n選択してください。',
+    );
+    expect(appText('<@1> 参加者を集めています\n>> お待ちください。'), '参加者を集めています\nお待ちください。');
+    expect(appText('達成値 60 >> 目標値 40\n>>> 引用'), '達成値 60 >> 目標値 40\n>>> 引用');
+    expect(appSpeaker('【Raspberry Garden】ゾルファ'), 'ゾルファ');
+    expect(appSpeaker('【Raspberry Garden】'), 'Raspberry Garden');
+    expect(appSpeaker('ルナ'), 'ルナ');
+  });
+
   test('コードブロックのない文章は、そのまま一つの文章になる', () {
     final parts = splitDiscordCodeBlocks('こんにちは\n今日もよろしく');
 

@@ -23,9 +23,13 @@ class BattleCallout {
     this.amount,
     this.cue,
     this.cutIn,
+    this.costs = const {},
   });
 
-  /// 戦場いっぱいに出す開始アニメ（戦闘開始・フェーズ・行動順・ターン・リザルト）。無ければ null。
+  /// 行動の消費（リソース → 量）。宣言した直後に、ゲージを減らして見せる。
+  final Map<String, double> costs;
+
+  /// 戦場いっぱいに出す区切りのアニメ（戦闘開始・フェーズ・行動順・ターン・だれかの行動・戦闘終了・リザルト）。無ければ null。
   final BattleCutIn? cutIn;
 
   /// キャラクターの演出（動き・光の形・色）。出来事の種類とスキルのカテゴリーから決まる。無ければ null。
@@ -59,6 +63,9 @@ class BattleEventTracker {
   int? _seenSeq;
   int _id = 0;
 
+  /// 最後に見たフェーズの知らせ。まとめて届いた行動が、どのターンのものかを出すため。
+  BattleEvent? _phase;
+
   /// 見た位置を忘れる。次の読み直しは今の状態を覚えるだけで、出来事は出さない
   /// （画面が隠れていた間の出来事を、戻ったときにまとめて再生しないため）。
   void reset() => _seenSeq = null;
@@ -70,6 +77,7 @@ class BattleEventTracker {
     final seen = _seenSeq;
     if (seen == null || latest < seen) {
       _seenSeq = latest;
+      _phase = null;
       return const [];
     }
 
@@ -78,6 +86,8 @@ class BattleEventTracker {
     // 発動ロール（roll）の後に届いた同じ人のスキルの解決は、同じ行動として扱う。
     var step = 0;
     String? starter;
+    // この行動の消費を、もう見せた人
+    var paid = '';
     // 開始アニメは、それだけで1つの行動として数える（前後の行動と重ねない）
     var afterCutIn = false;
     void cutIn(BattleCutIn value) {
@@ -103,6 +113,7 @@ class BattleEventTracker {
     var opened = false;
     for (final e in status.events) {
       if (e.seq <= seen) continue;
+      if (e.kind == 'phase' && e.tags.isNotEmpty) _phase = e;
       if (opens && !opened && e.kind == 'progress') {
         // 出目は進行ロールの一覧に出るので、判定やイベントなど、それ以外に起きたことだけを残す
         if (!_plainRoll.hasMatch(e.text)) lines.add(e.text);
@@ -114,6 +125,14 @@ class BattleEventTracker {
           opened = true;
           cutIn(BattleCutIn.opening(status, lines: lines));
         }
+        if (value.kind == BattleCutInKind.result) {
+          cutIn(BattleCutIn.ending(e.tags.elementAtOrNull(1) ?? ''));
+        }
+        cutIn(value);
+        continue;
+      }
+      // だれの行動かは、エネミーも味方も、行動の前に見せる
+      if (BattleCutIn.forTurn(e, status, _phase) case final value?) {
         cutIn(value);
         continue;
       }
@@ -125,6 +144,31 @@ class BattleEventTracker {
         final sameAction = e.kind == 'skill' && starter == 'roll:${e.actorId}';
         if (starter != null && !sameAction) step++;
         starter = '${e.kind}:${e.actorId}';
+        paid = '';
+      }
+      // 消費は、その行動の発動ロール・スキルと一緒に見せる。
+      // 発動ロールの無い行動では、スキルより先に届く（そのときは、ここから行動が始まる）。
+      if (e.kind == 'cost') {
+        final joins =
+            (starter == 'roll:${e.actorId}' || starter == 'skill:${e.actorId}') &&
+            paid != e.actorId;
+        if (!joins) {
+          if (starter != null) step++;
+          starter = 'roll:${e.actorId}';
+        }
+        paid = e.actorId;
+        if (e.actorId.isEmpty || e.costs.isEmpty) continue;
+        out.add(
+          BattleCallout(
+            id: ++_id,
+            text: '',
+            tone: BattleTone.neutral,
+            actorId: e.actorId,
+            step: step,
+            costs: e.costs,
+          ),
+        );
+        continue;
       }
       // フェーズの移行と行動順の知らせは、上の帯に出す（戦場の知らせには重ねない）。
       // 重症ロールの結果は、画面の側が窓で出す。

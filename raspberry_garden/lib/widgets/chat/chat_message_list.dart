@@ -10,7 +10,7 @@ import '../wallpaper_label.dart';
 
 /// Discord の絵文字の名前を、表示できる絵文字に置き換える。
 String normalizeDiscordText(String text) {
-  return text
+  return appText(text)
       .replaceAll(':game_die:', '🎲')
       .replaceAll(':smile:', '😄')
       .replaceAll(':heart:', '❤️');
@@ -110,7 +110,7 @@ class _Meta extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              message.user,
+              appSpeaker(message.user),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

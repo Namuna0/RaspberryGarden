@@ -8,7 +8,6 @@ import '../../theme/app_theme.dart';
 import '../../models/command_catalog.dart';
 import '../command_list_sheet.dart';
 import '../../utils/app_lifecycle.dart';
-import '../../utils/discord_text.dart';
 import '../chat/chat_message_list.dart';
 import '../send_bar.dart';
 
@@ -200,7 +199,7 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
               itemBuilder: (_, i) {
                 final m = newestFirst[i];
                 return ChatMessageRow(
-                  message: m.withContent(withoutMentions(m.content)),
+                  message: m,
                 );
               },
             ),

@@ -1,3 +1,4 @@
+import '../utils/discord_text.dart';
 import '../models/battle_status.dart';
 import 'adventure_api.dart';
 
@@ -131,7 +132,7 @@ class BattleDeclareOutcome {
       BattleDeclareOutcome(
         status: json['status']?.toString() ?? 'error',
         actor: json['actor']?.toString() ?? '',
-        message: json['message']?.toString() ?? '',
+        message: appText(json['message']?.toString() ?? ''),
         skill: json['skill']?.toString() ?? '',
         preview: json['preview']?.toString() ?? '',
         need: json['need'] is Map<String, dynamic>

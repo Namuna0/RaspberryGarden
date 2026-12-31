@@ -1,3 +1,4 @@
+import '../utils/discord_text.dart';
 import '../models/battle_status.dart';
 import 'api_client.dart';
 import 'battle_declare.dart';
@@ -63,7 +64,7 @@ class SurrenderOutcome {
 
   factory SurrenderOutcome.fromJson(Map<String, dynamic> json) => SurrenderOutcome(
     members: [for (final m in json['members'] as List<dynamic>? ?? []) m.toString()],
-    message: json['message']?.toString() ?? '',
+    message: appText(json['message']?.toString() ?? ''),
     wipe: switch (json['wipe']) {
       final Map<String, dynamic> wipe => WipeRollOutcome.fromJson(wipe),
       _ => null,
@@ -98,9 +99,9 @@ class WipeRollOutcome {
   factory WipeRollOutcome.fromJson(Map<String, dynamic> json) => WipeRollOutcome(
     ok: json['ok'] == true,
     headline: json['headline']?.toString() ?? '',
-    records: [for (final r in json['records'] as List<dynamic>? ?? []) r.toString()],
+    records: [for (final r in json['records'] as List<dynamic>? ?? []) appText(r.toString())],
     failure: json['failure']?.toString(),
-    message: json['message']?.toString() ?? '',
+    message: appText(json['message']?.toString() ?? ''),
   );
 
   final bool ok;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../utils/discord_text.dart';
 import 'battle_status.dart';
 import 'pending_gain.dart';
 
@@ -107,10 +108,10 @@ class AdventureResult {
       AdventureResult(
         id: json['id']?.toString() ?? '',
         log: [
-          for (final l in json['log'] as List<dynamic>? ?? []) l.toString(),
+          for (final l in json['log'] as List<dynamic>? ?? []) appText(l.toString()),
         ],
         records: [
-          for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+          for (final r in json['records'] as List<dynamic>? ?? []) appText(r.toString()),
         ],
       );
 

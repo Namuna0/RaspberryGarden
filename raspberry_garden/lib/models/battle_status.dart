@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../utils/discord_text.dart';
 import 'pending_gain.dart';
 
@@ -63,7 +65,7 @@ class BattleStatus {
           : null,
       turn: (json['turn'] as num?)?.toInt() ?? 0,
       finished: json['finished'] == true,
-      lastRun: json['lastRun']?.toString() ?? '',
+      lastRun: appText(json['lastRun']?.toString() ?? ''),
       area: json['area']?.toString() ?? '',
       progress: json['progress']?.toString() ?? '',
       rolls: [
@@ -255,7 +257,7 @@ class BattleEvent {
     actor: json['actor']?.toString() ?? '',
     skill: json['skill']?.toString() ?? '',
     ok: json['ok'] is bool ? json['ok'] as bool : null,
-    text: json['text']?.toString() ?? '',
+    text: appText(json['text']?.toString() ?? ''),
     roll: (json['roll'] as num?)?.toDouble(),
     target: (json['target'] as num?)?.toDouble(),
     amount: (json['amount'] as num?)?.toDouble(),
@@ -288,6 +290,14 @@ class BattleEvent {
   /// 判定の成否（判定の無いスキル・遭遇などは null）。
   final bool? ok;
   final String text;
+
+  /// 行動の消費（kind が cost のとき。リソース → 量。tags の「SP:5」を読む）。
+  Map<String, double> get costs => {
+    if (kind == 'cost')
+      for (final tag in tags)
+        if (tag.split(':') case [final name, final value])
+          if (double.tryParse(value) case final amount?) name: amount,
+  };
 
   /// フェーズの移行・行動順が回ってきた知らせか（戦場の知らせではなく、上の帯に出す）。
   bool get isPhaseNotice => kind == 'phase' || kind == 'turn';
@@ -343,11 +353,11 @@ class BattlePrompt {
   static final _commandParen = RegExp(r'[（(][^）)]*\?[^）)]*[）)]');
   static final _command = RegExp(r'\?[A-Za-z]');
 
-  /// 画面に出す文章にする。Discord 向けの宛先（<@123>）と、操作の書き方（?battle start など）は外す。
+  /// 画面に出す文章にする。Discord 向けの宛先（<@123>）や「>>」と、操作の書き方（?battle start など）は外す。
   /// 操作はボタンと入力欄で示すため、書き方だけの行は出さない。
   static String cleanText(String text) {
     final lines = <String>[];
-    for (final raw in withoutMentions(text).split('\n')) {
+    for (final raw in appText(text).split('\n')) {
       final line = raw.replaceAll(_commandParen, '').trimRight();
       if (_command.hasMatch(line)) continue;
       lines.add(line);
@@ -501,7 +511,8 @@ class BattleResult {
         .map((e) => BattleLoot.fromJson(e as Map<String, dynamic>))
         .toList(),
     records: [
-      for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+      for (final r in json['records'] as List<dynamic>? ?? [])
+        appText(r.toString()),
     ],
     wiped: json['wiped'] == true,
   );
@@ -681,15 +692,15 @@ class BattleActor {
   /// 味方か（味方以外はエネミー）。
   bool get isAlly => team == '味方';
 
-  /// HP を [amount] だけ戻したもの（受けたダメージを見せる前の姿）。
-  BattleActor beforeDamage(double amount) => BattleActor(
+  /// リソース（ACT も）を [changes] だけ増減したもの（消費やダメージを、演出に合わせて1つずつ見せる）。
+  BattleActor adjusted(Map<String, double> changes) => BattleActor(
     id: id,
     name: name,
     team: team,
     isNpc: isNpc,
     mine: mine,
     state: state,
-    act: act,
+    act: math.max(0, act + (changes['ACT'] ?? 0)),
     actNote: actNote,
     buffs: buffs,
     iconUrl: iconUrl,
@@ -697,15 +708,17 @@ class BattleActor {
     approached: approached,
     resources: [
       for (final r in resources)
-        r.name != 'HP'
-            ? r
-            : BattleResource(
-                name: r.name,
-                value: r.max > 0 && r.value + amount > r.max
-                    ? r.max
-                    : r.value + amount,
-                max: r.max,
-              ),
+        if (changes[r.name] case final change?)
+          BattleResource(
+            name: r.name,
+            value: math.max(
+              0,
+              r.max > 0 ? math.min(r.max, r.value + change) : r.value + change,
+            ),
+            max: r.max,
+          )
+        else
+          r,
     ],
   );
 

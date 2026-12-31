@@ -33,6 +33,10 @@ class GardenSprig extends StatelessWidget {
   }
 }
 
+/// 五弁の小さな花を1つ描く。
+void paintGardenFlower(Canvas canvas, Offset center, double radius) =>
+    _flower(canvas, center, radius);
+
 void _flower(Canvas canvas, Offset center, double radius) {
   canvas.save();
   canvas.translate(center.dx, center.dy);

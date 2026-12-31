@@ -1,3 +1,4 @@
+import '../utils/discord_text.dart';
 import '../models/adventure_status.dart';
 import '../models/discord_message.dart';
 import '../models/sale.dart';
@@ -537,12 +538,14 @@ class AdventureDeclareOutcome {
   factory AdventureDeclareOutcome.fromJson(Map<String, dynamic> json) =>
       AdventureDeclareOutcome(
         status: json['status']?.toString() ?? 'error',
-        message: json['message']?.toString() ?? '',
+        message: appText(json['message']?.toString() ?? ''),
         log: [
-          for (final l in json['log'] as List<dynamic>? ?? []) l.toString(),
+          for (final l in json['log'] as List<dynamic>? ?? [])
+            appText(l.toString()),
         ],
         records: [
-          for (final r in json['records'] as List<dynamic>? ?? []) r.toString(),
+          for (final r in json['records'] as List<dynamic>? ?? [])
+            appText(r.toString()),
         ],
         resultId: json['resultId']?.toString() ?? '',
         once: json['once'] == true,

@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
-import '../character/character_icon.dart';
 import 'battle_cue.dart';
 import 'battle_events.dart';
 import 'battle_dice.dart';
+import 'battle_face.dart';
 import 'battle_floats.dart';
+
+export 'battle_face.dart';
 
 // 戦場の色。エネミーは紫、味方は苺色、行動できる人は金色、ダメージは赤、回復は緑。
 // 資源は HP 苺・SP 琥珀・SAN 空色・MP 藤色で分ける。
@@ -27,21 +29,6 @@ const _heal = Color(0xFF2E9C73);
 // 攻撃を受けたときの衝撃。〈物理〉は赤、〈魔法〉は青。
 const _impactPhysical = Color(0xFFE5303A);
 const _impactMagic = Color(0xFF2F7BEA);
-
-/// エネミーのアイコンの置き場所（「エネミー名.webp」）。
-const enemyImageBase = 'https://pub-4017f1c1663145c19038f1fb2b0f1c26.r2.dev/enemy/';
-
-/// エネミーのアイコンの URL（試す順）。同じエネミーが複数いると、Bot は名前の後ろに
-/// 「A」「B」…（27体目からは番号）を付けるので、その名前の絵が無ければ、付けた文字を除いた名前の絵を使う。
-List<String> enemyIconUrls(String name) {
-  final full = name.trim();
-  if (full.isEmpty) return const [];
-  final base = full.replaceFirst(RegExp(r'(?:[A-Z]|[0-9]+)$'), '');
-  return [
-    for (final n in {full, base})
-      if (n.isNotEmpty) '$enemyImageBase${Uri.encodeComponent(n)}.webp',
-  ];
-}
 
 /// 戦場の1体（丸い肖像・名前・資源のゲージ）。エネミーは紫、味方は苺色。
 /// 味方は Discord のアイコン、エネミーはエネミーのアイコンを出し、アイコンが無いときは頭文字の丸にする。
@@ -101,7 +88,9 @@ class BattleUnit extends StatelessWidget {
     ];
     final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
     // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
-    final pills = callouts.where((c) => !c.isOutcome).toList();
+    final pills = callouts
+        .where((c) => !c.isOutcome && c.costs.isEmpty)
+        .toList();
     final impacts = callouts.where((c) => c.impact != null).toList();
     // 演出（動きと光）。使った人の分（スキル）と、受けた人の分（回復・状態・戦闘不能）を1つずつ出す。
     final acted = pills.where((c) => c.cue != null).toList();
@@ -259,6 +248,28 @@ class BattleUnit extends StatelessWidget {
                         ),
                       ),
                     ),
+                  // 消費したリソースは、ゲージの上に小さく浮かべる（減ったことが分かるように）。
+                  for (final c in callouts.where((c) => c.costs.isNotEmpty))
+                    if ([
+                          for (final cost in c.costs.entries)
+                            if (cost.key != 'ACT')
+                              '${cost.key} -${formatNumber(cost.value)}',
+                        ].join('  ')
+                        case final spent when spent.isNotEmpty)
+                      Positioned(
+                        key: ValueKey('costAt${c.id}'),
+                        bottom: -10,
+                        left: -20,
+                        right: -20,
+                        child: Center(
+                          child: _FloatText(
+                            key: ValueKey('cost${c.id}'),
+                            text: spent,
+                            color: _costColor(c.costs.keys),
+                            size: 14,
+                          ),
+                        ),
+                      ),
                   // 付いた状態の名前は、小さな文字で浮かべる（良いものは金、悪いものは紫）。
                   for (final c in received.where((c) => c.cue!.label.isNotEmpty))
                     Positioned(
@@ -523,39 +534,6 @@ class _Portrait extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glow = active ? _gold : (enemy ? _plumDeep : AppColors.raspberry);
-    final initial = Center(
-      child: Text(
-        initialOf(actor.name),
-        style: const TextStyle(
-          color: AppColors.onAccent,
-          fontSize: 21,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-    final iconUrls = enemy
-        ? enemyIconUrls(actor.name)
-        : [
-            if (actor.iconUrl?.trim() case final url? when url.isNotEmpty) url,
-            // プレイヤーのアイコンが決まっていない・読めないときは、決まった絵
-            if (!actor.isNpc) defaultCharacterIconUrl,
-          ];
-    // 後ろの候補から順に、読めなかったときの代わりにする（どれも読めなければ頭文字の丸）
-    Widget icon = initial;
-    for (final url in iconUrls.reversed) {
-      final otherwise = icon;
-      icon = Image.network(
-        url,
-        key: ValueKey(url),
-        fit: BoxFit.cover,
-        // Web 版：外部の画像が読み込みを許可していなくても、<img> で出す
-        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-        // 読み込むまでは頭文字の丸を出しておく
-        frameBuilder: (context, child, frame, synchronous) =>
-            frame == null && !synchronous ? initial : child,
-        errorBuilder: (context, error, stackTrace) => otherwise,
-      );
-    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -584,7 +562,7 @@ class _Portrait extends StatelessWidget {
               ),
             ],
           ),
-          child: iconUrls.isEmpty ? initial : ClipOval(child: icon),
+          child: ClipOval(child: BattleActorFace(actor: actor)),
         ),
         if (actor.mine)
           Positioned(
@@ -662,6 +640,12 @@ class _CalloutPill extends StatelessWidget {
   }
 }
 
+/// 消費の文字の色（SP・MP などのゲージの色を、文字として読める濃さにする）。
+Color _costColor(Iterable<String> names) {
+  final name = names.firstWhere((n) => n != 'ACT', orElse: () => '');
+  return Color.lerp(_Gauges.colorOf(name, false), const Color(0xFF3A1F2B), .32)!;
+}
+
 /// 資源のゲージを2列に並べる。並びは HP・SAN ／ SP・MP（Bot の返す順には頼らない）。
 /// 1つだけのとき（エネミーの HP）は左に寄せる。
 class _Gauges extends StatelessWidget {
@@ -697,9 +681,9 @@ class _Gauges extends StatelessWidget {
   }
 
   Widget _gauge(BattleResource resource) =>
-      _Gauge(resource: resource, color: _gaugeColor(resource.name, enemy));
+      _Gauge(resource: resource, color: colorOf(resource.name, enemy));
 
-  static Color _gaugeColor(String name, bool enemy) => switch (name) {
+  static Color colorOf(String name, bool enemy) => switch (name) {
     'HP' => enemy ? _plum : _hpAlly,
     'SP' => _amber,
     'SAN' => _sky,
@@ -738,8 +722,8 @@ class _Gauge extends StatelessWidget {
     final ratio = resource.max <= 0
         ? 0.0
         : (resource.value / resource.max).clamp(0.0, 1.0).toDouble();
-    final label =
-        '${resource.name} ${formatNumber(resource.value)}/${formatNumber(resource.max)}';
+    String label(double value) =>
+        '${resource.name} ${formatNumber(value)}/${formatNumber(resource.max)}';
     return ClipRRect(
       borderRadius: BorderRadius.circular(height / 2),
       child: SizedBox(
@@ -748,16 +732,34 @@ class _Gauge extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             ColoredBox(color: AppColors.blush.withValues(alpha: 0.9)),
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: ratio,
-              child: ColoredBox(color: color.withValues(alpha: 0.85)),
+            // 減った分は、薄い色で少し残してから、あとを追って消える
+            _bar(
+              ratio,
+              Color.lerp(color, Colors.white, .55)!,
+              const Duration(milliseconds: 1100),
+              const Interval(.4, 1, curve: Curves.easeInOutCubic),
+            ),
+            _bar(
+              ratio,
+              color.withValues(alpha: 0.85),
+              const Duration(milliseconds: 450),
+              Curves.easeOutCubic,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 5),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(label, maxLines: 1, style: _style),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: resource.value),
+                  duration: const Duration(milliseconds: 450),
+                  builder: (_, value, _) => Text(
+                    label(
+                      value == resource.value ? value : value.roundToDouble(),
+                    ),
+                    maxLines: 1,
+                    style: _style,
+                  ),
+                ),
               ),
             ),
           ],
@@ -766,6 +768,20 @@ class _Gauge extends StatelessWidget {
     );
   }
 }
+
+/// ゲージの棒。長さが変わると、[duration] をかけて伸び縮みする。
+Widget _bar(double ratio, Color color, Duration duration, Curve curve) =>
+    TweenAnimationBuilder<double>(
+      tween: Tween(end: ratio),
+      duration: duration,
+      curve: curve,
+      child: ColoredBox(color: color),
+      builder: (_, width, child) => FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: width.clamp(0.0, 1.0),
+        child: child,
+      ),
+    );
 
 /// ACT の札。アイコンの下端に重ねて出す。0 のときは薄くする（もう行動できない）。
 class _ActBadge extends StatelessWidget {

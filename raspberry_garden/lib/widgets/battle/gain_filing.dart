@@ -8,7 +8,14 @@ import 'local_prompt.dart';
 
 /// 記録待ちの入手を記録した結果。
 class GainFilingResult {
-  const GainFilingResult({this.records = const [], this.left = const []});
+  const GainFilingResult({
+    this.records = const [],
+    this.left = const [],
+    this.closed = false,
+  });
+
+  /// 記録先を選ばずに、窓を閉じたか（「あとで記録する」を押したのではなく）。
+  final bool closed;
 
   /// 記録した内容（実行した ?stg・?coin とその表示）と、記録できなかったものの理由。
   final List<String> records;
@@ -59,6 +66,7 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
     // 記録できなかったものは、この回ではもう聞かない
     final skipped = <String>{};
     var queue = gains;
+    var closed = false;
     try {
       while (mounted) {
         final gain = queue
@@ -76,7 +84,7 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
             text: [
               '入手：${gain.label}',
               if (waiting > 0) 'ほかに$waiting種類の入手があります。',
-              '>> 記録先のリストを選択してください。',
+              '記録先のリストを選択してください。',
             ].join('\n'),
             kind: 'gain',
             choices: [
@@ -103,7 +111,10 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
             ],
           );
           final reply = await askLocal(local);
-          if (reply == null || !mounted) break;
+          if (reply == null || !mounted) {
+            closed = true;
+            break;
+          }
           if (reply == manualCommand) {
             // Discord の ?stg などで記録済みなら、二重に記録しないよう記録待ちから外す（確かめてから）
             final sure = await askLocal(
@@ -128,7 +139,10 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
                 ],
               ),
             );
-            if (sure == null || !mounted) break;
+            if (sure == null || !mounted) {
+              closed = true;
+              break;
+            }
             if (sure != _yes) continue;
             try {
               final outcome = await dismissGain(gain.item);
@@ -173,6 +187,6 @@ mixin GainFiling<T extends StatefulWidget> on PromptSheetHost<T> {
     } finally {
       filingGains = false;
     }
-    return GainFilingResult(records: records, left: queue);
+    return GainFilingResult(records: records, left: queue, closed: closed);
   }
 }
