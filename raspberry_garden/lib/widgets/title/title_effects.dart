@@ -176,7 +176,7 @@ class GardenBreeze extends _TimedPainting {
       final p = Offset(w * ((x0 % 1) * 1.24 - .12), h * (1.16 * fall - .08));
       final roll = phase + t * (.8 + .6 * f);
       final length = k * (3 + 6 * f + (i % 7 == 0 ? 5 : 0));
-      final opacity = enter * .6;
+      final opacity = enter * .25;
       _petalPaint.color = Colors.black.withValues(alpha: opacity);
       canvas.save();
       canvas.translate(p.dx, p.dy);
@@ -303,13 +303,13 @@ class StartLight extends _TimedPainting {
   void paint(Canvas canvas, Size size) {
     final t = Curves.easeOut.transform(time);
     final r = size.shortestSide * t;
-    _light(canvas, point, r, _cream);
+    _light(canvas, point, r, _cream, .25);
     canvas.drawCircle(
       point,
       r * .4,
       Paint()
         ..style = PaintingStyle.stroke
-        ..color = _cream.withValues(alpha: 1 - t)
+        ..color = _cream.withValues(alpha: .25 * (1 - t))
         ..strokeWidth = 2,
     );
   }

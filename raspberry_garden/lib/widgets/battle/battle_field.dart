@@ -41,10 +41,14 @@ class BattleField extends StatelessWidget {
     this.lastRolls = const {},
     this.actors,
     this.actingId,
+    this.hushed = false,
   });
 
   /// 今の番の人（演出で見せている行動の人）。無ければ status のもの。
   final String? actingId;
+
+  /// 戦闘開始・戦闘終了のアニメのあいだ、文字と重ならないように、キャラクターを薄くする。
+  final bool hushed;
 
   /// 戦場に出すキャラクター（HP などの見え方）。無ければ status のもの。
   /// サイコロが止まるまでは、前の HP のまま見せるときに使う。
@@ -115,25 +119,29 @@ class BattleField extends StatelessWidget {
       children: [
         // 高さが足りないときは縮めて、全員と知らせを見せる（上や下を切らない）。
         Positioned.fill(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox(
-              width: inner,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 8),
-                  _row(context, enemies, unit),
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 6,
+          child: AnimatedOpacity(
+            opacity: hushed ? .12 : 1,
+            duration: const Duration(milliseconds: 320),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: inner,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 8),
+                    _row(context, enemies, unit),
+                    Container(
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 6,
+                      ),
+                      color: Colors.white.withValues(alpha: 0.9),
                     ),
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                  _row(context, allies, unit),
-                ],
+                    _row(context, allies, unit),
+                  ],
+                ),
               ),
             ),
           ),

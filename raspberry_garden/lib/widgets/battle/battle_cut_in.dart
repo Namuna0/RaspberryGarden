@@ -246,20 +246,38 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
     _ => false,
   };
 
+  /// 戦いの途中の知らせを出す帯の高さ。
+  static const _band = 150.0;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => _layer(context, box.maxHeight),
+  );
+
+  Widget _layer(BuildContext context, double height) {
     final cutIn = widget.cutIn;
     final still = MediaQuery.disableAnimationsOf(context);
     final tone = _tone;
     final small = cutIn.kind == BattleCutInKind.actor;
+    // 戦いの途中の知らせは、キャラクターに重ならないように、戦場の上のほうへ小さく出す
+    Widget place(double height, Widget child) => _grand
+        ? child
+        : Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: math.min(_band, height * .36),
+              width: double.infinity,
+              child: child,
+            ),
+          );
     final emblem = Image.asset(
       HomeIconRing.emblem,
       excludeFromSemantics: true,
       color: tone.petal,
       errorBuilder: (_, _, _) => const SizedBox.shrink(),
     );
-    // 紋の大きさは、出すものに合わせる（狭い画面でも、はみ出した分は戦場のふちで切れる）
-    final side = small ? 230.0 : (_grand ? 430.0 : 340.0);
+    // 紋の大きさは、出すものに合わせる（はみ出した分は戦場のふちで切れる）
+    final side = _grand ? 430.0 : (small ? 180.0 : 250.0);
     return Semantics(
       liveRegion: true,
       label: [
@@ -276,9 +294,13 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CustomPaint(painter: _MistPainter(tone, full: _grand)),
-                Center(
-                  child: OverflowBox(
+                place(
+                  height,
+                  CustomPaint(painter: _MistPainter(tone, full: _grand)),
+                ),
+                place(
+                  height,
+                  OverflowBox(
                     minWidth: side,
                     maxWidth: side,
                     minHeight: side,
@@ -286,7 +308,10 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
                     child: AnimatedBuilder(
                       animation: _clock,
                       child: RepaintBoundary(
-                        child: Opacity(opacity: small ? .5 : .42, child: emblem),
+                        child: Opacity(
+                          opacity: small ? .5 : .42,
+                          child: emblem,
+                        ),
                       ),
                       builder: (_, child) {
                         final ms = still ? _total : _clock.value * _total;
@@ -313,7 +338,7 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
                         _clock,
                         tone: tone,
                         seconds: _total / 1000,
-                        count: _grand ? 30 : (small ? 9 : 18),
+                        count: _grand ? 12 : 5,
                         glad: cutIn.subtitle != '敗北',
                       ),
                     ),
@@ -322,21 +347,24 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
                   _corner(left: true),
                   _corner(left: false),
                 ],
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 340),
-                        child: _Content(
-                          cutIn: cutIn,
-                          clock: _clock,
-                          tone: tone,
-                          still: still,
+                place(
+                  height,
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 340),
+                          child: _Content(
+                            cutIn: cutIn,
+                            clock: _clock,
+                            tone: tone,
+                            still: still,
+                          ),
                         ),
                       ),
                     ),
@@ -364,14 +392,18 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
         angle: left ? 0 : math.pi,
         child: const Padding(
           padding: EdgeInsets.all(4),
-          child: GardenSprig(width: 104),
+          child: Opacity(
+            opacity: gardenArtOpacity,
+            child: GardenSprig(width: 104),
+          ),
         ),
       ),
     ),
   );
 }
 
-/// 後ろに広がる淡い光。大きな区切りでは戦場を包み、それ以外では上下がふわりと透ける。
+/// 後ろに広がる淡い光。戦場が見えたままになるように、薄く色を重ねるだけにする。
+/// 大きな区切りでは戦場ぜんたいに、それ以外では上の帯だけに重ねて、下へふわりと消える。
 class _MistPainter extends CustomPainter {
   const _MistPainter(this.tone, {required this.full});
 
@@ -381,37 +413,20 @@ class _MistPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final cream = AppColors.cream;
+    final color = tone.mist.withValues(alpha: gardenArtOpacity);
     if (full) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = RadialGradient(
-            radius: 1.05,
-            colors: [
-              cream.withValues(alpha: .97),
-              Color.lerp(cream, tone.mist, .45)!.withValues(alpha: .93),
-              tone.mist.withValues(alpha: .82),
-            ],
-            stops: const [0, .5, 1],
-          ).createShader(rect),
-      );
+      canvas.drawRect(rect, Paint()..color = color);
       return;
     }
+    final clear = tone.mist.withValues(alpha: 0);
     canvas.drawRect(
       rect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            tone.mist.withValues(alpha: .30),
-            Color.lerp(cream, tone.mist, .5)!.withValues(alpha: .84),
-            cream.withValues(alpha: .95),
-            Color.lerp(cream, tone.mist, .5)!.withValues(alpha: .84),
-            tone.mist.withValues(alpha: .30),
-          ],
-          stops: const [0, .3, .5, .7, 1],
+          colors: [color, color, clear],
+          stops: const [0, .6, 1],
         ).createShader(rect),
     );
   }
@@ -448,7 +463,7 @@ class _BreezePainter extends CustomPainter {
       t,
       color: tone.petal,
       count: count,
-      opacity: .85,
+      opacity: .5,
       speed: glad ? 1 : .55,
     );
     for (var i = 0; i < count ~/ 2; i++) {
@@ -584,19 +599,19 @@ class _Content extends StatelessWidget {
     ],
   );
 
-  /// だれの行動か：花の輪の中の顔と、名前。
-  Widget _actor() => Column(
+  /// だれの行動か：花の輪の中の顔と、その横に名前。
+  Widget _actor() => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       ScaleTransition(
         scale: _part(0, 420, Curves.easeOutBack).drive(Tween(begin: .7, end: 1)),
         child: SizedBox(
-          width: 104,
-          height: 104,
+          width: 82,
+          height: 82,
           child: CustomPaint(
             foregroundPainter: _WreathPainter(_part(60, 620), tone.line),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -604,16 +619,23 @@ class _Content extends StatelessWidget {
                   border: Border.all(color: Colors.white, width: 3),
                 ),
                 child: ClipOval(
-                  child: BattleActorFace(actor: cutIn.actor!, fontSize: 32),
+                  child: BattleActorFace(actor: cutIn.actor!, fontSize: 26),
                 ),
               ),
             ),
           ),
         ),
       ),
-      const SizedBox(height: 4),
-      _rise(_text(cutIn.title, 21, color: tone.text), 120),
-      _title(cutIn.subtitle, 17, from: 240),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _rise(_text(cutIn.title, 21, color: tone.text), 120),
+            _title(cutIn.subtitle, 17, from: 240),
+          ],
+        ),
+      ),
     ],
   );
 

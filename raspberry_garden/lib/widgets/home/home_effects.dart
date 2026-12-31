@@ -46,7 +46,7 @@ class HomePetals extends _HomePainting {
       final p = Offset(w * ((x0 % 1) * 1.24 - .12), h * (1.16 * fall - .08));
       final roll = phase + t * (.8 + .6 * f);
       final length = k * (3.5 + 6 * f + (i % 7 == 0 ? 5 : 0));
-      _paint.color = Colors.black.withValues(alpha: .62);
+      _paint.color = Colors.black.withValues(alpha: .25);
       canvas.save();
       canvas.translate(p.dx, p.dy);
       canvas.rotate(roll * .58 + .45 * math.sin(roll));
@@ -92,7 +92,7 @@ class HomeSparkles extends _HomePainting {
       if (glow < .04) continue;
       final r = k * (2.2 + 3.2 * ((i * .37) % 1)) * (.6 + .4 * glow);
       paint.color = (i % 4 == 0 ? color : Colors.white).withValues(
-        alpha: .85 * glow,
+        alpha: .25 * glow,
       );
       canvas.save();
       canvas.translate(size.width * x, size.height * (.06 + .8 * y));

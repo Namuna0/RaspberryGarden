@@ -257,19 +257,40 @@ class _AdventurePageState extends State<AdventurePage>
       );
       if (!mounted) return;
       final wasBattle = _status?.battle ?? false;
-      // エリアを移ったら、続けての採取は終わり。新しいエリアは一番上（エリアの絵）から見せる
-      if (_status != null && _status!.area.name != status.area.name) {
-        _repeatGather = null;
-        _autoConfirm = false;
-        if (_scroll.hasClients) _scroll.jumpTo(0);
+      final moved =
+          _status != null && _status!.area.name != status.area.name;
+      final ready = Completer<void>();
+      void show() {
+        if (!mounted) return;
+        // エリアを移ったら、続けての採取は終わり。新しいエリアは一番上（エリアの絵）から見せる
+        if (moved) {
+          _repeatGather = null;
+          _autoConfirm = false;
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+        }
+        // 前回と同じ返事なら、画面を描き直さない（数秒ごとに読み直すため）
+        if (!status.sameAs(_status) || _error != null || _needsLogin) {
+          setState(() {
+            _status = status;
+            _error = null;
+            _needsLogin = false;
+          });
+        }
+        if (moved) _loadChoices().whenComplete(ready.complete);
       }
-      // 前回と同じ返事なら、画面を描き直さない（数秒ごとに読み直すため）
-      if (!status.sameAs(_status) || _error != null || _needsLogin) {
-        setState(() {
-          _status = status;
-          _error = null;
-          _needsLogin = false;
-        });
+
+      // エリアを移ったときは、ページの切り替えと同じように、魔法陣を見せながら次のエリアに替える
+      if (moved && !status.battle && !_inBattle && !_passage.running) {
+        closePromptSheet();
+        await _passage.run(
+          show,
+          ready: ready.future,
+          still: _still,
+          calm: true,
+        );
+        if (!mounted) return;
+      } else {
+        show();
       }
       // 画面を開く前からあった結果は、見せない
       if (!_resultSeeded) {

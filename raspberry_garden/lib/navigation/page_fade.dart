@@ -201,7 +201,6 @@ class _VeilArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final home = PageVeilScope.maybeOf(context)?.home;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -211,32 +210,45 @@ class _VeilArt extends StatelessWidget {
           opacity: opacity,
           excludeFromSemantics: true,
         ),
-        // 魔法陣：ホームの魔法陣と同じ場所・大きさ・薄さ・傾きで（画面からはみ出してよい）
-        FadeTransition(
-          opacity: opacity,
-          child: LayoutBuilder(
-            builder: (context, box) => Stack(
-              children: [
-                Positioned.fromRect(
-                  rect: HomeBackdropLink.emblemRectOn(box.biggest, home),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // 後ろを少し白くして、背景の絵に描かれた円と見分けられるようにする
-                      if (AppSkins.palette.wallpaperCircle)
-                        const DecoratedBox(decoration: PageFade.glow),
-                      HomeEmblem(
-                        clock: home?.clock ?? const AlwaysStoppedAnimation(0),
-                        intro: home?.intro ?? kAlwaysCompleteAnimation,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        PageEmblem(opacity),
       ],
+    );
+  }
+}
+
+/// 切り替えのあいだに出す魔法陣。ホームの魔法陣と同じ場所・大きさ・薄さ・傾きで描く（画面からはみ出してよい）。
+/// ページの切り替えと、冒険の画面の中の切り替え（エリアの移動・町と戦闘）で、同じものを使う。
+class PageEmblem extends StatelessWidget {
+  const PageEmblem(this.opacity, {super.key});
+
+  final Animation<double> opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final home = PageVeilScope.maybeOf(context)?.home;
+    return FadeTransition(
+      opacity: opacity,
+      child: LayoutBuilder(
+        builder: (context, box) => Stack(
+          children: [
+            Positioned.fromRect(
+              rect: HomeBackdropLink.emblemRectOn(box.biggest, home),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // 後ろを少し白くして、背景の絵に描かれた円と見分けられるようにする
+                  if (AppSkins.palette.wallpaperCircle)
+                    const DecoratedBox(decoration: PageFade.glow),
+                  HomeEmblem(
+                    clock: home?.clock ?? const AlwaysStoppedAnimation(0),
+                    intro: home?.intro ?? kAlwaysCompleteAnimation,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

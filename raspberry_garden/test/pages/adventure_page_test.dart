@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:raspberry_garden/api/api_client.dart';
+import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
 import 'package:raspberry_garden/widgets/adventure/fallen_card.dart';
@@ -1653,6 +1654,46 @@ void main() {
     'events': <Object>[],
     'lastEventSeq': 1,
   };
+
+  testWidgets('エリアを移ると、魔法陣を見せながら入れ替え、宣言の結果の窓は入れ替え終わってから出す', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    expect(find.text('アルゼーペン'), findsOneWidget);
+
+    final next = _adventure(
+      result: {
+        'id': 7,
+        'title': '移動',
+        'log': ['移動しました。'],
+        'records': <String>[],
+      },
+    );
+    next['area'] = {
+      ...next['area'] as Map<String, Object?>,
+      'name': 'アルゼーペン近郊',
+    };
+    server.adventure = next;
+    // 読み直すまで待つ
+    for (var i = 0; i < 80 && find.byType(PageEmblem).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // 中身が消えるまでは前のエリアのまま、窓も出さない
+    expect(find.byType(PageEmblem), findsOneWidget);
+    expect(find.text('アルゼーペン近郊'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    for (var i = 0; i < 60 && find.byType(PageEmblem).evaluate().isNotEmpty; i++) {
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(PageEmblem), findsNothing);
+    expect(find.text('アルゼーペン近郊'), findsOneWidget);
+    await _settle(tester, 20);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('戦闘中は、画面を移らずに、冒険の画面の中で戦場を出す', (tester) async {
     final server = _Server()

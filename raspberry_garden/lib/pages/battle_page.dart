@@ -1527,6 +1527,12 @@ class _BattlePageState extends State<BattlePage>
         status: _status,
         actors: _heldActors,
         actingId: _playedCutIn == null ? null : _playedCutIn!.actor?.id ?? '',
+        // 戦闘開始のアニメのあいだと、戦闘終了のアニメからあとは、キャラクターを薄くする
+        hushed: switch (_playedCutIn?.kind) {
+          BattleCutInKind.opening => _cutIn != null,
+          BattleCutInKind.ending || BattleCutInKind.result => true,
+          _ => false,
+        },
         floats: _floats,
         callouts: _callouts,
         notes: _notes,

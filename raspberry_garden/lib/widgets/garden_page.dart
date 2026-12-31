@@ -54,6 +54,13 @@ class _GardenPageState extends State<GardenPage> {
     final veil = scope?.veil;
     // 同じ画面の中で町と戦闘を入れ替えるときの演出
     final passage = GardenPassageScope.maybeOf(context);
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: widget.body),
+        ...widget.footer,
+      ],
+    );
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
@@ -88,13 +95,12 @@ class _GardenPageState extends State<GardenPage> {
                   children: [
                     LayoutId(
                       id: _Slot.body,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: widget.body),
-                          ...widget.footer,
-                        ],
-                      ),
+                      child: passage == null
+                          ? body
+                          : FadeTransition(
+                              opacity: passage.content,
+                              child: body,
+                            ),
                     ),
                     if (veil != null)
                       LayoutId(

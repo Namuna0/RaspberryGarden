@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'garden_ornament.dart';
 
+/// 演出の背景（光・花びら・枝）の濃さ。まぶしくせず、後ろの画面が分かるように、薄く重ねるだけにする。
+const double gardenArtOpacity = .25;
+
 /// 花の演出に使う色。淡い光の上に、花びらと金の細い線を重ねる。
 class GardenMagicTone {
   const GardenMagicTone({

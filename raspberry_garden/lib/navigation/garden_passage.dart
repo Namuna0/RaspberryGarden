@@ -1,22 +1,31 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/garden_magic.dart';
-import '../widgets/home/home_parts.dart';
+import 'page_fade.dart';
 
-/// 1つの画面の中で、町（冒険）と戦闘を入れ替えるときの演出の進み。
-/// 花びらを連れた光が広がって画面を包み（0 から 1）、入れ替えてから、まん中から開いていく（1 から 2）。
+/// 冒険の画面の中で、エリアを移ったとき・町と戦闘を入れ替えるときの演出の進み。
+/// ページの切り替えと同じように、中身が消えて背景の絵と魔法陣だけになり（0 から 1）、
+/// 入れ替えてから、次の中身が現れる（1 から 2）。
 class GardenPassage {
   GardenPassage(TickerProvider vsync)
     : clock = AnimationController(vsync: vsync, upperBound: 2);
 
   final AnimationController clock;
 
-  static const _cover = Duration(milliseconds: 700);
-  static const _open = Duration(milliseconds: 750);
+  /// 画面の中身の濃さ。演出の絵で覆い隠さず、中身のほうを消して入れ替える。
+  late final Animation<double> content = clock.drive(
+    Animatable.fromCallback((t) => Curves.easeInOut.transform((t - 1).abs())),
+  );
+
+  /// 魔法陣の濃さ（中身と入れ替わりに現れる）。
+  late final Animation<double> emblem = clock.drive(
+    Animatable.fromCallback(
+      (t) => 1 - Curves.easeInOut.transform((t - 1).abs()),
+    ),
+  );
 
   /// 包んだまま、次の画面が読み終わるのを待つ上限。
   static const _wait = Duration(seconds: 2);
@@ -24,12 +33,17 @@ class GardenPassage {
   bool _running = false;
   bool get running => _running;
 
-  /// 光で包み、[turn] で画面を入れ替え、[ready] が済んでから開く。
+  /// 花びらを添えない、静かな入れ替えか（エリアの移動）。
+  bool get calm => _calm;
+  bool _calm = false;
+
+  /// 中身を消し、[turn] で画面を入れ替え、[ready] が済んでから現す。
   /// [still]（演出を減らす設定・隠れている画面）なら、すぐに入れ替える。
   Future<void> run(
     VoidCallback turn, {
     Future<void>? ready,
     bool still = false,
+    bool calm = false,
   }) async {
     if (_running) return;
     if (still) {
@@ -37,12 +51,13 @@ class GardenPassage {
       return;
     }
     _running = true;
+    _calm = calm;
     clock.value = 0;
-    await clock.animateTo(1, duration: _cover);
+    await clock.animateTo(1, duration: PageVeil.duration);
     turn();
     if (ready != null) await ready.timeout(_wait, onTimeout: () {});
     if (!_running) return;
-    await clock.animateTo(2, duration: _open);
+    await clock.animateTo(2, duration: PageVeil.duration);
     _running = false;
     clock.value = 0;
   }
@@ -71,7 +86,8 @@ class GardenPassageScope extends InheritedWidget {
       passage != oldWidget.passage;
 }
 
-/// 入れ替えの演出の絵。進んでいないあいだは、何も置かない。
+/// 入れ替えの演出の絵：ページの切り替えと同じ魔法陣と、戦闘との行き来で添える花びら。
+/// 進んでいないあいだは、何も置かない。
 class GardenPassageArt extends StatelessWidget {
   const GardenPassageArt(this.passage, {super.key});
 
@@ -80,46 +96,18 @@ class GardenPassageArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: passage.clock,
-    child: RepaintBoundary(
-      child: Image.asset(
-        HomeIconRing.emblem,
-        color: AppColors.raspberryLight,
-        excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-      ),
-    ),
+    child: RepaintBoundary(child: PageEmblem(passage.emblem)),
     builder: (context, emblem) {
       final t = passage.clock.value;
       if (t <= 0 || t >= 2) return const SizedBox.shrink();
-      final shown = t <= 1
-          ? softStep(t * 1.4 - .2)
-          : softStep(2.6 - t * 1.3 - .3);
       return IgnorePointer(
         ignoring: t > 1.4,
         child: AbsorbPointer(
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CustomPaint(painter: _PassagePainter(t)),
-              Center(
-                child: OverflowBox(
-                  minWidth: 400,
-                  maxWidth: 400,
-                  minHeight: 400,
-                  maxHeight: 400,
-                  child: Opacity(
-                    opacity: .62 * shown.clamp(0.0, 1.0),
-                    child: Transform.rotate(
-                      angle: t * .55,
-                      child: Transform.scale(
-                        scale:
-                            .72 + .28 * softStep(t) + .3 * math.max(0, t - 1),
-                        child: emblem,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              emblem!,
+              if (!passage.calm) CustomPaint(painter: _PassagePainter(t)),
             ],
           ),
         ),
@@ -128,80 +116,31 @@ class GardenPassageArt extends StatelessWidget {
   );
 }
 
-/// 広がる光と、その縁を渦を巻いて流れる花びら。
+/// 魔法陣のまわりから、外へ渦を巻いて流れる花びら（数を少なく、淡く）。
 class _PassagePainter extends CustomPainter {
   const _PassagePainter(this.t);
 
   /// 0 から 1 で包み、1 から 2 で開く。
   final double t;
 
-  static const _feather = .34;
-
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final reach = size.bottomRight(Offset.zero).distance / 2;
-    final covering = t <= 1;
-    final p = Curves.easeInOutSine.transform(covering ? t : t - 1);
-    // 光のふち（まん中から外へ、画面のすみの外まで進む）
-    final edge = p * (1 + _feather);
-    final inner = math.max(0.0, edge - _feather);
-    final cream = AppColors.cream,
-        petal = AppColors.petal,
-        blush = AppColors.blush;
-    final scale = 1 + _feather;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          colors: covering
-              ? [cream, petal, blush, blush.withValues(alpha: 0)]
-              : [
-                  blush.withValues(alpha: 0),
-                  blush,
-                  petal,
-                  Color.lerp(petal, cream, .5)!,
-                ],
-          stops: covering
-              ? [0, inner / scale * .6, inner / scale, edge / scale]
-              : [
-                  inner / scale,
-                  edge / scale,
-                  math.min(1, edge / scale + .2),
-                  1,
-                ],
-        ).createShader(Rect.fromCircle(center: center, radius: reach * scale)),
-    );
-    // 包むときはふちの少し内側、開くときはふちの外側を、花びらが渦を巻いて流れる
-    final fade = covering ? softStep(p * 4) : 1 - softStep(p * 1.5 - .5);
-    for (var i = 0; i < 44; i++) {
+    final reach = size.shortestSide * .62;
+    final fade = math.sin(math.pi * t / 2);
+    for (var i = 0; i < 14; i++) {
       final f = i * .618 % 1;
-      final angle = i * 2.399 + t * (1.5 + .7 * f);
-      final r = covering
-          ? reach * edge * (.25 + .72 * f)
-          : reach * (.25 + .72 * f + p * .75);
-      final roll = i * 1.9 + t * 5;
+      final angle = i * 2.399 + t * (1 + .5 * f);
+      final r = reach * (.4 + .45 * f + .3 * t);
+      final roll = i * 1.9 + t * 4;
       paintGardenPetal(
         canvas,
         center + Offset(math.cos(angle), math.sin(angle)) * r,
-        7 + 8 * (i * .37 % 1),
+        6 + 6 * (i * .37 % 1),
         angle + roll * .3,
         roll,
         AppColors.raspberryLight,
-        fade * (.6 + .4 * f),
-      );
-    }
-    for (var i = 0; i < 16; i++) {
-      final angle = i * 2.1 + t * .6;
-      final blink = math.sin(t * 7 + i * 1.3);
-      if (blink <= 0) continue;
-      paintGardenSparkle(
-        canvas,
-        center +
-            Offset(math.cos(angle), math.sin(angle)) *
-                (reach * (covering ? edge : 1) * (.2 + .6 * (i * .618 % 1))),
-        9 * blink,
-        const Color(0xFFE0A85E).withValues(alpha: .8 * blink * fade),
+        fade * gardenArtOpacity * 1.6,
       );
     }
   }
