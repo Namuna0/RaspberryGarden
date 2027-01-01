@@ -239,30 +239,44 @@ class BattleGatherBoard extends StatelessWidget {
   );
 }
 
-/// 参加者を集めているあいだ、戦場の下に出すボタン（押せるものだけ）。
+/// 参加者を集めているあいだ、下の欄に「操作」の代わりに出すボタン（押せるものだけ）。
+/// どちらも押せない人には、待っていることを伝える。高さは「操作」と同じ。
 class BattleGatherButtons extends StatelessWidget {
-  const BattleGatherButtons({super.key, this.onJoin, this.onStart});
+  const BattleGatherButtons({
+    super.key,
+    this.onJoin,
+    this.onStart,
+    this.busy = false,
+  });
 
   final VoidCallback? onJoin;
   final VoidCallback? onStart;
 
+  /// 送った操作の返事を待っているあいだ。
+  final bool busy;
+
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 420),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final buttons = [
+      if (!busy && onJoin != null)
+        BattlePillButton(label: '参加', style: 'primary', onTap: onJoin),
+      if (!busy && onStart != null)
+        BattlePillButton(label: '戦闘開始', style: 'primary', onTap: onStart),
+    ];
+    if (buttons.isEmpty) {
+      return BattlePillButton(
+        label: busy ? '処理中…' : '開始を待っています',
+        style: 'secondary',
+        onTap: null,
+      );
+    }
+    return Row(
       children: [
-        if (onJoin != null)
-          BattlePillButton(label: '参加', style: 'primary', onTap: onJoin),
-        if (onJoin != null && onStart != null) const SizedBox(height: 6),
-        if (onStart != null)
-          BattlePillButton(
-            label: '戦闘開始',
-            style: 'primary',
-            onTap: onStart,
-          ),
+        for (final (i, button) in buttons.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(child: button),
+        ],
       ],
-    ),
-  );
+    );
+  }
 }

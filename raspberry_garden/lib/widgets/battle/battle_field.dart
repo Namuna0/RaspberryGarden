@@ -1,11 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import 'battle_actor_dialog.dart';
-import 'battle_cut_in.dart';
 import 'battle_events.dart';
 import 'battle_floats.dart';
 import 'battle_unit.dart';
@@ -44,18 +41,12 @@ class BattleField extends StatelessWidget {
     this.actors,
     this.actingId,
     this.hushed = false,
-    this.belowCutIn = false,
     this.board,
-    this.buttons,
   });
 
-  /// 戦場の上のほうに出す見出しの下へ、並びを避けるか（人数が少なく、もともと重ならなければ動かさない）。
-  final bool belowCutIn;
-
-  /// 参加者を集めているあいだ、並びの上（進行ロールの一覧）と下（参加・戦闘開始）に出すもの。
-  /// 始まったら、並びをなめらかに広げて消す。
+  /// 参加者を集めているあいだ、並びの上に出す進行ロールの一覧。
+  /// 始まったら、戦闘開始のアニメで並びが薄くなってから広げる（並びが動くところを見せない）。
   final Widget? board;
-  final Widget? buttons;
 
   /// 今の番の人（演出で見せている行動の人）。無ければ status のもの。
   final String? actingId;
@@ -112,7 +103,6 @@ class BattleField extends StatelessWidget {
                     Expanded(
                       child: _content(context, enemies, allies, inner, unit),
                     ),
-                    _edge(buttons),
                   ],
                 ),
               ),
@@ -124,36 +114,12 @@ class BattleField extends StatelessWidget {
   }
 
   Widget _edge(Widget? child) => AnimatedSize(
-    duration: const Duration(milliseconds: 320),
-    curve: Curves.easeInOut,
+    duration: const Duration(milliseconds: 700),
+    curve: const Interval(.55, 1, curve: Curves.easeInOut),
     child: child ?? const SizedBox(width: double.infinity),
   );
 
   Widget _content(
-    BuildContext context,
-    List<BattleActor> enemies,
-    List<BattleActor> allies,
-    double inner,
-    double unit,
-  ) => LayoutBuilder(
-    builder: (context, box) {
-      final band = BattleCutInLayer.band(box.maxHeight);
-      final perRow = math.max(1, (inner + 8) ~/ (unit + 8));
-      final rows =
-          (enemies.length / perRow).ceil() + (allies.length / perRow).ceil();
-      // 1列のおよその高さから、並びの上に空いている高さを見積もる
-      final free = (box.maxHeight - rows * 148) / 2;
-      final top = belowCutIn && free < band - 30 ? band - 8 : 0.0;
-      return AnimatedPadding(
-        duration: const Duration(milliseconds: 360),
-        curve: Curves.easeInOut,
-        padding: EdgeInsets.only(top: top),
-        child: _lineUp(context, enemies, allies, inner, unit),
-      );
-    },
-  );
-
-  Widget _lineUp(
     BuildContext context,
     List<BattleActor> enemies,
     List<BattleActor> allies,

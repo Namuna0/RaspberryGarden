@@ -32,6 +32,59 @@ BattleActor _actor(
 }
 
 void main() {
+  testWidgets('減ったゲージは暗い影を残して追い、増えるゲージは明るい色が先に伸びる', (tester) async {
+    Future<void> show(double hp) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BattleUnit(
+            actor: BattleActor(
+              id: 'A',
+              name: 'ミルフィ',
+              team: '味方',
+              isNpc: false,
+              mine: true,
+              state: '',
+              act: 0,
+              resources: [BattleResource(name: 'HP', value: hp, max: 100)],
+              buffs: const [],
+            ),
+            width: 120,
+            active: false,
+          ),
+        ),
+      ),
+    );
+    // 後ろの棒（影・明るい色）と、手前の棒の、いまの長さと色
+    List<(double, Color)> bars() => [
+      for (final box in tester.widgetList<FractionallySizedBox>(
+        find.descendant(of: find.byType(BattleUnit), matching: find.byType(FractionallySizedBox)),
+      ))
+        if (box.child case final ColoredBox bar) (box.widthFactor!, bar.color),
+    ];
+
+    await show(100);
+    await tester.pumpAndSettle();
+    await show(40);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    var [back, front] = bars();
+    expect(back.$1, closeTo(1, .001));
+    expect(front.$1, closeTo(.4, .001));
+    expect(back.$2.computeLuminance(), lessThan(front.$2.computeLuminance()));
+    await tester.pumpAndSettle();
+    expect(bars().map((b) => b.$1), everyElement(closeTo(.4, .001)));
+
+    await show(90);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    [back, front] = bars();
+    expect(back.$1, closeTo(.9, .001));
+    expect(front.$1, closeTo(.4, .001));
+    expect(back.$2.computeLuminance(), greaterThan(front.$2.computeLuminance()));
+    await tester.pumpAndSettle();
+    expect(bars().map((b) => b.$1), everyElement(closeTo(.9, .001)));
+  });
+
   testWidgets('戦場の枠の背景に、戦場の絵を出す', (tester) async {
     final status = BattleStatus(
       inCombat: true,

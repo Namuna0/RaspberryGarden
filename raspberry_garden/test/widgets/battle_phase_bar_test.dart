@@ -22,6 +22,38 @@ Map<String, dynamic> _actor(String id, String name) => {
 };
 
 void main() {
+  testWidgets('知らせやターンの印が増えても、帯の高さは変わらない', (tester) async {
+    final heights = <double>[];
+    for (final json in <Map<String, dynamic>>[
+      {'phaseName': 'エンカウントフェーズ', 'phase': 'Encounter'},
+      {
+        'phaseName': 'メインフェーズ',
+        'phase': 'Action',
+        'turn': 1,
+        'activeTeam': '味方',
+        'latestNotice': null,
+        'lastEventSeq': 1,
+        'events': [
+          {'seq': 1, 'kind': 'phase', 'actorId': '', 'actor': '', 'text': '敵のターン'},
+        ],
+      },
+    ]) {
+      await tester.pumpWidget(
+        _host(
+          BattleStatus.fromJson({
+            'inCombat': true,
+            'started': true,
+            'actors': [_actor('a1', 'ミルフィ')],
+            ...json,
+          }),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      heights.add(tester.getSize(find.byType(BattlePhaseBar)).height);
+    }
+    expect(heights.toSet(), hasLength(1));
+  });
+
   testWidgets('処理中は3段目に処理中の印を出し、今の番は隠す。帯の高さは変わらない', (tester) async {
     final status = BattleStatus.fromJson({
       'inCombat': true,

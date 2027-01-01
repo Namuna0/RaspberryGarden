@@ -610,9 +610,9 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
   }
 
-  /// 出来事を出しておく長さ。行動順ロールのダイス目は、チームの平均が決まるまで残す。
+  /// 出来事を出しておく長さ。行動順ロールのダイス目は、チームの平均を出す前に消す。
   static Duration _showsFor(BattleCallout c) => c.dice != null
-      ? const Duration(milliseconds: 3800)
+      ? BattleCutIn.diceShown
       : c.actorId.isEmpty
       ? _noteDuration
       : _calloutDuration;
@@ -643,6 +643,8 @@ class _BattlePageState extends State<BattlePage>
     _playTimer = Timer(_playingUntil.difference(DateTime.now()), () {
       if (!mounted) return;
       setState(() {
+        // 時計の細かなずれで、見せ終えたのに「まだ途中」と数えないようにする
+        _playingUntil = DateTime.fromMillisecondsSinceEpoch(0);
         _playedCutIn = null;
         _heldBar = null;
       });
@@ -667,7 +669,7 @@ class _BattlePageState extends State<BattlePage>
   /// Bot が今求めている案内（戦闘の中だけ）。
   BattlePrompt? get _botPrompt => _status.inCombat ? _status.prompt : null;
 
-  /// 案内が無いときの操作（参加・戦闘開始・宣言・行動終了・結果の閉じる）。
+  /// 案内が無いときの操作（宣言・行動終了・結果の閉じる。参加者を集めているあいだは、下の欄のボタンで行う）。
   BattlePrompt _idleOperation() {
     // 味方が全滅したら、閉じる代わりに全滅ロールを行う（行わずに閉じると、《戦闘不能》のまま何も宣言できなくなる）
     if (_wiped) {
@@ -708,31 +710,6 @@ class _BattlePageState extends State<BattlePage>
             command: '?battle close',
             style: 'danger',
           ),
-        ],
-      );
-    }
-    if (!_status.started && _status.area.isNotEmpty) {
-      // もう自分のキャラクターが参加していれば、参加のボタンは出さない
-      final joined = _status.joined || _status.actors.any((a) => a.mine);
-      return BattlePrompt(
-        text: joined
-            ? (_status.isHost
-                  ? '参加者がそろったら「戦闘開始」を押してください。'
-                  : '進行役が「戦闘開始」を押すのを待っています。')
-            : 'パーティーに参加して、「戦闘開始」で始めます。',
-        buttons: [
-          if (!joined)
-            const BattlePromptButton(
-              label: '参加',
-              command: '?add party',
-              style: 'primary',
-            ),
-          if (_status.isHost)
-            const BattlePromptButton(
-              label: '戦闘開始',
-              command: '?battle start',
-              style: 'success',
-            ),
         ],
       );
     }
@@ -827,7 +804,8 @@ class _BattlePageState extends State<BattlePage>
       // 結果の操作は下のボタンで行うので、開いたままの窓は閉じる
       if (!processing &&
           ((_sheetAuto && (bot == null || !bot.forMe)) ||
-              _resultButtons.isNotEmpty)) {
+              _resultButtons.isNotEmpty ||
+              _gathersInFooter)) {
         closePromptSheet();
       } else {
         if (bot != null) _shownKey = bot.key;
@@ -836,7 +814,8 @@ class _BattlePageState extends State<BattlePage>
     } else if (widget.active &&
         _settled &&
         !processing &&
-        _resultButtons.isEmpty) {
+        _resultButtons.isEmpty &&
+        !_gathersInFooter) {
       final bot = _botPrompt;
       // 他の人宛ての案内では開かない（操作の窓からは見られる）。
       if (bot != null && bot.forMe && bot.key != _shownKey) {
@@ -885,7 +864,7 @@ class _BattlePageState extends State<BattlePage>
 
   /// 「操作」を押したとき：窓を開く（閉じていれば）。
   void _openOperations() {
-    if (sheetOpen || _processing) return;
+    if (sheetOpen || _processing || !_settled) return;
     _openSheet(auto: false);
   }
 
@@ -1431,6 +1410,13 @@ class _BattlePageState extends State<BattlePage>
     ];
   }
 
+  /// 参加者を集めているあいだの操作を、下の欄のボタンで行うか（選んだり書いたりする案内なら、窓で答えてもらう）。
+  bool get _gathersInFooter {
+    final bot = _botPrompt;
+    return _status.gathering &&
+        !(bot != null && (bot.choices.isNotEmpty || bot.asksInput));
+  }
+
   /// 下の欄（戦闘の中）：「操作」（案内があれば選択待ちを示す）と、下のすみの小さな操作。
   /// 高さは案内の有無で変わらない（戦場の並びを動かさない）。
   List<Widget> _footerChildren() {
@@ -1453,12 +1439,23 @@ class _BattlePageState extends State<BattlePage>
           ),
           const SizedBox(height: 4),
         ],
+      ] else if (_gathersInFooter) ...[
+        // 「操作」の窓にも同じボタンがあるので、並べて出さない
+        BattleGatherButtons(
+          busy: processing,
+          onJoin: _status.canJoin ? () => _run('?add party') : null,
+          onStart: _status.isHost && !_status.canJoin
+              ? () => _run('?battle start')
+              : null,
+        ),
+        const SizedBox(height: 4),
       ] else if (_status.inCombat) ...[
         BattlePillButton(
           label: processing ? '処理中…' : (pending ? '操作する（選択待ち）' : '操作'),
           style: pending && !processing ? 'primary' : 'secondary',
-          // 重症ロールの結果の窓を閉じるまでは、操作の窓で隠さない
-          onTap: processing || _injuries.isNotEmpty ? null : _openOperations,
+          // 演出を見せ終えるまでは開かない（全滅ロールなど、まだ見せていない結果の操作を先に出さない）。
+          // 重症ロールの結果の窓も、閉じるまで待つ
+          onTap: processing || !_settled ? null : _openOperations,
         ),
         const SizedBox(height: 4),
       ],
@@ -1527,21 +1524,9 @@ class _BattlePageState extends State<BattlePage>
               BattleCutInKind.ending => true,
               _ => false,
             },
-        // 行動順ロールのあいだは、見出しと一番上の列のサイコロを重ねない
-        belowCutIn: _cutIn?.cutIn?.dice.isNotEmpty ?? false,
         // 参加者を集めるところも、戦場の中で行う
         board: _status.gathering && _status.rolls.length > 1
             ? BattleGatherBoard(rolls: _status.rolls)
-            : null,
-        buttons: _status.gathering
-            ? BattleGatherButtons(
-                onJoin: _status.canJoin && !_processing
-                    ? () => _run('?add party')
-                    : null,
-                onStart: _status.isHost && _status.joined && !_processing
-                    ? () => _run('?battle start')
-                    : null,
-              )
             : null,
         floats: _floats,
         callouts: _callouts,

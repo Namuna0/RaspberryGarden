@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/battle/battle_cut_in.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
+import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/battle/battle_injury_card.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
 import 'package:raspberry_garden/api/api_client.dart';
@@ -288,7 +290,10 @@ void main() {
         events: [
           phase(2, 'Encounter', '味方'),
           phase(3, 'BeforeInitiative', '味方'),
-          {'seq': 4, 'kind': 'initiative', 'ok': true, 'text': '', 'roll': 40, 'target': 20},
+          {
+            'seq': 4, 'kind': 'initiative', 'ok': true, 'text': '', 'roll': 40, 'target': 20, //
+            'tags': ['80:40:A', '40:20:E'],
+          },
           phase(5, 'Start', '味方'),
         ],
       ),
@@ -302,6 +307,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     final seen = [shown()];
+    // 演出のあいだ、キャラクターの並びは動かない
+    List<Offset> places() => [
+      for (final name in ['ゾルファ', 'スライム'])
+        tester.getCenter(
+          find.descendant(of: find.byType(BattleField), matching: find.text(name)).first,
+        ),
+    ];
+    final first = places();
+    var diced = false;
     // 何度押しても、今のアニメのまま
     for (var i = 0; i < 4; i++) {
       await tester.tapAt(tester.getCenter(find.byType(BattleCutInLayer)));
@@ -309,14 +323,20 @@ void main() {
       expect(shown(), '戦闘開始');
     }
     // 見せ終えるまで、窓は出さない
-    for (var i = 0; i < 200 && shown().isNotEmpty; i++) {
+    for (var i = 0; i < 400 && shown().isNotEmpty; i++) {
       if (shown() != seen.last) seen.add(shown());
+      expect(places(), first);
+      diced = diced || find.byType(BattleRollDice).evaluate().isNotEmpty;
+      // 「操作」を押しても、見せ終えるまでは開かない
+      if (i % 20 == 0) await tester.tap(find.text('操作'), warnIfMissed: false);
       expect(find.byType(BottomSheet), findsNothing);
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(seen, ['戦闘開始', 'エンカウントフェーズ', 'スタンバイフェーズ', '行動順ロール', 'メインフェーズ']);
+    expect(diced, isTrue);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(shown(), '');
+    expect(places(), first);
     await tester.tap(find.textContaining('操作'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('使用するスキルを選択してください。'), findsOneWidget);
@@ -1045,14 +1065,12 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session, embedded: true)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('操作'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(inSheet('参加'), findsNothing);
-      expect(inSheet('戦闘開始'), findsOneWidget);
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      // 「操作」を開かなくても、待っている画面から始められる
-      await tester.tap(find.text('戦闘開始'));
+      // 同じ意味のボタンは並べない。下の欄の「戦闘開始」だけで始められる
+      expect(find.text('操作'), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.widgetWithText(BattlePillButton, '参加'), findsNothing);
+      expect(find.widgetWithText(BattlePillButton, '戦闘開始'), findsOneWidget);
+      await tester.tap(find.widgetWithText(BattlePillButton, '戦闘開始'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(commands, ['?battle start']);
       expect(find.textContaining(reason), findsOneWidget);
@@ -1061,11 +1079,7 @@ void main() {
       await tester.tap(inSheet('閉じる'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.textContaining(reason), findsNothing);
-      if (find.byType(BottomSheet).evaluate().isEmpty) {
-        await tester.tap(find.text('操作'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      }
-      expect(inSheet('戦闘開始'), findsOneWidget);
+      expect(find.widgetWithText(BattlePillButton, '戦闘開始'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -1231,12 +1245,9 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      if (find.byType(BottomSheet).evaluate().isEmpty) {
-        await tester.tap(find.text('操作'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      }
-      expect(inSheet('参加'), findsNothing);
-      expect(inSheet('戦闘開始'), findsOneWidget);
+      expect(find.text('操作'), findsNothing);
+      expect(find.widgetWithText(BattlePillButton, '参加'), findsNothing);
+      expect(find.widgetWithText(BattlePillButton, '戦闘開始'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
     });

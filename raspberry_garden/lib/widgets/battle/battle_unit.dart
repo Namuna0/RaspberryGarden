@@ -350,7 +350,8 @@ class BattleUnit extends StatelessWidget {
                         // 文字の「▶」は、端末によって絵文字の四角い印になる
                         Icon(
                           Icons.play_arrow_rounded,
-                          size: 14,
+                          // 文字より高くしない（印が付いても、並びの高さを変えない）
+                          size: 11,
                           color: AppColors.ink,
                           semanticLabel: '今の番',
                         ),
@@ -714,13 +715,38 @@ class _Gauges extends StatelessWidget {
 
 /// 資源1つのゲージ。「名前 現在/最大」を、バーの中に入れる（画面を取らないように）。
 /// 文字は白い縁取りの濃い色にして、バーの色の上でも空の部分でも読めるようにする。
-class _Gauge extends StatelessWidget {
+/// 減ったときは、減った分を暗い影で残してから、あとを追って縮める。
+/// 増えたときは、増える分を明るい色で先に伸ばしてから、あとを追って満たす。
+class _Gauge extends StatefulWidget {
   const _Gauge({required this.resource, required this.color});
 
   final BattleResource resource;
   final Color color;
 
   static const double height = 12;
+
+  @override
+  State<_Gauge> createState() => _GaugeState();
+}
+
+class _GaugeState extends State<_Gauge> {
+  /// 直前の変化が、増えた（回復した）ものか。
+  bool _gained = false;
+
+  static double _ratioOf(BattleResource r) =>
+      r.max <= 0 ? 0.0 : (r.value / r.max).clamp(0.0, 1.0).toDouble();
+
+  @override
+  void didUpdateWidget(_Gauge old) {
+    super.didUpdateWidget(old);
+    final before = _ratioOf(old.resource), now = _ratioOf(widget.resource);
+    if (before != now) _gained = now > before;
+  }
+
+  /// 先に動く棒と、あとを追う棒の動き方。
+  static const _lead = Duration(milliseconds: 260);
+  static const _follow = Duration(milliseconds: 1500);
+  static const _followCurve = Interval(.45, 1, curve: Curves.easeInOutCubic);
 
   // 白い影を四方に重ねて縁取りにする（文字を二重に置かない）。
   static TextStyle get _style => TextStyle(
@@ -738,31 +764,33 @@ class _Gauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ratio = resource.max <= 0
-        ? 0.0
-        : (resource.value / resource.max).clamp(0.0, 1.0).toDouble();
+    final resource = widget.resource;
+    final color = widget.color;
+    final ratio = _ratioOf(resource);
     String label(double value) =>
         '${resource.name} ${formatNumber(value)}/${formatNumber(resource.max)}';
     return ClipRRect(
-      borderRadius: BorderRadius.circular(height / 2),
+      borderRadius: BorderRadius.circular(_Gauge.height / 2),
       child: SizedBox(
-        height: height,
+        height: _Gauge.height,
         child: Stack(
           fit: StackFit.expand,
           children: [
             ColoredBox(color: AppColors.blush.withValues(alpha: 0.9)),
-            // 減った分は、薄い色で少し残してから、あとを追って消える
+            // 後ろの棒は、減った分の影（暗い色）か、これから満ちる分（明るい色）
             _bar(
               ratio,
-              Color.lerp(color, Colors.white, .55)!,
-              const Duration(milliseconds: 1100),
-              const Interval(.4, 1, curve: Curves.easeInOutCubic),
+              _gained
+                  ? const Color(0xFFFFE27A)
+                  : Color.lerp(color, const Color(0xFF2E0F20), .68)!,
+              _gained ? _lead : _follow,
+              _gained ? Curves.easeOutCubic : _followCurve,
             ),
             _bar(
               ratio,
-              color.withValues(alpha: 0.85),
-              const Duration(milliseconds: 450),
-              Curves.easeOutCubic,
+              Color.lerp(AppColors.blush, color, .85)!,
+              _gained ? _follow : _lead,
+              _gained ? _followCurve : Curves.easeOutCubic,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 5),

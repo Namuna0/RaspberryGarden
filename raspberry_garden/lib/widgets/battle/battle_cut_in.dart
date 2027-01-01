@@ -67,12 +67,24 @@ class BattleCutIn {
   /// 行動順ロールの数字が決まるまで。
   static const rolling = Duration(milliseconds: 1000);
 
-  /// 行動順ロールで、見出しを出してから、全員のサイコロを転がし始めるまで。
-  static const diceDelay = Duration(milliseconds: 500);
+  /// 行動順ロールは「見出し → 全員のサイコロ → チームの平均」の順に見せる
+  ///（見出しと、一番上の列のサイコロを重ねない）。見出しを出してから、サイコロを転がし始めるまで。
+  static const diceDelay = Duration(milliseconds: 850);
 
-  /// 全員のサイコロが止まってから、チームの平均を出し始めるまで（ダイス目が無ければすぐ）。
+  /// 全員のサイコロを出しておく長さ。
+  static const diceShown = Duration(milliseconds: 1900);
+
+  /// チームの平均を出し始めるまで（ダイス目が無ければすぐ）。
   Duration get averageDelay =>
-      dice.isEmpty ? Duration.zero : const Duration(milliseconds: 1900);
+      dice.isEmpty ? Duration.zero : diceDelay + diceShown;
+
+  /// 始まって [ms] ミリ秒のときの、見出しと平均の濃さ（サイコロのあいだは出さない）。
+  double opacityAt(double ms) {
+    if (dice.isEmpty) return 1;
+    final out = (diceDelay.inMilliseconds - ms) / 200;
+    final back = (ms - averageDelay.inMilliseconds) / 200;
+    return (out > back ? out : back).clamp(0.0, 1.0);
+  }
 
   /// 出している長さ。
   Duration get duration => switch (kind) {
@@ -220,7 +232,7 @@ class BattleCutInLayer extends StatefulWidget {
   final BattleCutIn cutIn;
 
   /// 戦いの途中の知らせを、戦場（高さ [height]）の上のほうに出す帯の高さ。
-  static double band(double height) => math.min(150, height * .36);
+  static double _band(double height) => math.min(150, height * .36);
 
   @override
   State<BattleCutInLayer> createState() => _BattleCutInLayerState();
@@ -294,7 +306,7 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
         : Align(
             alignment: Alignment.topCenter,
             child: SizedBox(
-              height: BattleCutInLayer.band(height),
+              height: BattleCutInLayer._band(height),
               width: double.infinity,
               child: child,
             ),
@@ -316,8 +328,13 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
       child: IgnorePointer(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
-          child: FadeTransition(
-            opacity: _veil,
+          child: AnimatedBuilder(
+            animation: _clock,
+            builder: (_, child) => Opacity(
+              opacity:
+                  _veil.value * cutIn.opacityAt(_clock.value * _total),
+              child: child,
+            ),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -709,7 +726,7 @@ class _Content extends StatelessWidget {
           clock.value * cutIn.duration.inMilliseconds -
           cutIn.averageDelay.inMilliseconds;
       final t = math.max(0.0, ms / BattleCutIn.rolling.inMilliseconds);
-      final shown = cutIn.dice.isEmpty ? 1.0 : (ms / 200).clamp(0.0, 1.0);
+      final shown = cutIn.dice.isEmpty || ms >= 0 ? 1.0 : 0.0;
       final ally = cutIn.allyRoll ?? 0, enemy = cutIn.enemyRoll ?? 0;
       final top = math.max(100.0, math.max(ally, enemy));
       final after = ((t - 1) / .25).clamp(0.0, 1.0);

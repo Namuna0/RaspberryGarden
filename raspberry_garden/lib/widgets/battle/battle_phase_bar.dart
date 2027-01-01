@@ -114,10 +114,15 @@ class BattlePhaseBar extends StatelessWidget {
               ],
             ],
           ),
-          if (notice != null) ...[
-            const SizedBox(height: 6),
-            _Notice(notice: notice),
-          ],
+          const SizedBox(height: 6),
+          // 知らせが無いときも、1行分の高さを残す（出たときに、下の戦場を押し下げない）
+          Visibility(
+            visible: notice != null,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: _Notice(notice: notice ?? line('　')),
+          ),
           const SizedBox(height: 4),
           SizedBox(
             height: 18,
@@ -190,7 +195,11 @@ class _Chip extends StatelessWidget {
       decoration: BoxDecoration(
         color: filled ? AppColors.raspberry : Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: filled ? null : Border.all(color: AppColors.blush, width: 1.5),
+        // ふちの太さはそろえる（印の数が変わっても、帯の高さを変えない）
+        border: Border.all(
+          color: filled ? AppColors.raspberry : AppColors.blush,
+          width: 1.5,
+        ),
       ),
       child: Text(
         label,
