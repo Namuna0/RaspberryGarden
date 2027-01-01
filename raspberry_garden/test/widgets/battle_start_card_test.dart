@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
+import 'package:raspberry_garden/widgets/battle/battle_phase_bar.dart';
 import 'package:raspberry_garden/widgets/battle/battle_start_card.dart';
 
 Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
@@ -65,7 +66,7 @@ void main() {
     var opened = 0;
     await tester.pumpWidget(
       _host(
-        BattleWaitingCard(
+        BattleBetweenCard(
           status: BattleStatus.fromJson({
             'inCombat': true,
             'started': false,
@@ -78,28 +79,13 @@ void main() {
     expect(find.textContaining('冒険の画面で、探索の続き'), findsOneWidget);
     await tester.tap(find.text('冒険の画面へ'));
     expect(opened, 1);
-
-    // 参加者を集めている間（エリアが決まっている）は出さない
-    await tester.pumpWidget(
-      _host(
-        BattleWaitingCard(
-          status: BattleStatus.fromJson({
-            'inCombat': true,
-            'started': false,
-            'area': 'アルゼーペン近郊',
-          }),
-          onOpenAdventure: () => opened++,
-        ),
-      ),
-    );
-    expect(find.text('冒険の画面へ'), findsNothing);
   });
 
   testWidgets('参加者を集めている間の案内は、その人が押せるボタンのことだけを書く', (tester) async {
     Future<void> show({required bool host, required bool canJoin}) =>
         tester.pumpWidget(
           _host(
-            BattleWaitingCard(
+            BattlePhaseBar(
               status: BattleStatus.fromJson({
                 'inCombat': true,
                 'started': false,
@@ -121,7 +107,7 @@ void main() {
     expect(find.text('そろったら「戦闘開始」を押してください。'), findsOneWidget);
     await show(host: false, canJoin: true);
     expect(
-      find.text('「参加」でパーティーに加わります。\n進行役が「戦闘開始」を押すと始まります。'),
+      find.text('「参加」でパーティーに加わります。'),
       findsOneWidget,
     );
     await show(host: false, canJoin: false);

@@ -1,9 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
-import '../info_card.dart';
 import 'battle_actor_dialog.dart';
+import 'battle_cut_in.dart';
 import 'battle_events.dart';
 import 'battle_floats.dart';
 import 'battle_unit.dart';
@@ -42,7 +44,18 @@ class BattleField extends StatelessWidget {
     this.actors,
     this.actingId,
     this.hushed = false,
+    this.belowCutIn = false,
+    this.board,
+    this.buttons,
   });
+
+  /// 戦場の上のほうに出す見出しの下へ、並びを避けるか（人数が少なく、もともと重ならなければ動かさない）。
+  final bool belowCutIn;
+
+  /// 参加者を集めているあいだ、並びの上（進行ロールの一覧）と下（参加・戦闘開始）に出すもの。
+  /// 始まったら、並びをなめらかに広げて消す。
+  final Widget? board;
+  final Widget? buttons;
 
   /// 今の番の人（演出で見せている行動の人）。無ければ status のもの。
   final String? actingId;
@@ -71,13 +84,7 @@ class BattleField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!status.started) {
-      return const Center(
-        child: InfoCard(text: '参加者を集めています。\nチャットで「?add party」と入力してください。'),
-      );
-    }
-
-    final shown = actors ?? status.actors;
+    final shown = actors ?? status.standing;
     final enemies = shown.where((a) => !a.isAlly).toList();
     final allies = shown.where((a) => a.isAlly).toList();
 
@@ -99,7 +106,15 @@ class BattleField extends StatelessWidget {
               Positioned.fill(child: BattleBackdrop(area: status.area)),
               Padding(
                 padding: const EdgeInsets.all(padding),
-                child: _content(context, enemies, allies, inner, unit),
+                child: Column(
+                  children: [
+                    _edge(board),
+                    Expanded(
+                      child: _content(context, enemies, allies, inner, unit),
+                    ),
+                    _edge(buttons),
+                  ],
+                ),
               ),
             ],
           ),
@@ -108,7 +123,37 @@ class BattleField extends StatelessWidget {
     );
   }
 
+  Widget _edge(Widget? child) => AnimatedSize(
+    duration: const Duration(milliseconds: 320),
+    curve: Curves.easeInOut,
+    child: child ?? const SizedBox(width: double.infinity),
+  );
+
   Widget _content(
+    BuildContext context,
+    List<BattleActor> enemies,
+    List<BattleActor> allies,
+    double inner,
+    double unit,
+  ) => LayoutBuilder(
+    builder: (context, box) {
+      final band = BattleCutInLayer.band(box.maxHeight);
+      final perRow = math.max(1, (inner + 8) ~/ (unit + 8));
+      final rows =
+          (enemies.length / perRow).ceil() + (allies.length / perRow).ceil();
+      // 1列のおよその高さから、並びの上に空いている高さを見積もる
+      final free = (box.maxHeight - rows * 148) / 2;
+      final top = belowCutIn && free < band - 30 ? band - 8 : 0.0;
+      return AnimatedPadding(
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeInOut,
+        padding: EdgeInsets.only(top: top),
+        child: _lineUp(context, enemies, allies, inner, unit),
+      );
+    },
+  );
+
+  Widget _lineUp(
     BuildContext context,
     List<BattleActor> enemies,
     List<BattleActor> allies,

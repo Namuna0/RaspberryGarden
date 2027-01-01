@@ -169,9 +169,25 @@ void main() {
         ),
       ),
     );
+    // 獲得した品と同じなら、並べて繰り返さない
+    expect(find.text('《人肉》×2'), findsOneWidget);
+    expect(find.text('記録待ちの入手（まだ記録していません）'), findsNothing);
+    expect(find.text('入手を記録する（記録先を選ぶ）'), findsOneWidget);
 
+    await tester.pumpWidget(
+      _host(
+        BattleResultCard(
+          result: result,
+          notes: const ['花檻：ボス討伐'],
+          pending: const [PendingGain(item: '人肉', count: 5)],
+          onFile: () => opened++,
+        ),
+      ),
+    );
+
+    expect(find.textContaining('花檻：ボス討伐'), findsOneWidget);
     expect(find.text('記録待ちの入手（まだ記録していません）'), findsOneWidget);
-    expect(find.text('人肉×2'), findsOneWidget);
+    expect(find.text('人肉×5'), findsOneWidget);
     await tester.tap(find.text('入手を記録する（記録先を選ぶ）'));
     expect(opened, 1);
   });

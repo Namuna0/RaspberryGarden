@@ -148,7 +148,8 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
     // 選ぶまでは記録しない
-    expect(find.text('記録待ちの入手（まだ記録していません）'), findsOneWidget);
+    expect(find.text('リザルトフェーズ'), findsWidgets);
+    expect(find.text('《人肉》×2'), findsOneWidget);
     expect(posts, isEmpty);
     await tester.tap(find.text('入手を記録する（記録先を選ぶ）'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -162,7 +163,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('閉じる')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('記録待ちの入手（まだ記録していません）'), findsNothing);
+    expect(find.text('入手を記録する（記録先を選ぶ）'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -255,7 +256,7 @@ void main() {
     });
   }
 
-  testWidgets('開始アニメを順に出し、押すと次へ進み、見せ終えるまで結果も案内も出さない', (tester) async {
+  testWidgets('開始アニメを順に出し、押しても飛ばさず、見せ終えるまで結果も案内も出さない', (tester) async {
     var status = _status();
     final session = AppSession(
       api: ApiClient(
@@ -301,19 +302,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     final seen = [shown()];
-    // 押すたびに、残りを待たずに次のアニメへ進む
+    // 何度押しても、今のアニメのまま
     for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tapAt(tester.getCenter(find.byType(BattleCutInLayer)));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shown(), '戦闘開始');
+    }
+    // 見せ終えるまで、窓は出さない
+    for (var i = 0; i < 200 && shown().isNotEmpty; i++) {
+      if (shown() != seen.last) seen.add(shown());
       expect(find.byType(BottomSheet), findsNothing);
-      await tester.tap(find.byType(BattleCutInLayer));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-      seen.add(shown());
     }
     expect(seen, ['戦闘開始', 'エンカウントフェーズ', 'スタンバイフェーズ', '行動順ロール', 'メインフェーズ']);
-    await tester.tap(find.byType(BattleCutInLayer));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(shown(), '');
+    await tester.tap(find.textContaining('操作'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('使用するスキルを選択してください。'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());

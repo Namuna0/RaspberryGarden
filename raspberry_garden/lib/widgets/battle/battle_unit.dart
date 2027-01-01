@@ -89,8 +89,9 @@ class BattleUnit extends StatelessWidget {
     final portrait = _Portrait(actor: actor, enemy: enemy, active: active);
     // 文字で出す出来事と、衝撃で出す出来事（攻撃を受けた）に分ける。
     final pills = callouts
-        .where((c) => !c.isOutcome && c.costs.isEmpty)
+        .where((c) => !c.isOutcome && c.costs.isEmpty && c.dice == null && c.actGain == 0)
         .toList();
+    final dice = callouts.where((c) => c.dice != null).lastOrNull;
     final impacts = callouts.where((c) => c.impact != null).toList();
     // 演出（動きと光）。使った人の分（スキル）と、受けた人の分（回復・状態・戦闘不能）を1つずつ出す。
     final acted = pills.where((c) => c.cue != null).toList();
@@ -231,6 +232,24 @@ class BattleUnit extends StatelessWidget {
                           },
                           seed: roll.id,
                           animate: _rolling(pills) != null,
+                        ),
+                      ),
+                    ),
+                  // 行動順ロールは、全員のアイコンの上でサイコロを転がす。
+                  if (dice != null)
+                    Positioned(
+                      key: ValueKey('diceAt${dice.id}'),
+                      top: 20,
+                      left: -16,
+                      right: -16,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: BattleRollDice(
+                            value: dice.dice!.value,
+                            die: dice.dice!.die,
+                            seed: dice.id,
+                          ),
                         ),
                       ),
                     ),

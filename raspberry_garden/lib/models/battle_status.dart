@@ -166,6 +166,48 @@ class BattleStatus {
     return null;
   }
 
+  /// 参加者を集めているところか（エリアとエネミーは決まっていて、まだ始まっていない）。
+  bool get gathering => inCombat && !started && area.isNotEmpty;
+
+  /// 参加者を集めているあいだに「参加」を押せるか（もう参加していれば押せない）。
+  bool get canJoin =>
+      gathering &&
+      !joined &&
+      !actors.any((a) => a.mine) &&
+      (prompt?.buttons.any((b) => b.command == '?add party') ?? true);
+
+  /// 戦場に並べるキャラクター。参加者を集めているあいだに、古い Bot がキャラクターを
+  /// 送ってこなければ、名前だけで並べる。
+  List<BattleActor> get standing => !gathering || actors.isNotEmpty
+      ? actors
+      : [
+          for (final (team, names) in [('敵', enemies), ('味方', party)])
+            for (final name in names)
+              BattleActor(
+                id: name,
+                name: name,
+                team: team,
+                isNpc: team == '敵',
+                mine: false,
+                state: '',
+                act: 0,
+                resources: const [],
+                buffs: const [],
+              ),
+        ];
+
+  /// この戦闘のリザルトの知らせのうち、獲得した品ではないもの（ボス討伐など）。
+  List<String> get resultNotes {
+    final from = events.lastIndexWhere(
+      (e) => e.kind == 'phase' && e.tags.firstOrNull == 'Result',
+    );
+    if (from < 0) return const [];
+    return [
+      for (final e in events.skip(from))
+        if (e.kind == 'drop' && !e.text.contains('《')) e.text,
+    ];
+  }
+
   /// 受付中のエネミー名と、参加しているキャラクター名。
   final List<String> enemies;
   final List<String> party;
@@ -298,6 +340,15 @@ class BattleEvent {
         if (tag.split(':') case [final name, final value])
           if (double.tryParse(value) case final amount?) name: amount,
   };
+
+  /// ターンの開始時の効果で増えた ACT（タグ「ACT:6」。古い Bot では 0）。
+  double get actGain {
+    if (kind != 'act') return 0;
+    for (final tag in tags) {
+      if (tag.startsWith('ACT:')) return double.tryParse(tag.substring(4)) ?? 0;
+    }
+    return 0;
+  }
 
   /// フェーズの移行・行動順が回ってきた知らせか（戦場の知らせではなく、上の帯に出す）。
   bool get isPhaseNotice => kind == 'phase' || kind == 'turn';
@@ -693,19 +744,25 @@ class BattleActor {
   bool get isAlly => team == '味方';
 
   /// リソース（ACT も）を [changes] だけ増減したもの（消費やダメージを、演出に合わせて1つずつ見せる）。
-  BattleActor adjusted(Map<String, double> changes) => BattleActor(
+  /// [approached] を渡せば、《接近》の見え方も変える。
+  /// [state] も同じ（行動前など）。
+  BattleActor adjusted(
+    Map<String, double> changes, {
+    bool? approached,
+    String? state,
+  }) => BattleActor(
     id: id,
     name: name,
     team: team,
     isNpc: isNpc,
     mine: mine,
-    state: state,
+    state: state ?? this.state,
     act: math.max(0, act + (changes['ACT'] ?? 0)),
     actNote: actNote,
     buffs: buffs,
     iconUrl: iconUrl,
     defense: defense,
-    approached: approached,
+    approached: approached ?? this.approached,
     resources: [
       for (final r in resources)
         if (changes[r.name] case final change?)

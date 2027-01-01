@@ -482,10 +482,103 @@ void main() {
         phase(6, 'Result', '勝利', 0),
         _event(7, 'drop', text: 'ドロップ：《小さな羽根》×1'),
       ]));
-      expect(out.map((c) => c.cutIn?.title), [null, null, '敵のターン', '戦闘終了', 'リザルトフェーズ', null]);
+      // リザルトの中身とドロップは、戦場に出すリザルトで見せる（アニメや知らせで二重に出さない）。
+      // この戦況は、もう次に進んでいる（リザルトの段階ではない）ので、ドロップは知らせで残す
+      expect(out.map((c) => c.cutIn?.title), [null, null, '敵のターン', '戦闘終了', null]);
       expect(out[3].cutIn!.subtitle, '勝利');
-      expect(out.map((c) => c.step), [0, 0, 1, 2, 3, 4]);
+      expect(out.map((c) => c.step), [0, 0, 1, 2, 3]);
       expect(resultDelay(out, stepGap: gap, afterRoll: roll), roll);
+
+      final result = BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'resultPhase': true,
+        'lastEventSeq': 9,
+        'events': [
+          _event(2, 'drop', text: '前の戦闘の知らせ'),
+          phase(7, 'Result', '勝利', 0),
+          _event(8, 'drop', text: 'ドロップ：《小さな羽根》×1'),
+          _event(9, 'drop', text: '花檻：ボス討伐'),
+        ],
+      });
+      final shown = (BattleEventTracker()..update(_status(seq: 6))).update(result);
+      expect(shown.map((c) => c.cutIn?.title), ['戦闘終了']);
+      expect(result.resultNotes, ['花檻：ボス討伐']);
+    });
+
+    test('行動順ロールは、全員のダイス目をアイコンの上で転がしてから、チームの平均を出す', () {
+      Map<String, Object?> actor(String id, String team) =>
+          {'id': id, 'name': id, 'team': team, 'act': 0, 'resources': <Object>[]};
+      final out = (BattleEventTracker()..update(_status(seq: 1))).update(BattleStatus.fromJson({
+        'inCombat': true,
+        'started': true,
+        'lastEventSeq': 3,
+        'actors': [actor('A', '味方'), actor('チル:ピッピ', '敵')],
+        'events': [
+          {
+            ..._event(2, 'initiative', ok: true),
+            'roll': 3636,
+            'target': 25.5,
+            'tags': ['72:3636:A', '51:25.5:チル:ピッピ', '9:9:いない人'],
+          },
+          phase(3, 'Start', '味方', 1, first: true),
+        ],
+      }));
+      expect(out.map((c) => c.cutIn?.title), ['行動順ロール', null, null, 'メインフェーズ']);
+      expect(out[1].dice, (actorId: 'A', die: 72, value: 3636.0));
+      expect(out[2].dice, (actorId: 'チル:ピッピ', die: 51, value: 25.5));
+      final delays = playbackDelays(out, stepGap: gap, afterRoll: roll);
+      expect(delays.sublist(0, 3), [Duration.zero, BattleCutIn.diceDelay, BattleCutIn.diceDelay]);
+      expect(delays[3], out.first.cutIn!.duration);
+      expect(out.first.cutIn!.averageDelay, greaterThan(BattleCutIn.diceDelay + const Duration(seconds: 1)));
+      // 行動ではないので、HP の変化を待たせない
+      expect(resultDelay(out, stepGap: gap, afterRoll: roll), Duration.zero);
+    });
+
+    test('発動ロールと一緒に届いた攻撃の動き・接近は、サイコロが止まってから出す（消費はすぐ）', () {
+      final out = (BattleEventTracker()..update(_status(seq: 1))).update(_status(seq: 6, events: [
+        {..._event(2, 'roll', actorId: 'E', ok: true, text: '《つつく》'), 'roll': 40, 'target': 20},
+        {..._event(3, 'cost', actorId: 'E'), 'tags': ['SP:5']},
+        {..._event(4, 'skill', actorId: 'E', ok: true, text: '《つつく》成功'), 'tags': ['攻撃', '物理']},
+        {..._event(5, 'hit', actorId: 'A', text: '物理'), 'amount': 8},
+        _event(6, 'approach', actorId: 'E', text: '接近'),
+      ]));
+      expect(out.map((c) => c.step).toSet(), {0});
+      expect(out.last.approach, isTrue);
+      expect(
+        playbackDelays(out, stepGap: gap, afterRoll: roll),
+        [Duration.zero, Duration.zero, roll, roll, roll],
+      );
+    });
+
+    test('ターンの開始時に増えた ACT は、その知らせと一緒に届ける', () {
+      final out = (BattleEventTracker()..update(_status(seq: 1))).update(_status(seq: 3, events: [
+        phase(2, 'Start', '味方', 1),
+        {..._event(3, 'act', actorId: 'A', text: 'ミーナ：《猪突猛進》+6でACT 10→16'), 'tags': ['ACT:6']},
+      ]));
+      expect(out.map((c) => (c.actorId, c.actGain)), [('', 0), ('A', 6), ('', 0)]);
+      expect(out.last.text, contains('猪突猛進'));
+      expect(playbackDelays(out, stepGap: gap, afterRoll: roll).last, out.first.cutIn!.duration);
+    });
+
+    test('参加者を集めるところで見せた相手と進行ロールは、戦闘開始のアニメで繰り返さない', () {
+      BattleCutIn opening({required bool gathered}) =>
+          (BattleEventTracker()..update(_status(seq: 1))).update(
+            BattleStatus.fromJson({
+              'inCombat': true,
+              'started': true,
+              'lastEventSeq': 2,
+              'rolls': [
+                {'step': 1, 'die': 5, 'text': '遭遇', 'now': true},
+                {'step': 2, 'die': 6, 'text': '遭遇'},
+              ],
+              'events': [phase(2, 'Encounter', '', 0)],
+            }),
+            gathered: gathered,
+          ).first.cutIn!;
+      expect(opening(gathered: false).rolls.length, 2);
+      final short = opening(gathered: true);
+      expect((short.title, short.subtitle, short.rolls.length), ('戦闘開始', '', 0));
     });
 
     test('行動の番は、エネミーでも名前を見せてから行動を出し、消費は行動と一緒に出す', () {

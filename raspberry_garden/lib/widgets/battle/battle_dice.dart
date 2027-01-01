@@ -30,7 +30,11 @@ class BattleRollDice extends StatelessWidget {
     this.seed = 0,
     this.animate = true,
     this.sides = 100,
+    this.die,
   });
+
+  /// 行動順ロールのダイス目。あれば、この目で止まってから、達成値を「72 → 3636」のように続けて出す。
+  final int? die;
 
   final double value;
   final double? target;
@@ -52,7 +56,9 @@ class BattleRollDice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = value > sides ? value : sides.toDouble();
+    final die = this.die;
+    final face = die?.toDouble() ?? value;
+    final top = face > sides ? face : sides.toDouble();
     final decided = switch (ok) {
       true => const Color(0xFF2E9C73),
       false => const Color(0xFFC8254F),
@@ -63,7 +69,7 @@ class BattleRollDice extends StatelessWidget {
       duration: duration,
       builder: (context, t, _) {
         final done = t >= settle;
-        final shown = rollingValue(t, settle, value, seed, top);
+        final shown = rollingValue(t, settle, face, seed, top);
         // 転がっている間は、サイコロを回す
         final turn = done ? 0.0 : t * 6;
         return Container(
@@ -97,7 +103,9 @@ class BattleRollDice extends StatelessWidget {
               const SizedBox(width: 3),
               Text(
                 // 「49 目標値30」のように出す。目標値は、転がっている間も出しておく
-                target == null
+                die != null && done
+                    ? '$die → ${wholeNumber(value)}'
+                    : target == null
                     ? wholeNumber(shown)
                     : '${wholeNumber(shown)} 目標値${wholeNumber(target!)}',
                 style: TextStyle(

@@ -137,9 +137,8 @@ class _BattlePageState extends State<BattlePage>
     ));
   }
 
-  /// いま戦場の上に出している開始アニメ（戦闘開始・フェーズ・行動順・ターン・リザルト）と、それが終わる時刻。
+  /// いま戦場の上に出している開始アニメ（戦闘開始・フェーズ・行動順・ターン・戦闘終了）。
   BattleCallout? _cutIn;
-  DateTime _cutInEnd = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// 最後に見せた開始アニメ（続きを見せているあいだ、上の帯もここに合わせる）。すべて見せ終えたら null。
   BattleCutIn? _playedCutIn;
@@ -149,26 +148,6 @@ class _BattlePageState extends State<BattlePage>
 
   /// 届いた開始アニメと行動を、すべて見せ始め終える時刻。このあとに届いた出来事は、これより後に見せる。
   DateTime _queueEnd = DateTime.fromMillisecondsSinceEpoch(0);
-
-  /// 開始アニメを押して飛ばす。残りの時間だけ、後の演出をすべて早める。
-  void _skipCutIn() {
-    if (_cutIn == null) return;
-    final now = DateTime.now();
-    final by = _cutInEnd.difference(now);
-    if (by <= Duration.zero) return;
-    final waiting = _stepTimers.where((t) => t.timer.isActive).toList()
-      ..sort((a, b) => a.due.compareTo(b.due));
-    _stepTimers.clear();
-    for (final t in waiting) {
-      t.timer.cancel();
-      final left = t.due.subtract(by).difference(now);
-      _later(left.isNegative ? Duration.zero : left, t.action);
-    }
-    _cutInEnd = now;
-    _queueEnd = _queueEnd.subtract(by);
-    _playingUntil = _playingUntil.subtract(by);
-    _startPlayTimer();
-  }
 
   /// 重症ロールの結果を読んでもらうあいだ、止めている演出（残りの待ちと、することの組）と、止めた時刻。
   List<({Duration left, VoidCallback action})>? _paused;
@@ -201,7 +180,6 @@ class _BattlePageState extends State<BattlePage>
     if (paused == null) return;
     final stopped = DateTime.now().difference(_pausedAt);
     _paused = null;
-    _cutInEnd = _cutInEnd.add(stopped);
     _queueEnd = _queueEnd.add(stopped);
     _playingUntil = _playingUntil.add(stopped);
     for (final t in paused) {
@@ -374,7 +352,10 @@ class _BattlePageState extends State<BattlePage>
         return;
       }
 
-      final fresh = _eventTracker.update(status);
+      final fresh = _eventTracker.update(
+        status,
+        gathered: _status.gathering,
+      );
       final injuries = _freshInjuries(status);
       // 次の戦闘が始まった：前の戦闘のエネミーと同じ名前でも、HP の差を数字に出さない
       final opens = fresh.any((c) => c.cutIn?.kind == BattleCutInKind.opening);
@@ -424,9 +405,12 @@ class _BattlePageState extends State<BattlePage>
           base + d,
       ];
       for (final (i, c) in fresh.indexed) {
-        if (c.cutIn case final cutIn?) {
-          _queueEnd = DateTime.now().add(delays[i] + cutIn.duration);
-        }
+        // 次に届く出来事は、開始アニメとサイコロが終わってから見せる
+        final until = DateTime.now().add(
+          delays[i] +
+              (c.cutIn?.duration ?? (c.roll != null ? _afterRoll : Duration.zero)),
+        );
+        if (until.isAfter(_queueEnd)) _queueEnd = until;
       }
       // ダメージ・回復の数字と HP の変化は、この行動のサイコロが止まってから見せる
       final resultAt =
@@ -439,8 +423,13 @@ class _BattlePageState extends State<BattlePage>
         floatDelay: resultAt,
       );
       // 開始アニメの中で次の戦闘が始まるときは、前の戦闘の並びは残さず、これから見せるダメージを受ける前の姿にする
-      final previousActors = opens
-          ? _adjusted(status.actors, fresh, 1)
+      //（参加者を集めるところを見せていたら、その並びがそのまま始まる前の姿）。
+      final gathered = _status.gathering && _status.actors.isNotEmpty;
+      final previousActors = opens && !gathered
+          ? [
+              for (final a in _adjusted(status.actors, fresh, 1))
+                a.adjusted(const {}, state: '行動前'),
+            ]
           : _status.actors;
       setState(() {
         _serverBusy = false;
@@ -514,7 +503,7 @@ class _BattlePageState extends State<BattlePage>
             if (onActor && c.roll != null) _lastRolls[c.actorId] = c;
           });
           if (c.roll != null) _holdDice();
-          _later(onActor ? _calloutDuration : _noteDuration, () {
+          _later(_showsFor(c), () {
             if (!mounted) return;
             setState(
               () => (onActor ? _callouts : _notes)
@@ -541,7 +530,6 @@ class _BattlePageState extends State<BattlePage>
   void _showCutIn(BattleCallout callout, BattleCutIn cutIn) {
     setState(() {
       _cutIn = callout;
-      _cutInEnd = DateTime.now().add(cutIn.duration);
       _playedCutIn = cutIn;
       _heldBar = null;
     });
@@ -551,7 +539,7 @@ class _BattlePageState extends State<BattlePage>
     });
   }
 
-  /// 演出の消費とダメージを、キャラクターに出したもの（[sign] が -1）・出す前に戻したもの（1）。
+  /// 演出の消費・ダメージ・接近を、キャラクターに出したもの（[sign] が -1）・出す前に戻したもの（1）。
   static List<BattleActor> _adjusted(
     List<BattleActor> actors,
     List<BattleCallout> callouts,
@@ -563,13 +551,24 @@ class _BattlePageState extends State<BattlePage>
       own[name] = (own[name] ?? 0) + sign * amount;
     }
 
+    final approached = {
+      for (final c in callouts)
+        if (c.approach) c.actorId,
+    };
     for (final c in callouts) {
       if (c.amount case final amount?) add(c.actorId, 'HP', amount);
+      if (c.actGain != 0) add(c.actorId, 'ACT', -c.actGain);
       c.costs.forEach((name, amount) => add(c.actorId, name, amount));
     }
     return [
       for (final a in actors)
-        if (changes[a.id] case final own?) a.adjusted(own) else a,
+        if (changes.containsKey(a.id) || approached.contains(a.id))
+          a.adjusted(
+            changes[a.id] ?? const {},
+            approached: approached.contains(a.id) ? sign < 0 : null,
+          )
+        else
+          a,
     ];
   }
 
@@ -611,6 +610,13 @@ class _BattlePageState extends State<BattlePage>
     _syncPrompt();
   }
 
+  /// 出来事を出しておく長さ。行動順ロールのダイス目は、チームの平均が決まるまで残す。
+  static Duration _showsFor(BattleCallout c) => c.dice != null
+      ? const Duration(milliseconds: 3800)
+      : c.actorId.isEmpty
+      ? _noteDuration
+      : _calloutDuration;
+
   /// 出来事を再生しているあいだは、次の案内を出さない。再生が終わったら、そのときに出す。
   void _holdForPlayback({
     required bool hasFloats,
@@ -622,9 +628,7 @@ class _BattlePageState extends State<BattlePage>
     for (final (i, c) in fresh.indexed) {
       // 後の行動ほど遅れて出るので、その分も待つ
       final d =
-          (c.cutIn?.duration ??
-              (c.actorId.isEmpty ? _noteDuration : _calloutDuration)) +
-          delays[i];
+          (c.cutIn?.duration ?? _showsFor(c)) + delays[i];
       if (d > longest) longest = d;
     }
     if (longest == Duration.zero) return;
@@ -1478,6 +1482,8 @@ class _BattlePageState extends State<BattlePage>
   @override
   Widget build(BuildContext context) {
     final inCombat = _status.inCombat;
+    final showsResult =
+        _error == null && inCombat && _status.resultPhase && _settled;
 
     Widget body;
     if (_error != null) {
@@ -1501,26 +1507,12 @@ class _BattlePageState extends State<BattlePage>
             ? () => _send('?battle close')
             : null,
       );
-    } else if (!_status.started) {
-      body = BattleWaitingCard(
+    } else if (!_status.started && !_status.gathering) {
+      body = BattleBetweenCard(
         status: _status,
         onOpenAdventure: widget.embedded
             ? widget.onFinished
             : widget.onOpenAdventure,
-        onStart: _status.isHost && _status.joined && !_processing
-            ? () => _run('?battle start')
-            : null,
-      );
-    } else if (_status.resultPhase && _settled) {
-      // 戦闘が終わったら、戦場の代わりに結果を出す（閉じるなどの操作は窓で出す）。
-      body = Center(
-        child: SingleChildScrollView(
-          child: BattleResultCard(
-            result: _status.result,
-            pending: _status.gains,
-            onFile: _processing || filingGains ? null : _openGains,
-          ),
-        ),
       );
     } else {
       body = BattleField(
@@ -1528,11 +1520,29 @@ class _BattlePageState extends State<BattlePage>
         actors: _heldActors,
         actingId: _playedCutIn == null ? null : _playedCutIn!.actor?.id ?? '',
         // 戦闘開始のアニメのあいだと、戦闘終了のアニメからあとは、キャラクターを薄くする
-        hushed: switch (_playedCutIn?.kind) {
-          BattleCutInKind.opening => _cutIn != null,
-          BattleCutInKind.ending || BattleCutInKind.result => true,
-          _ => false,
-        },
+        hushed:
+            showsResult ||
+            switch (_playedCutIn?.kind) {
+              BattleCutInKind.opening => _cutIn != null,
+              BattleCutInKind.ending => true,
+              _ => false,
+            },
+        // 行動順ロールのあいだは、見出しと一番上の列のサイコロを重ねない
+        belowCutIn: _cutIn?.cutIn?.dice.isNotEmpty ?? false,
+        // 参加者を集めるところも、戦場の中で行う
+        board: _status.gathering && _status.rolls.length > 1
+            ? BattleGatherBoard(rolls: _status.rolls)
+            : null,
+        buttons: _status.gathering
+            ? BattleGatherButtons(
+                onJoin: _status.canJoin && !_processing
+                    ? () => _run('?add party')
+                    : null,
+                onStart: _status.isHost && _status.joined && !_processing
+                    ? () => _run('?battle start')
+                    : null,
+              )
+            : null,
         floats: _floats,
         callouts: _callouts,
         notes: _notes,
@@ -1555,7 +1565,24 @@ class _BattlePageState extends State<BattlePage>
           BattleCutInLayer(
             key: ValueKey(shown.id),
             cutIn: shown.cutIn!,
-            onSkip: _skipCutIn,
+          ),
+        // 戦闘が終わったら、戦場の上にリザルトを出す（次へ進むなどの操作は、下の欄のボタンで行う）
+        if (showsResult)
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: _Appear(
+                  child: BattleResultCard(
+                    result: _status.result,
+                    pending: _status.gains,
+                    notes: _status.resultNotes,
+                    onFile: _processing || filingGains ? null : _openGains,
+                  ),
+                ),
+              ),
+            ),
           ),
         if (_injuries.isNotEmpty)
           BattleInjuryCard(injuries: _injuries, onClose: _closeInjuries),
@@ -1563,7 +1590,7 @@ class _BattlePageState extends State<BattlePage>
     );
 
     // 戦闘中は、フェーズ・ターン・番・知らせを戦場の上に常に出す。
-    if (inCombat && _status.started && _error == null) {
+    if (inCombat && (_status.started || _status.gathering) && _error == null) {
       body = Column(
         children: [
           // 処理中の印は、この帯の3段目に出す（窓の中には出さない）。
@@ -1622,6 +1649,25 @@ class _FinishedRunCard extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+/// 下からふわりと現れる。
+class _Appear extends StatelessWidget {
+  const _Appear({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: const Duration(milliseconds: 420),
+    curve: Curves.easeOutCubic,
+    builder: (_, t, child) => Opacity(
+      opacity: t,
+      child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
+    ),
+    child: child,
   );
 }
 

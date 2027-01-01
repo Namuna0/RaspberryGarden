@@ -13,10 +13,13 @@ import 'battle_face.dart';
 
 /// 戦場いっぱいに出す、区切りのアニメの種類。
 /// opening 戦闘開始・phase フェーズ・initiative 行動順ロール・turn チームのターン・
-/// actor だれかの行動・ending 戦闘終了・result リザルト。
-enum BattleCutInKind { opening, phase, initiative, turn, actor, ending, result }
+/// actor だれかの行動・ending 戦闘終了。リザルトは、戦闘終了のあとに戦場へ出す（BattleResultCard）。
+enum BattleCutInKind { opening, phase, initiative, turn, actor, ending }
 
-/// 戦闘の区切りに出すアニメ（戦闘開始・フェーズ・行動順ロール・ターン・だれかの行動・戦闘終了・リザルト）。
+/// 行動順ロールの1人分：ダイス目（1d100）と達成値。
+typedef InitiativeDice = ({String actorId, int die, double value});
+
+/// 戦闘の区切りに出すアニメ（戦闘開始・フェーズ・行動順ロール・ターン・だれかの行動・戦闘終了）。
 /// Bot の出来事（phase・initiative・turn）から作る。何も宣言できないフェーズでも必ず出す。
 class BattleCutIn {
   const BattleCutIn({
@@ -31,6 +34,7 @@ class BattleCutIn {
     this.lines = const [],
     this.allyRoll,
     this.enemyRoll,
+    this.dice = const [],
     this.actor,
   });
 
@@ -54,11 +58,21 @@ class BattleCutIn {
   final double? allyRoll;
   final double? enemyRoll;
 
+  /// 行動順ロール：全員のダイス目（古い Bot では空）。
+  final List<InitiativeDice> dice;
+
   /// だれかの行動：行動する人。
   final BattleActor? actor;
 
   /// 行動順ロールの数字が決まるまで。
   static const rolling = Duration(milliseconds: 1000);
+
+  /// 行動順ロールで、見出しを出してから、全員のサイコロを転がし始めるまで。
+  static const diceDelay = Duration(milliseconds: 500);
+
+  /// 全員のサイコロが止まってから、チームの平均を出し始めるまで（ダイス目が無ければすぐ）。
+  Duration get averageDelay =>
+      dice.isEmpty ? Duration.zero : const Duration(milliseconds: 1900);
 
   /// 出している長さ。
   Duration get duration => switch (kind) {
@@ -66,18 +80,28 @@ class BattleCutIn {
       milliseconds: math.min(2200 + 220 * (rolls.length + lines.length), 4400),
     ),
     BattleCutInKind.phase => const Duration(milliseconds: 1500),
-    BattleCutInKind.initiative => const Duration(milliseconds: 2800),
+    BattleCutInKind.initiative =>
+      const Duration(milliseconds: 2800) + averageDelay,
     BattleCutInKind.turn => const Duration(milliseconds: 1600),
     BattleCutInKind.actor => const Duration(milliseconds: 1200),
     BattleCutInKind.ending => const Duration(milliseconds: 2800),
-    BattleCutInKind.result => const Duration(milliseconds: 1500),
   };
 
   /// 戦闘開始（エンカウントフェーズの前に出す）。
+  /// [announced] なら、相手と進行ロールの一覧はもう見せているので、見出しだけを出す。
   static BattleCutIn opening(
     BattleStatus status, {
     List<String> lines = const [],
+    bool announced = false,
   }) {
+    if (announced) {
+      return BattleCutIn(
+        kind: BattleCutInKind.opening,
+        title: '戦闘開始',
+        phaseName: 'エンカウントフェーズ',
+        lines: lines,
+      );
+    }
     final now = status.rolls.where((r) => r.now).firstOrNull;
     return BattleCutIn(
       kind: BattleCutInKind.opening,
@@ -147,6 +171,16 @@ class BattleCutIn {
         phaseName: '行動順ロール',
         allyRoll: e.roll,
         enemyRoll: e.target,
+        dice: [
+          // 「ダイス目:達成値:キャラクターID」
+          for (final t in e.tags)
+            if (RegExp(r'^(\d+):(-?[\d.]+):(.+)$').firstMatch(t) case final m?)
+              (
+                die: int.parse(m[1]!),
+                value: double.tryParse(m[2]!) ?? 0,
+                actorId: m[3]!,
+              ),
+        ],
       );
     }
     if (e.kind != 'phase' || e.tags.isEmpty) return null;
@@ -172,23 +206,21 @@ class BattleCutIn {
         turn: turn,
         phaseName: 'メインフェーズ',
       ),
-      'Result' => BattleCutIn(
-        kind: BattleCutInKind.result,
-        title: 'リザルトフェーズ',
-        phaseName: 'リザルトフェーズ',
-      ),
+      'Result' => ending(team),
       _ => null,
     };
   }
 }
 
-/// 区切りのアニメを戦場の上に出す。押すと、次へ進める。
+/// 区切りのアニメを戦場の上に出す。押しても飛ばさない（戦場の長押しなどは、そのまま通す）。
 /// 淡い光がふわりと広がり、花の紋がゆっくり回って、花びらの中に文字が浮かぶ。
 class BattleCutInLayer extends StatefulWidget {
-  const BattleCutInLayer({super.key, required this.cutIn, this.onSkip});
+  const BattleCutInLayer({super.key, required this.cutIn});
 
   final BattleCutIn cutIn;
-  final VoidCallback? onSkip;
+
+  /// 戦いの途中の知らせを、戦場（高さ [height]）の上のほうに出す帯の高さ。
+  static double band(double height) => math.min(150, height * .36);
 
   @override
   State<BattleCutInLayer> createState() => _BattleCutInLayerState();
@@ -246,9 +278,6 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
     _ => false,
   };
 
-  /// 戦いの途中の知らせを出す帯の高さ。
-  static const _band = 150.0;
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => _layer(context, box.maxHeight),
@@ -265,7 +294,7 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
         : Align(
             alignment: Alignment.topCenter,
             child: SizedBox(
-              height: math.min(_band, height * .36),
+              height: BattleCutInLayer.band(height),
               width: double.infinity,
               child: child,
             ),
@@ -284,9 +313,7 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
         cutIn.title,
         cutIn.subtitle,
       ].where((s) => s.isNotEmpty).join(small ? '' : ' '),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onSkip,
+      child: IgnorePointer(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: FadeTransition(
@@ -649,7 +676,8 @@ class _Content extends StatelessWidget {
       if (cutIn.subtitle.isNotEmpty)
         _rise(_text(cutIn.subtitle, 14, color: tone.text), 460),
       const SizedBox(height: 4),
-      _rise(_text(now?.text ?? names, 14.5), 560),
+      if (now != null || names.isNotEmpty)
+        _rise(_text(now?.text ?? names, 14.5), 560),
       if (cutIn.lines.isNotEmpty) ...[
         const SizedBox(height: 6),
         for (final line in cutIn.lines.take(6)) _rise(_text(line, 12), 640),
@@ -676,15 +704,19 @@ class _Content extends StatelessWidget {
   Widget _initiative() => AnimatedBuilder(
     animation: clock,
     builder: (context, _) {
-      final ms = clock.value * cutIn.duration.inMilliseconds;
-      final t = ms / BattleCutIn.rolling.inMilliseconds;
+      // 全員のダイス目が決まってから、チームの平均を転がす
+      final ms =
+          clock.value * cutIn.duration.inMilliseconds -
+          cutIn.averageDelay.inMilliseconds;
+      final t = math.max(0.0, ms / BattleCutIn.rolling.inMilliseconds);
+      final shown = cutIn.dice.isEmpty ? 1.0 : (ms / 200).clamp(0.0, 1.0);
       final ally = cutIn.allyRoll ?? 0, enemy = cutIn.enemyRoll ?? 0;
       final top = math.max(100.0, math.max(ally, enemy));
       final after = ((t - 1) / .25).clamp(0.0, 1.0);
       Widget side(String team, double value, int seed, Color color) {
         final won = after > 0 && cutIn.team == team;
         return Opacity(
-          opacity: after > 0 && cutIn.team.isNotEmpty && !won ? .5 : 1,
+          opacity: after > 0 && cutIn.team.isNotEmpty && !won ? .5 : shown,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

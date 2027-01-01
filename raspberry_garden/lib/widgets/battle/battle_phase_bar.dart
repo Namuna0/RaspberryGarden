@@ -28,17 +28,23 @@ class BattlePhaseBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final playing = this.playing;
-    final notice = playing == null
+    final gathering = status.gathering;
+    BattleEvent line(String text) => BattleEvent(
+      seq: 0,
+      kind: 'phase',
+      actorId: '',
+      actor: '',
+      skill: '',
+      ok: null,
+      text: text,
+    );
+    final notice = gathering
+        ? line(_gatherLine())
+        : playing == null
         ? status.latestNotice
-        : BattleEvent(
-            seq: 0,
-            kind: 'phase',
-            actorId: '',
-            actor: '',
-            skill: '',
-            ok: null,
+        : line(
             // 行動順は、数字が決まる前に先行のチームを見せない
-            text: playing.kind == BattleCutInKind.actor
+            playing.kind == BattleCutInKind.actor
                 ? '${playing.title}${playing.subtitle}'
                 : [
                     playing.title,
@@ -46,7 +52,9 @@ class BattlePhaseBar extends StatelessWidget {
                       playing.subtitle,
                   ].where((s) => s.isNotEmpty).join('：'),
           );
-    final who = playing == null
+    final who = gathering
+        ? '参加者：${status.party.isEmpty ? 'まだいません' : status.party.join('、')}'
+        : playing == null
         ? _whoLine()
         : playing.kind == BattleCutInKind.actor
         ? '今の番：${playing.title}'
@@ -58,7 +66,9 @@ class BattlePhaseBar extends StatelessWidget {
         ? '${playing.team}の番'
         : '';
     final turn = playing?.turn ?? status.turn;
-    final phase = playing?.phaseName ?? status.phaseName;
+    final phase = gathering
+        ? '参加者を集めています'
+        : playing?.phaseName ?? status.phaseName;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -135,6 +145,13 @@ class BattlePhaseBar extends StatelessWidget {
       ),
     );
   }
+
+  /// 参加者を集めているあいだの案内（その人が押せるボタンのことだけを書く）。
+  String _gatherLine() => status.canJoin
+      ? '「参加」でパーティーに加わります。'
+      : status.isHost
+      ? 'そろったら「戦闘開始」を押してください。'
+      : '進行役が「戦闘開始」を押すと始まります。';
 
   /// 今どちらの番か。結果の段階と、エンカウントフェーズ（まだターンが始まっていない）では出さない。
   String _sideLabel() {

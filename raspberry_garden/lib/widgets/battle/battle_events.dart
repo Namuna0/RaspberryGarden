@@ -24,7 +24,19 @@ class BattleCallout {
     this.cue,
     this.cutIn,
     this.costs = const {},
+    this.dice,
+    this.approach = false,
+    this.actGain = 0,
   });
+
+  /// ターンの開始時の効果で増えた ACT（文字は戦場の上の知らせに出すので、ここでは数字だけ）。
+  final double actGain;
+
+  /// 行動順ロールのダイス目と達成値。区切りのアニメ（行動順ロール）と一緒に、アイコンの上で転がす。
+  final InitiativeDice? dice;
+
+  /// 《接近》した知らせか。これを見せるときに、アイコンを前へ出す。
+  final bool approach;
 
   /// 行動の消費（リソース → 量）。宣言した直後に、ゲージを減らして見せる。
   final Map<String, double> costs;
@@ -70,7 +82,9 @@ class BattleEventTracker {
   /// （画面が隠れていた間の出来事を、戻ったときにまとめて再生しないため）。
   void reset() => _seenSeq = null;
 
-  List<BattleCallout> update(BattleStatus status) {
+  /// [gathered] は、参加者を集めている戦場で、相手と進行ロールの一覧をもう見せたか
+  /// （見せていれば、戦闘開始のアニメでは繰り返さない）。
+  List<BattleCallout> update(BattleStatus status, {bool gathered = false}) {
     final latest = status.lastEventSeq;
     if (latest == null) return const [];
 
@@ -123,14 +137,29 @@ class BattleEventTracker {
       if (BattleCutIn.forPhase(e) case final value?) {
         if (e.kind == 'phase' && e.tags.first == 'Encounter') {
           opened = true;
-          cutIn(BattleCutIn.opening(status, lines: lines));
-        }
-        if (value.kind == BattleCutInKind.result) {
-          cutIn(BattleCutIn.ending(e.tags.elementAtOrNull(1) ?? ''));
+          cutIn(
+            BattleCutIn.opening(status, lines: lines, announced: gathered),
+          );
         }
         cutIn(value);
+        // 行動順ロールは、全員のアイコンの上でも一度に転がす
+        for (final dice in value.dice) {
+          if (!status.actors.any((a) => a.id == dice.actorId)) continue;
+          out.add(
+            BattleCallout(
+              id: ++_id,
+              text: '',
+              tone: BattleTone.neutral,
+              actorId: dice.actorId,
+              step: step,
+              dice: dice,
+            ),
+          );
+        }
         continue;
       }
+      // ドロップは、戦場に出すリザルトの中でまとめて見せる（知らせとして二重に出さない）
+      if (e.kind == 'drop' && status.resultPhase) continue;
       // だれの行動かは、エネミーも味方も、行動の前に見せる
       if (BattleCutIn.forTurn(e, status, _phase) case final value?) {
         cutIn(value);
@@ -206,6 +235,19 @@ class BattleEventTracker {
         );
         continue;
       }
+      // ACT が増えた知らせは戦場の上に出し、アイコンの数字も同じところで変える。
+      if (e.actGain != 0 && e.actorId.isNotEmpty) {
+        out.add(
+          BattleCallout(
+            id: ++_id,
+            text: '',
+            tone: BattleTone.neutral,
+            actorId: e.actorId,
+            step: step,
+            actGain: e.actGain,
+          ),
+        );
+      }
       // スキルと接近は、その人の上に出す。遭遇・進行・ドロップは戦場の上の知らせ。
       final onActor =
           (e.kind == 'skill' || e.kind == 'roll' || e.kind == 'approach') &&
@@ -220,6 +262,7 @@ class BattleEventTracker {
           roll: e.kind == 'skill' || e.kind == 'roll' ? e.roll : null,
           rollTarget: e.kind == 'skill' || e.kind == 'roll' ? e.target : null,
           cue: e.kind == 'skill' && onActor ? BattleCue.forEvent(e) : null,
+          approach: e.kind == 'approach' && onActor,
         ),
       );
     }
@@ -242,7 +285,7 @@ class BattleEventTracker {
 }
 
 /// 届いた出来事を再生し始めるまでの待ち（fresh と同じ順）。
-/// 行動ごとに stepGap ずつ間を空ける。発動ロールのある行動では、受けたダメージを
+/// 行動ごとに stepGap ずつ間を空ける。発動ロールのある行動では、攻撃の動き・受けたダメージ・接近を
 /// サイコロが止まってから（afterRoll の後に）出し、その分だけ後の行動も遅らせる。
 List<Duration> playbackDelays(
   List<BattleCallout> fresh, {
@@ -253,9 +296,17 @@ List<Duration> playbackDelays(
   return [
     for (final c in fresh)
       start[c.step]! +
-          (c.isOutcome && rolled.contains(c.step) ? afterRoll : Duration.zero),
+          (c.dice != null
+              ? BattleCutIn.diceDelay
+              : _waitsForRoll(c) && rolled.contains(c.step)
+              ? afterRoll
+              : Duration.zero),
   ];
 }
+
+/// 同じ行動の発動ロールのサイコロが止まってから見せるもの（消費は、宣言した直後に見せる）。
+bool _waitsForRoll(BattleCallout c) =>
+    c.roll == null && c.cutIn == null && c.dice == null && c.costs.isEmpty;
 
 /// 行動の結果（ダメージ・回復の数字と、HP の変化）を見せ始めるまでの待ち。
 /// 最後の行動に発動ロールがあれば、そのサイコロが止まってから見せる。
@@ -269,7 +320,7 @@ Duration resultDelay(
   // 開始アニメがあるときは、最後に誰かが行動したところで見せる（誰も行動していなければ、すぐに見せる）
   final acted = [
     for (final c in fresh)
-      if (c.actorId.isNotEmpty) c.step,
+      if (c.actorId.isNotEmpty && c.dice == null) c.step,
   ];
   if (acted.isEmpty && fresh.any((c) => c.cutIn != null)) return Duration.zero;
   final last = (acted.isEmpty ? start.keys : acted).reduce(
@@ -291,7 +342,7 @@ Duration resultDelay(
   };
   final hit = {
     for (final c in fresh)
-      if (c.isOutcome) c.step,
+      if (_waitsForRoll(c)) c.step,
   };
   final cutIns = {
     for (final c in fresh)
