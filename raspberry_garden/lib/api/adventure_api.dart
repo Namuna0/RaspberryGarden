@@ -13,10 +13,19 @@ class AdventureApi {
   final ApiClient _api;
 
   /// 今いるエリアと、宣言の案内。ログインしていないときは 409 の ApiException になる。
-  Future<AdventureStatus> status({required String me}) async {
+  /// [last] は前に読んだもの。変わっていなければ、中身を受け取らずに [last] をそのまま返す。
+  Future<AdventureStatus> status({
+    required String me,
+    AdventureStatus? last,
+  }) async {
     final data =
-        await _api.get('/api/adventure', query: {'me': me})
+        await _api.get(
+              '/api/adventure',
+              query: {'me': me},
+              seen: last?.tag ?? '',
+            )
             as Map<String, dynamic>;
+    if (last != null && data['same'] == true) return last;
     return AdventureStatus.fromJson(data);
   }
 
@@ -142,10 +151,16 @@ class AdventureApi {
   }
 
   /// 現在地のエリアのチャンネルの最近の発言（古い順）。
-  Future<AdventureLog> log({required String me}) async {
+  /// [last] は前に読んだもの。変わっていなければ、中身を受け取らずに [last] をそのまま返す。
+  Future<AdventureLog> log({required String me, AdventureLog? last}) async {
     final data =
-        await _api.get('/api/adventure/log', query: {'me': me})
+        await _api.get(
+              '/api/adventure/log',
+              query: {'me': me},
+              seen: last?.tag ?? '',
+            )
             as Map<String, dynamic>;
+    if (last != null && data['same'] == true) return last;
     return AdventureLog.fromJson(data);
   }
 }
@@ -198,7 +213,11 @@ class FallenState {
 
 /// エリアのチャンネルの記録。
 class AdventureLog {
-  const AdventureLog({required this.channel, required this.messages});
+  const AdventureLog({
+    required this.channel,
+    required this.messages,
+    this.tag = '',
+  });
 
   factory AdventureLog.fromJson(Map<String, dynamic> data) => AdventureLog(
     channel: data['channel']?.toString() ?? '',
@@ -206,8 +225,11 @@ class AdventureLog {
       for (final m in data['messages'] as List<dynamic>? ?? [])
         DiscordMessage.fromJson(m as Map<String, dynamic>),
     ],
+    tag: data['tag']?.toString() ?? '',
   );
 
+  /// サーバーが付けた返事の印（次に読むときに送る）。付けないサーバーでは空。
+  final String tag;
   final String channel;
   final List<DiscordMessage> messages;
 }

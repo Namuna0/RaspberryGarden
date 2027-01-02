@@ -119,10 +119,12 @@ class ApiClient {
 
   /// GET して、JSON を読んで返す。
   /// [timeout] を渡すと、その要求だけ返事を待つ上限を変える（量の多い読み込みなど）。
+  /// [seen] は、前に受け取った返事の印（tag）。中身が変わっていなければ、サーバーは {"same": true} だけを返す。
   Future<Object?> get(
     String path, {
     Map<String, Object>? query,
     Duration? timeout,
+    String seen = '',
   }) async {
     final uri = _uri(path, query);
     if (_preparing) {
@@ -135,7 +137,12 @@ class ApiClient {
     }
     final res = await _send(
       '$uri',
-      () => _takePrepared('$uri') ?? _http.get(uri, headers: _headers),
+      () =>
+          _takePrepared('$uri') ??
+          _http.get(
+            uri,
+            headers: {..._headers, if (seen.isNotEmpty) 'X-Seen': seen},
+          ),
       timeout,
     );
     return _decode(res);

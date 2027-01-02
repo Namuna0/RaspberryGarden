@@ -25,8 +25,8 @@ class AdventureLogPanel extends StatefulWidget {
   /// 見えている間だけ true。false の間は読み直さない。
   final bool active;
 
-  /// 記録を読み直す。
-  final Future<AdventureLog> Function() load;
+  /// 記録を読み直す。前に読んだものを渡すので、変わっていなければそれをそのまま返してよい（描き直さない）。
+  final Future<AdventureLog> Function(AdventureLog? last) load;
 
   /// 発言を送る（現在地のエリアのチャンネルへ）。
   final Future<void> Function(String message) send;
@@ -80,8 +80,8 @@ class _AdventureLogPanelState extends State<AdventureLogPanel> {
     if (_loading) return;
     _loading = true;
     try {
-      final log = await widget.load();
-      if (mounted) {
+      final log = await widget.load(_log);
+      if (mounted && !identical(log, _log)) {
         setState(() {
           _log = log;
           _loadError = null;

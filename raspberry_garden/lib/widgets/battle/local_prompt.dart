@@ -120,6 +120,13 @@ const cancelButton = BattlePromptButton(
   style: 'danger',
 );
 
+/// 読むだけの窓の「閉じる」（押すと ?n）。
+const closeButton = BattlePromptButton(
+  label: '閉じる',
+  command: '?n',
+  style: 'secondary',
+);
+
 /// 操作の窓（BattlePromptSheet）を出す画面に共通の、窓の開け閉めと手元の案内の受け渡し（バトル・冒険の画面）。
 /// 窓は1つだけで、案内が変わっても開いたまま中身を替える。人が窓を閉じたら手元の案内はやめる（何も送らない）。
 /// アプリが閉じたあと（実行処理で演出を見せるときなど）に次の手元の案内が来ていたら、閉じ終わってから開き直す。

@@ -57,7 +57,7 @@ final _places = <String, Widget Function(ApiClient)>{
   ),
   '冒険と農地のログ': (api) => Scaffold(
     body: AdventureLogPanel(
-      load: () => AdventureApi(api).log(me: 'U1'),
+      load: (_) => AdventureApi(api).log(me: 'U1'),
       send: (text) => AdventureApi(api).send(message: text, appUserId: 'U1'),
     ),
   ),

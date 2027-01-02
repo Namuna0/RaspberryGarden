@@ -213,7 +213,7 @@ class _FarmPageState extends State<FarmPage> {
           ? AdventureLogPanel(
               key: ValueKey('farm-log-${farm.name}'),
               active: widget.active && logMode,
-              load: () => widget.session.farm.log(
+              load: (_) => widget.session.farm.log(
                 me: widget.session.userId,
                 farm: farm.name,
               ),

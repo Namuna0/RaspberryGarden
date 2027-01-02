@@ -451,3 +451,15 @@ class AreaActionButton extends StatelessWidget {
     );
   }
 }
+
+/// 見出しの横などに出す、処理中・読み込み中の小さな印。
+class BusyMark extends StatelessWidget {
+  const BusyMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    width: 18,
+    height: 18,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
+}

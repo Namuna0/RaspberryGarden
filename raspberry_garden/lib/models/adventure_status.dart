@@ -17,10 +17,14 @@ class AdventureStatus {
     this.prompt,
     this.result,
     this.gains = const [],
+    this.tag = '',
     this.signature = '',
   });
 
-  /// サーバーの返事そのもの（前回と同じ内容かを見分けるため。空なら見分けない）。
+  /// サーバーが付けた返事の印（次に読むときに送る）。付けないサーバーでは空。
+  final String tag;
+
+  /// 前回と同じ内容かを見分けるもの（サーバーが付けた印。無ければ返事そのもの）。空なら見分けない。
   final String signature;
 
   /// [other] と同じ返事から作られたか（同じなら、画面を描き直さなくてよい）。
@@ -32,6 +36,7 @@ class AdventureStatus {
     final prompt = json['prompt'];
     final party = json['party'];
     final result = json['result'];
+    final tag = json['tag']?.toString() ?? '';
     return AdventureStatus(
       name: json['name']?.toString() ?? '',
       area: area is Map<String, dynamic>
@@ -54,7 +59,8 @@ class AdventureStatus {
           ? AdventureResult.fromJson(result)
           : null,
       gains: PendingGain.listFrom(json['gains']),
-      signature: jsonEncode(json),
+      tag: tag,
+      signature: tag.isEmpty ? jsonEncode(json) : tag,
     );
   }
 

@@ -1197,13 +1197,7 @@ class _BattlePageState extends State<BattlePage>
         LocalPrompt(
           text: message,
           kind: 'result',
-          buttons: const [
-            BattlePromptButton(
-              label: '閉じる',
-              command: '?n',
-              style: 'secondary',
-            ),
-          ],
+          buttons: const [closeButton],
         ),
       );
     } finally {
