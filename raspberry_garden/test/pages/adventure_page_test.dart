@@ -8,6 +8,7 @@ import 'package:raspberry_garden/api/api_client.dart';
 import 'package:raspberry_garden/navigation/page_fade.dart';
 import 'package:raspberry_garden/pages/adventure_page.dart';
 import 'package:raspberry_garden/pages/battle_page.dart';
+import 'package:raspberry_garden/widgets/adventure/facility_parts.dart';
 import 'package:raspberry_garden/widgets/adventure/fallen_card.dart';
 import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
@@ -2469,7 +2470,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('共通商店はボタンで開き、店の「購入」から品を選べる', (tester) async {
+  testWidgets('共通商店は町の施設に続けて並び、店の「購入」から品を選べる', (tester) async {
     final server = _Server()
       ..adventure = _adventure(commonShop: true)
       ..choices = _choices(
@@ -2480,26 +2481,25 @@ void main() {
     );
     await _settle(tester, 10);
 
-    // 共通商店は畳んである。品は宣言できることの欄にも出さない
-    final toggle = find.byKey(const ValueKey('common-shop-toggle'));
-    await tester.scrollUntilVisible(toggle, 200);
+    // 町の施設と同じ欄に、開くボタンなしで続けて並ぶ。品は宣言できることの欄には出さない
+    final shop = find.text('共通商店：武器屋');
+    await tester.scrollUntilVisible(shop, 200);
     await tester.pump();
-    expect(find.text('購入', skipOffstage: false), findsOneWidget);
-    await tester.tap(toggle);
-    await _settle(tester);
-    expect(find.text('共通商店を閉じる'), findsOneWidget);
+    final card = find.ancestor(of: shop, matching: find.byType(FacilityList));
+    expect(
+      find.descendant(of: card, matching: find.text('町の施設', skipOffstage: false)),
+      findsOneWidget,
+    );
+    expect(find.textContaining('共通商店を'), findsNothing);
+    final smithy = find.descendant(of: card, matching: find.text('鍛冶屋', skipOffstage: false));
+    expect(tester.getTopLeft(smithy).dy, lessThan(tester.getTopLeft(shop).dy));
     await tester.scrollUntilVisible(find.text('スキルを宣言'), 200);
     expect(find.text('ダガー×1'), findsNothing);
 
-    // 施設のまとまりの「購入」からも、その店の品を窓で選べる
-    const caption = '町エリアなら何処でも利用できるお店です。';
-    await tester.scrollUntilVisible(find.text(caption), 300);
+    // 共通商店の「購入」は、町の市場の「購入」の下にある
+    await tester.scrollUntilVisible(shop, -200);
     await tester.pump();
-    final card = find.ancestor(
-      of: find.text(caption),
-      matching: find.byType(Column),
-    );
-    final buy = find.descendant(of: card.first, matching: find.text('購入'));
+    final buy = find.descendant(of: card, matching: find.text('購入')).last;
     await tester.ensureVisible(buy);
     await tester.pump();
     await tester.tap(buy);

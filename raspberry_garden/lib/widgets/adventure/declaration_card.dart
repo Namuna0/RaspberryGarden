@@ -5,7 +5,6 @@ import '../../models/battle_status.dart';
 import '../../theme/app_theme.dart';
 import 'area_parts.dart';
 import 'choice_parts.dart';
-import 'facility_parts.dart';
 
 /// 宣言できること（施設のボタンで扱わないもの）。どれも同じ形のボタンで並べる。
 /// エリアの行動（進行・採取など）は、押すと宣言する。数の多いスキル・アイテム・レシピは入口だけを出し、押すと一覧の窓が開く。
@@ -210,8 +209,6 @@ class ChoiceMenu extends StatelessWidget {
     required this.busy,
     required this.onChoose,
     required this.onCancel,
-    required this.shopOpen,
-    required this.onToggleShop,
   });
 
   final BattlePrompt prompt;
@@ -219,24 +216,14 @@ class ChoiceMenu extends StatelessWidget {
   final ValueChanged<String> onChoose;
   final VoidCallback onCancel;
 
-  /// 共通商店の品を開いているか（品が多いので、ふだんは畳んでおく）。
-  final bool shopOpen;
-  final VoidCallback onToggleShop;
-
   @override
   Widget build(BuildContext context) {
     final all = groupAdventureChoices(prompt.choices);
     bool isShop(AdventureChoiceGroup g) =>
         g.kind == AdventureChoiceKind.shop &&
         g.title.startsWith(commonShopPrefix);
-    final groups = [
-      for (final g in all)
-        if (!isShop(g)) g,
-    ];
-    final shop = [
-      for (final g in all)
-        if (isShop(g)) g,
-    ];
+    // 共通商店は品が多いので、最後に並べる
+    final groups = [...all.where((g) => !isShop(g)), ...all.where(isShop)];
     return AreaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,15 +246,6 @@ class ChoiceMenu extends StatelessWidget {
           for (final group in groups) ...[
             const SizedBox(height: 14),
             _ChoiceGroup(group: group, enabled: !busy, onChoose: onChoose),
-          ],
-          if (shop.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            CommonShopToggle(open: shopOpen, onToggle: onToggleShop),
-            if (shopOpen)
-              for (final group in shop) ...[
-                const SizedBox(height: 14),
-                _ChoiceGroup(group: group, enabled: !busy, onChoose: onChoose),
-              ],
           ],
         ],
       ),

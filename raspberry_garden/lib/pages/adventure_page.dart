@@ -80,8 +80,6 @@ class _AdventurePageState extends State<AdventurePage>
   /// ログの画面を出しているか。
   bool _logMode = false;
 
-  /// 共通商店を開いているか（品が多いので、ふだんは畳んでおく）。
-  bool _shopOpen = false;
 
   AdventureStatus? _status;
   String? _error;
@@ -1885,8 +1883,6 @@ class _AdventurePageState extends State<AdventurePage>
               busy: _processing,
               onChoose: (value) => _send('?s $value'),
               onCancel: () => _send('?n'),
-              shopOpen: _shopOpen,
-              onToggleShop: () => setState(() => _shopOpen = !_shopOpen),
             ),
           ] else if (prompt != null && !prompt.forMe) ...[
             const SizedBox(height: AreaCard.gap),
@@ -1906,27 +1902,16 @@ class _AdventurePageState extends State<AdventurePage>
               onWipe: busy || locked ? null : () => _wipeRoll(fallen),
             ),
           ],
-          if (area.facilities.isNotEmpty) ...[
+          if (area.facilities.isNotEmpty || area.commonShop.isNotEmpty) ...[
             const SizedBox(height: AreaCard.gap),
             FacilityList(
-              facilities: area.facilities,
+              facilities: [...area.facilities, ...area.commonShop],
               town: area.town,
               busy: busy,
               onDeclare: locked ? null : _declareFacility,
               onInfo: _showActionInfo,
               foodSets: choices?.foodSets ?? const [],
               onFoodSets: locked ? null : _openFoodSets,
-            ),
-          ],
-          if (area.commonShop.isNotEmpty) ...[
-            const SizedBox(height: AreaCard.gap),
-            CommonShopCard(
-              facilities: area.commonShop,
-              open: _shopOpen,
-              onToggle: () => setState(() => _shopOpen = !_shopOpen),
-              busy: busy,
-              onDeclare: locked ? null : _declareFacility,
-              onInfo: _showActionInfo,
             ),
           ],
           if (!status.battle) ...[

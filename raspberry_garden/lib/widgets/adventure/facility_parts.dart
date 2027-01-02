@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../models/adventure_status.dart';
-import '../../theme/app_theme.dart';
 import 'area_parts.dart';
 import 'choice_parts.dart';
 
@@ -57,7 +56,7 @@ IconData facilityActionIcon(String action, [String service = '']) {
   };
 }
 
-/// 施設と、そこでできること。1列に並べ、行動はボタンにする（宿泊・購入・採取は宣言できる。ほかはまだ押せない）。
+/// 施設と、そこでできること（町エリアでは、町の施設に続けて共通商店も並べる）。1列に並べ、行動はボタンにする（宿泊・購入・採取は宣言できる。ほかはまだ押せない）。
 class FacilityList extends StatelessWidget {
   const FacilityList({
     super.key,
@@ -171,77 +170,5 @@ class _FacilityTile extends StatelessWidget {
         ),
       ],
     ],
-  );
-}
-
-/// 共通商店（町エリアなら何処でも利用できるお店）。ボタンで開くと、店ごとに「購入」を出す。
-class CommonShopCard extends StatelessWidget {
-  const CommonShopCard({
-    super.key,
-    required this.facilities,
-    required this.open,
-    required this.onToggle,
-    required this.busy,
-    required this.onDeclare,
-    required this.onInfo,
-  });
-
-  final List<AdventureFacility> facilities;
-  final bool open;
-  final VoidCallback onToggle;
-  final bool busy;
-  final void Function(String facility, String action)? onDeclare;
-  final void Function(AdventureFacility facility, String action) onInfo;
-
-  @override
-  Widget build(BuildContext context) => AreaCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionTitle(icon: Icons.storefront_rounded, title: '共通商店'),
-        const SizedBox(height: 4),
-        Text(
-          '町エリアなら何処でも利用できるお店です。',
-          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
-        ),
-        const SizedBox(height: 8),
-        CommonShopToggle(open: open, onToggle: onToggle),
-        if (open)
-          for (final f in facilities) ...[
-            const SizedBox(height: 8),
-            _FacilityTile(
-              facility: f,
-              onDeclare: busy || onDeclare == null
-                  ? null
-                  : (action) => onDeclare!(f.name, action),
-              onInfo: (action) => onInfo(f, action),
-            ),
-          ],
-      ],
-    ),
-  );
-}
-
-/// 共通商店を開く・閉じるボタン。
-class CommonShopToggle extends StatelessWidget {
-  const CommonShopToggle({
-    super.key,
-    required this.open,
-    required this.onToggle,
-  });
-
-  final bool open;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: AreaActionButton(
-      key: const ValueKey('common-shop-toggle'),
-      label: open ? '共通商店を閉じる' : '共通商店を開く',
-      icon: open ? Icons.expand_less_rounded : Icons.storefront_rounded,
-      tooltip: open ? '共通商店を閉じる' : '共通商店を開く',
-      onTap: onToggle,
-    ),
   );
 }
