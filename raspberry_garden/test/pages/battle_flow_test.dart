@@ -12,6 +12,7 @@ import 'package:raspberry_garden/session/app_session.dart';
 import 'package:raspberry_garden/widgets/battle/battle_cut_in.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
 import 'package:raspberry_garden/widgets/battle/battle_result_card.dart';
+import 'package:raspberry_garden/widgets/battle/battle_start_card.dart';
 
 /// 進行ロール → 遭遇 → 戦闘 → 結果の流れを、窓を出さずに戦闘の画面の中で見せること。
 http.Response _json(Object data) => http.Response.bytes(
@@ -143,7 +144,7 @@ void main() {
     expect(find.textContaining('HP 95/100'), findsOneWidget);
 
     // 下の欄は宣言だけに使う。始めるボタンは戦場の中に1つだけ
-    expect(find.text('スキル・アイテムを宣言'), findsOneWidget);
+    expect(find.text('行動宣言'), findsOneWidget);
     expect(find.text('戦闘開始'), findsOneWidget);
     expect(
       find.descendant(of: find.byType(BattleField), matching: find.text('戦闘開始')),
@@ -152,7 +153,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('始めたとき、並びの場所が変わるところは見せない', (tester) async {
+  testWidgets('始めても、キャラクターは消えず、場所も変わらない', (tester) async {
     final server = _Server(_gathering());
     server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3);
     await tester.pumpWidget(MaterialApp(home: BattlePage(session: server.session, embedded: true)));
@@ -163,24 +164,60 @@ void main() {
     };
     await tester.tap(find.text('戦闘開始'));
 
-    // ボタンと一覧が消えて並びの場所が変わるのは、キャラクターがすっかり消えているあいだだけ（味方もエネミーも。横は、今の番の印が名前に付くと動く）
+    // ボタンと進行ロールの帯が消えても、並びは動かさない（横は、今の番の印が名前に付くと動く）
     List<Offset> places() => [
       for (final name in ['スライム', 'ゾルファ'])
         tester.getCenter(find.descendant(of: find.byType(BattleField), matching: find.text(name)).first),
     ];
-    var at = places();
-    var moved = 0;
+    final at = places();
+    final kinds = <BattleCutInKind?>{};
     for (var i = 0; i < 700; i++) {
       await tester.pump(const Duration(milliseconds: 16));
+      kinds.add(_cutIn(tester)?.kind);
       final next = places();
-      if ([for (var n = 0; n < 2; n++) (next[n].dy - at[n].dy).abs()].any((d) => d > .01)) {
-        moved++;
-        expect(_unitsOpacity(tester), lessThan(.01), reason: '$i コマ目');
+      for (var n = 0; n < 2; n++) {
+        expect(next[n].dy, closeTo(at[n].dy, .01), reason: '$i コマ目');
       }
-      at = next;
+      expect(_unitsOpacity(tester), 1, reason: '$i コマ目');
     }
-    expect(moved, greaterThan(0));
-    expect(server.posts, [('/api/battle/command', '?battle start')]);
+    expect(kinds, contains(BattleCutInKind.opening));
+    expect(find.byType(BattleRollStrip), findsNothing);
+    expect(server.posts.first, ('/api/battle/command', '?battle start'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('宣言できるようになるたびに、行動宣言の窓を自動で開く（閉じたら、同じ番のあいだは開き直さない）', (tester) async {
+    Map<String, Object?> turn(bool mine, int seq) => {
+      ..._fighting(3, seq: seq),
+      'actionable': mine ? ['ゾルファ'] : [],
+      if (mine)
+        'prompt': {
+          'text': '現在使用できるスキルはありません。', 'kind': 'skills', 'forMe': true, //
+          'buttons': [{'label': '行動終了', 'command': '?n', 'style': 'Danger'}],
+        },
+    };
+    final server = _Server(turn(true, 1));
+    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3);
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: server.session, embedded: true)));
+    Future<void> wait() async {
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(_frame);
+      }
+    }
+
+    // 宣言できるものが無くても、窓を出して「行動終了」を待つ
+    await wait();
+    expect(find.text('行動終了'), findsOneWidget);
+    Navigator.of(tester.element(find.text('行動終了'))).pop();
+    await wait();
+    expect(find.text('行動終了'), findsNothing);
+
+    // 相手の番のあと、前と同じ内容の案内でも、もう一度開く
+    server.status = turn(false, 2);
+    await wait();
+    server.status = turn(true, 3);
+    await wait();
+    expect(find.text('行動終了'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -299,7 +336,7 @@ void main() {
       find.descendant(of: find.byType(BattleResultCard), matching: find.text('次へ進む')),
       findsOneWidget,
     );
-    await tester.tap(find.text('スキル・アイテムを宣言'), warnIfMissed: false);
+    await tester.tap(find.text('行動宣言'), warnIfMissed: false);
     await tester.pumpAndSettle(_frame);
     expect(find.byType(BottomSheet), findsNothing);
     expect(server.posts, isEmpty);

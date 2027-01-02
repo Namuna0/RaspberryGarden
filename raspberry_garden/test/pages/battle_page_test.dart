@@ -330,7 +330,7 @@ void main() {
       expect(places(), first);
       diced = diced || find.byType(BattleRollDice).evaluate().isNotEmpty;
       // 宣言のボタンを押しても、見せ終えるまでは開かない
-      if (i % 20 == 0) await tester.tap(find.text('スキル・アイテムを宣言'), warnIfMissed: false);
+      if (i % 20 == 0) await tester.tap(find.text('行動宣言'), warnIfMissed: false);
       expect(find.byType(BottomSheet), findsNothing);
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -1303,7 +1303,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       // 効果の一覧で辞退すると、案内が届いていなくても Bot に辞退（?n）を送る
-      await tester.tap(find.text('スキル・アイテムを宣言'));
+      await tester.tap(find.text('行動宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares, hasLength(1));
       await tester.tap(inSheet('辞退'));
@@ -1346,7 +1346,7 @@ void main() {
       }
 
       // 下の宣言のボタンで、スキルの一覧がそのまま開く
-      await tester.tap(find.text('スキル・アイテムを宣言'));
+      await tester.tap(find.text('行動宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await chooseUntilConfirm();
       // 確認で取消：スキルの一覧に戻るだけで、サーバーには何も送らない（聞いただけで、宣言していない）
@@ -1460,7 +1460,7 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('スキル・アイテムを宣言'));
+      await tester.tap(find.text('行動宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       // 同じ対象を重ねて選ぶときは、Bot の案内と同じく番号を入力する
       expect(inSheet('1：スライム'), findsOneWidget);

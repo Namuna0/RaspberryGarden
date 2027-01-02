@@ -5,6 +5,7 @@ import '../../theme/app_theme.dart';
 import 'battle_actor_dialog.dart';
 import 'battle_events.dart';
 import 'battle_floats.dart';
+import 'battle_start_card.dart';
 import 'battle_unit.dart';
 
 /// 戦場の背景の絵（エリアの絵が無いときに出す。戦場では、読み込んでいる間も出す）。
@@ -70,15 +71,14 @@ class BattleField extends StatelessWidget {
     this.actions,
   });
 
-  /// 進行ロールを1回ずつ見せているあいだと、戦闘開始のアニメのあいだ、並びを出さない
-  /// （遭遇する前にエネミーを見せない。並びの場所が変わるところも見せない）。
+  /// 進行ロールを1回ずつ見せているあいだ、並びを出さない（遭遇する前に、エネミーを見せない）。
   final bool hidden;
 
-  /// 参加者を集めているあいだ、並びの下に出す「参加」「戦闘開始」。[board] と同じところで広げ直す。
+  /// 参加者を集めているあいだ、並びの下に出す「参加」「戦闘開始」。
+  /// 場所は戦闘のあいだもずっと空けておく（ボタンが消えても、キャラクターの場所を動かさない）。
   final Widget? actions;
 
-  /// 参加者を集めているあいだ、並びの上に出す進行ロールの一覧。
-  /// 始まったら、戦闘開始のアニメで並びが消えてから広げる（並びが動くところを見せない）。
+  /// 参加者を集めているあいだ、並びの上（エネミーの頭の上の空き）に重ねる、進行ロールの帯。
   final Widget? board;
 
   /// 今の番の人（演出で見せている行動の人）。無ければ status のもの。
@@ -122,13 +122,14 @@ class BattleField extends StatelessWidget {
           area: status.area,
           child: Padding(
             padding: const EdgeInsets.all(padding),
-            child: Column(
+            child: Stack(
               children: [
-                _edge(board),
-                Expanded(
+                Positioned.fill(
+                  bottom: BattleGatherButtons.height,
                   child: _content(context, enemies, allies, inner, unit),
                 ),
-                _edge(actions),
+                Positioned(top: 0, left: 0, right: 0, child: _edge(board)),
+                Positioned(bottom: 0, left: 0, right: 0, child: _edge(actions)),
               ],
             ),
           ),
@@ -137,11 +138,13 @@ class BattleField extends StatelessWidget {
     );
   }
 
-  Widget _edge(Widget? child) => AnimatedSize(
-    // 並びがすっかり消えてから、一度に広げ直す（並びが滑って動くところを見せない）
-    duration: const Duration(milliseconds: 700),
-    curve: const Threshold(.55),
-    child: child ?? const SizedBox(width: double.infinity),
+  /// 並びに重ねて出し、要らなくなったらふわりと消す（並びの場所は変えない）。
+  Widget _edge(Widget? child) => IgnorePointer(
+    ignoring: child == null,
+    child: AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      child: child ?? const SizedBox.shrink(),
+    ),
   );
 
   Widget _content(

@@ -305,7 +305,8 @@ class _BattlePageState extends State<BattlePage>
   /// 出来事の演出（数字・知らせ）が再生し終わる時刻。これより前は、新しい案内の窓を出さない。
   DateTime _playingUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// 案内が来て自動で開いた窓の鍵。同じ案内は一度だけ自動で開く（もう一度は下の宣言のボタンから）。
+  /// 自動で開いた窓の案内の鍵。窓を閉じたあと、同じ案内のままなら開き直さない（もう一度は下の宣言のボタンから）。
+  /// 宣言できない間（演出・処理中・ほかの人の番）をはさんだら null に戻し、また宣言できるようになったときに開く。
   String? _shownKey;
 
   /// 操作の窓の中身（案内が変わると差し替える）。
@@ -868,16 +869,17 @@ class _BattlePageState extends State<BattlePage>
         _shownKey = bot?.key ?? _shownKey;
         _sheet.value = _shownContent(busy: processing);
       }
-    } else if (widget.active &&
-        _settled &&
-        !processing &&
-        _resultButtons.isEmpty &&
-        !_gathersInField) {
-      final bot = _botPrompt;
-      // 他の人宛ての案内では開かない。
-      if (bot != null && bot.forMe && bot.key != _shownKey) {
-        _shownKey = bot.key;
-        openPromptSheet();
+    } else if (!_settled ||
+        processing ||
+        !_declares ||
+        (_botPrompt == null && !_canDeclare)) {
+      _shownKey = null;
+    } else if (widget.active) {
+      // 宣言できるようになったら、すぐに窓を開く（案内が無ければ、宣言の一覧）
+      final key = _botPrompt?.key ?? '';
+      if (key != _shownKey) {
+        _shownKey = key;
+        _openDeclaration();
       }
     }
   }
@@ -1488,7 +1490,7 @@ class _BattlePageState extends State<BattlePage>
     return [
       if (_status.inCombat || widget.embedded) ...[
         BattlePillButton(
-          label: processing ? '処理中…' : 'スキル・アイテムを宣言',
+          label: processing ? '処理中…' : '行動宣言',
           style: ready ? 'primary' : 'secondary',
           // 演出を見せ終えるまでは開かない。重症ロールの結果の窓も、閉じるまで待つ
           onTap: ready ? _openDeclaration : null,
@@ -1597,17 +1599,12 @@ class _BattlePageState extends State<BattlePage>
         actingId: _playedCutIn == null ? null : _playedCutIn!.actor?.id ?? '',
         // 戦闘終了のアニメからあとは、キャラクターを薄くする
         hushed: showsResult || _playedCutIn?.kind == BattleCutInKind.ending,
-        // 進行ロールと戦闘開始のアニメのあいだは出さず、終わったら全員を一緒に浮かべる
-        hidden: switch (_playedCutIn?.kind) {
-          BattleCutInKind.progress => true,
-          BattleCutInKind.opening => _cutIn != null,
-          _ => false,
-        },
-        // 参加者を集めるところも、戦場の中で行う（場所は先に取っておき、進行を見せ終えてから浮かべる）
+        hidden: _playedCutIn?.kind == BattleCutInKind.progress,
+        // 参加者を集めるところも、戦場の中で行う（進行を見せ終えてから浮かべる）
         board: _status.gathering && _status.rolls.length > 1
             ? _Reveal(
                 shown: _settled,
-                child: BattleGatherBoard(
+                child: BattleRollStrip(
                   rolls: _status.rolls,
                   records: _status.records,
                 ),

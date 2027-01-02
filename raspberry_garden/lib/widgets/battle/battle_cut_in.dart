@@ -441,19 +441,28 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
                   height,
                   Center(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
+                      // 戦闘開始の文字は、エネミーと味方の並びの間に置く（味方のアイコンに重ねない）
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        8,
+                        16,
+                        cutIn.kind == BattleCutInKind.opening ? 40 : 8,
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 340),
-                          child: _Content(
-                            cutIn: cutIn,
-                            clock: _clock,
-                            tone: tone,
-                            still: still,
+                        // 戦闘開始の文字は、低い戦場では並びと一緒に縮める
+                        child: Transform.scale(
+                          scale: cutIn.kind == BattleCutInKind.opening
+                              ? (height / 520).clamp(.55, 1.0)
+                              : 1,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 340),
+                            child: _Content(
+                              cutIn: cutIn,
+                              clock: _clock,
+                              tone: tone,
+                              still: still,
+                            ),
                           ),
                         ),
                       ),

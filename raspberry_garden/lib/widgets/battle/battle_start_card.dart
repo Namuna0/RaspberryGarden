@@ -179,7 +179,103 @@ class BattleBetweenCard extends StatelessWidget {
   );
 }
 
-/// 参加者を集めているあいだ、戦場の上に出す進行ロールの一覧。
+/// 参加者を集めているあいだ、戦場の上に重ねる進行ロールの帯。何回目に何があったかを1行に並べ、
+/// データベースに記録した内容を下に添える（キャラクターの頭の上の空きに収まる高さにする）。押すと、全部の内容（[BattleGatherBoard]）を窓で見せる。
+class BattleRollStrip extends StatelessWidget {
+  const BattleRollStrip({
+    super.key,
+    required this.rolls,
+    this.records = const [],
+  });
+
+  final List<BattleProgressRoll> rolls;
+  final List<String> records;
+
+  Widget _chip(BattleProgressRoll r) => Opacity(
+    opacity: r.done ? .55 : 1,
+    child: Container(
+      margin: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: r.now ? AppColors.blush : Colors.white.withValues(alpha: .7),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        '${r.step}回目 ${r.encounter
+            ? '遭遇'
+            : r.empty
+            ? 'なし'
+            : '出来事'}',
+        style: TextStyle(
+          color: AppColors.ink,
+          fontSize: 11,
+          height: 1.3,
+          fontWeight: r.now ? FontWeight.w900 : FontWeight.w500,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Center(
+    heightFactor: 1,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showDialog<void>(
+        context: context,
+        barrierColor: AppColors.scrim,
+        builder: (context) => Dialog(
+          backgroundColor: AppColors.dialog,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).pop(),
+            child: BattleGatherBoard(rolls: rolls, records: records),
+          ),
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: descriptionCard(radius: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final r in rolls) _chip(r),
+                  Icon(
+                    Icons.unfold_more_rounded,
+                    size: 15,
+                    color: AppColors.raspberry,
+                    semanticLabel: '進行ロールの内容を見る',
+                  ),
+                ],
+              ),
+            ),
+            if (records.isNotEmpty)
+              Text(
+                '記録：${records.join('／')}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.inkSoft,
+                  fontSize: 10.5,
+                  height: 1.5,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// 進行ロールの一覧と、記録した内容（[BattleRollStrip] を押したときの窓）。
 class BattleGatherBoard extends StatelessWidget {
   const BattleGatherBoard({
     super.key,
@@ -247,6 +343,9 @@ class BattleGatherButtons extends StatelessWidget {
 
   /// 送った操作の返事を待っているあいだ。
   final bool busy;
+
+  /// 上下の余白を含めた高さ（戦場は、この高さをいつも下に空けておく）。
+  static const height = 66.0;
 
   @override
   Widget build(BuildContext context) {

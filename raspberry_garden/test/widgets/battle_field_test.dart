@@ -187,7 +187,7 @@ void main() {
     home: Scaffold(
       body: SizedBox(
         width: 360,
-        height: 400,
+        height: 520,
         child: BattleField(
           status: status,
           floats: const [],

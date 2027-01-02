@@ -370,10 +370,18 @@ class BattleUnit extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 3),
-            // ACT（行動に使う大事な値）は、ほかのゲージの上に、1本だけ横に長く出す
+            // ACT（行動に使う大事な値）は、ほかのゲージの上に1本だけ出す。幅は HP などの1本と同じ
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: _ActGauge(act: actor.act),
+              child: FractionallySizedBox(
+                widthFactor: .5,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _Gauges.gap / 4,
+                  ),
+                  child: _ActGauge(act: actor.act),
+                ),
+              ),
             ),
             _Gauges(resources: gauges, enemy: enemy),
             const SizedBox(height: 2),
@@ -670,6 +678,9 @@ class _Gauges extends StatelessWidget {
   final List<BattleResource> resources;
   final bool enemy;
 
+  /// 横に並ぶ2本の間。
+  static const gap = 6.0;
+
   @override
   Widget build(BuildContext context) {
     final items = BattleResource.ordered(resources);
@@ -683,7 +694,7 @@ class _Gauges extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: _gauge(items[i])),
-                const SizedBox(width: 6),
+                const SizedBox(width: gap),
                 Expanded(
                   child: i + 1 < items.length
                       ? _gauge(items[i + 1])
@@ -744,7 +755,8 @@ class _Gauge extends StatefulWidget {
   final Color trail;
   final bool enemy;
 
-  static const double height = 12;
+  /// ACT だけ、少し低くする。
+  double get height => resource.name == 'ACT' ? 10 : 12;
 
   @override
   State<_Gauge> createState() => _GaugeState();
@@ -802,9 +814,9 @@ class _GaugeState extends State<_Gauge> {
         ? 'ACT ${formatNumber(value)}'
         : '${resource.name} ${formatNumber(value)}/${formatNumber(resource.max)}';
     return ClipRRect(
-      borderRadius: BorderRadius.circular(_Gauge.height / 2),
+      borderRadius: BorderRadius.circular(widget.height / 2),
       child: SizedBox(
-        height: _Gauge.height,
+        height: widget.height,
         child: Stack(
           key: ValueKey(_life),
           fit: StackFit.expand,

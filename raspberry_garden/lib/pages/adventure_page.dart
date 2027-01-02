@@ -64,7 +64,7 @@ class _SheetShown {
 }
 
 class _AdventurePageState extends State<AdventurePage>
-    with SingleTickerProviderStateMixin, PromptSheetHost, GainFiling {
+    with TickerProviderStateMixin, PromptSheetHost, GainFiling {
   static const _interval = Duration(seconds: 2);
 
   /// 操作を送った直後と、少し後にもう一度読む（Bot の返事が遅れるため）。
