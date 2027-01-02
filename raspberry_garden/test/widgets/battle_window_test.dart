@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/models/battle_status.dart';
 import 'package:raspberry_garden/models/pending_gain.dart';
 import 'package:raspberry_garden/widgets/battle/battle_prompt_sheet.dart';
@@ -123,20 +124,31 @@ void main() {
     expect(a.key, const BattlePrompt(text: '同じ文', kind: 'target').key);
   });
 
-  testWidgets('結果の窓は、見出しと獲得した品を出し、閉じるで知らせる', (tester) async {
+  testWidgets('結果は、見出しと獲得した品と、次の操作のボタンを出す', (tester) async {
     var closed = 0;
     const result = BattleResult(
       headline: 'エネミーを全て撃破しました。',
       loot: [BattleLoot(name: 'マナの石', count: 3)],
     );
     await tester.pumpWidget(
-      _host(BattleResultCard(result: result, onClose: () => closed++)),
+      _host(
+        BattleResultCard(
+          result: result,
+          actions: [
+            BattlePillButton(
+              label: '次へ進む',
+              style: 'primary',
+              onTap: () => closed++,
+            ),
+          ],
+        ),
+      ),
     );
 
     expect(find.text('エネミーを全て撃破しました。'), findsOneWidget);
     expect(find.text('《マナの石》×3'), findsOneWidget);
 
-    await tester.tap(find.text('閉じる'));
+    await tester.tap(find.text('次へ進む'));
     expect(closed, 1);
   });
 
@@ -194,7 +206,7 @@ void main() {
 
   testWidgets('獲得した品が無いときは、その旨を出す', (tester) async {
     await tester.pumpWidget(
-      _host(BattleResultCard(result: null, onClose: () {})),
+      _host(const BattleResultCard(result: null)),
     );
 
     expect(find.text('戦闘が終わりました。'), findsOneWidget);
@@ -356,7 +368,6 @@ void main() {
           busy: true,
           onAnswer: sent.add,
           onSendText: (_) {},
-          onSurrender: () => sent.add('降参'),
         ),
       ),
     );
@@ -366,9 +377,9 @@ void main() {
     // 押せない項目は、押しても何も送らない。
     await tester.tap(find.text('チルピッピB'), warnIfMissed: false);
     await tester.tap(find.text('取消'), warnIfMissed: false);
-    await tester.tap(find.text('降参'), warnIfMissed: false);
     expect(sent, isEmpty);
-    // 打ち切りは、窓には出さない（メニューの緊急停止だけ）
+    // 降参は下の欄だけ、打ち切りはメニューの緊急停止だけ（窓には同じものを並べない）
+    expect(find.text('降参'), findsNothing);
     expect(find.text('緊急停止'), findsNothing);
   });
 
@@ -391,7 +402,6 @@ void main() {
         busy: busy,
         onAnswer: (_) {},
         onSendText: (_) {},
-        onSurrender: () {},
       ),
     );
 

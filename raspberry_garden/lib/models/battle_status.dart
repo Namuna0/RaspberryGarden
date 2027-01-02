@@ -27,6 +27,8 @@ class BattleStatus {
     this.turn = 0,
     this.finished = false,
     this.lastRun = '',
+    this.run,
+    this.records = const [],
     this.area = '',
     this.progress = '',
     this.rolls = const [],
@@ -66,6 +68,8 @@ class BattleStatus {
       turn: (json['turn'] as num?)?.toInt() ?? 0,
       finished: json['finished'] == true,
       lastRun: appText(json['lastRun']?.toString() ?? ''),
+      run: BattleRun.fromJson(json['run']),
+      records: [for (final r in _strings(json['records'])) appText(r)],
       area: json['area']?.toString() ?? '',
       progress: json['progress']?.toString() ?? '',
       rolls: [
@@ -140,6 +144,12 @@ class BattleStatus {
 
   /// 前回の探索の結果（例：アルゼーペン近郊　進行：5/5（完了））。finished のときだけ入る。
   final String lastRun;
+
+  /// そのとき進んだ進行ロール（1回ずつ見せる）。古い Bot と、続けられなかったときは null。
+  final BattleRun? run;
+
+  /// 参加者を集めているあいだ：ここまでの進行ロールで、データベースに記録した内容。
+  final List<String> records;
 
   /// 探索のエリア名（遭遇が決まった後）。
   final String area;
@@ -251,6 +261,8 @@ class BattleProgressRoll {
     required this.text,
     this.now = false,
     this.done = false,
+    this.encounter = false,
+    this.notes = const [],
   });
 
   factory BattleProgressRoll.fromJson(Map<String, dynamic> json) =>
@@ -260,7 +272,12 @@ class BattleProgressRoll {
         text: json['text']?.toString() ?? '',
         now: json['now'] == true,
         done: json['done'] == true,
+        encounter: json['encounter'] == true,
+        notes: [for (final n in _strings(json['notes'])) appText(n)],
       );
+
+  /// 何も起こらない出目か。
+  bool get empty => text == '何もなし';
 
   /// 何回目の進行ロールか、出目、何が起こるか（遭遇するエネミー・イベントの名前）。
   final int step;
@@ -270,6 +287,57 @@ class BattleProgressRoll {
   /// 今の戦闘のものか、もう済んだものか。
   final bool now;
   final bool done;
+
+  /// エネミーと遭遇したか。
+  final bool encounter;
+
+  /// その回に起きたこと（イベントの結果・環境効果の判定など）。
+  final List<String> notes;
+}
+
+/// 進行ロールで進んだところ（遭遇せずに終わったとき、戦闘の画面で1回ずつ見せてから、結果を出す）。
+class BattleRun {
+  const BattleRun({
+    required this.area,
+    required this.rolls,
+    this.from = 0,
+    this.to = 0,
+    this.closing = '',
+    this.records = const [],
+  });
+
+  static BattleRun? fromJson(Object? json) => json is! Map<String, dynamic>
+      ? null
+      : BattleRun(
+          area: json['area']?.toString() ?? '',
+          from: (json['from'] as num?)?.toInt() ?? 0,
+          to: (json['to'] as num?)?.toInt() ?? 0,
+          closing: json['closing']?.toString() ?? '',
+          records: [for (final r in _strings(json['records'])) appText(r)],
+          rolls: [
+            for (final r in json['rolls'] as List<dynamic>? ?? const [])
+              BattleProgressRoll.fromJson(r as Map<String, dynamic>),
+          ],
+        );
+
+  final String area;
+
+  /// 振った全ての結果。このうち [from] 回目の次から [to] 回目までが、今回進んだところ。
+  final List<BattleProgressRoll> rolls;
+  final int from;
+  final int to;
+
+  /// 全ての進行ロールを終えたときの知らせ（「進行ロール達成」など）。まだ残っていれば空。
+  final String closing;
+
+  /// データベースに記録した内容。
+  final List<String> records;
+
+  /// 今回進んだところ。
+  List<BattleProgressRoll> get steps => [
+    for (final r in rolls)
+      if (r.step > from && r.step <= to) r,
+  ];
 }
 
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・

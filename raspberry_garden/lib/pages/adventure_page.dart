@@ -147,6 +147,12 @@ class _AdventurePageState extends State<AdventurePage>
   /// この画面の中で戦闘を出しているか（冒険の宣言から始まった戦闘。バトルの画面には移らない）。
   bool _inBattle = false;
 
+  /// 遭遇せずに終わった進行ロール（戦闘の画面の中で、1回ずつ見せて結果を出す）。
+  BattleRun? _run;
+
+  /// 戦闘の画面から戻ったところか。結果と記録は戦闘の画面の中で見せてあるので、もう窓では出さない。
+  bool _backFromBattle = false;
+
   /// 町と戦闘を入れ替えるときの演出。
   late final GardenPassage _passage = GardenPassage(this);
 
@@ -193,8 +199,12 @@ class _AdventurePageState extends State<AdventurePage>
     final ready = Completer<void>();
     void turn() {
       if (!mounted) return;
-      setState(() => _inBattle = false);
+      setState(() {
+        _inBattle = false;
+        _run = null;
+      });
       _shownKey = null;
+      _backFromBattle = true;
       _refresh(fresh: true).whenComplete(ready.complete).then((_) => _loadChoices());
     }
 
@@ -296,6 +306,11 @@ class _AdventurePageState extends State<AdventurePage>
       if (!_resultSeeded) {
         _resultSeeded = true;
         widget.session.seenResultId = status.result?.id;
+      }
+      if (_backFromBattle) {
+        _backFromBattle = false;
+        widget.session.seenResultId = status.result?.id;
+        _askedGains = _gainsKey(status.gains);
       }
       if (_answeredKey != null && status.prompt?.key != _answeredKey) {
         _answeredKey = null;
@@ -832,6 +847,14 @@ class _AdventurePageState extends State<AdventurePage>
     }
     if (results.isEmpty || !mounted) return;
     _cancelled = false;
+    // 進行ロールの結果は、戦闘の画面の中で見せる（遭遇したら戦闘、しなければ1回ずつの進行）。窓は出さない
+    if (done?.run case final run?) {
+      if (!(_status?.battle ?? false) && !run.steps.any((r) => r.encounter)) {
+        _run = run;
+        _openBattle();
+      }
+      return;
+    }
     await _showResult(
       results.length == 1 && stopped.isEmpty
           ? results.single
@@ -1046,19 +1069,15 @@ class _AdventurePageState extends State<AdventurePage>
   /// 採取の結果で、まだ続けて採取できるなら「続けて採取する」も出す。
   Future<void> _showResult(AdventureResult result, {bool reuse = false}) async {
     if (_showingResult || !mounted) return;
-    final battle = _status?.battle ?? false;
-    // 進行から探索・戦闘が始まったら、バトルの画面へ移っている。記録が無ければ、結果はバトルの画面のログで見る
-    if (battle && result.records.isEmpty) return;
+    // 戦闘が始まったら、ここまでの結果と記録は、戦闘の画面の中（参加者を集めるところと結果）に出る
+    if (_status?.battle ?? false) return;
     _showingResult = true;
     final gather = _gatherAgainLabel;
     final repeat = gather != null && gather == _lastDeclared;
     _lastDeclared = null;
     var again = false;
     try {
-      // 戦闘が始まっていたら、入手の記録はバトルの画面（戦闘のあと）で選ぶ
-      final filing = battle
-          ? const GainFilingResult()
-          : await _fileGains(reuse: reuse);
+      final filing = await _fileGains(reuse: reuse);
       if (!mounted) return;
       final local = LocalPrompt(
         text: result.describe(
@@ -1711,6 +1730,8 @@ class _AdventurePageState extends State<AdventurePage>
             active: widget.active,
             onOpenMenu: widget.onOpenMenu,
             embedded: true,
+            run: _run,
+            runGains: _run == null ? const [] : _status?.gains ?? const [],
             onReady: _onBattleReady,
             onFinished: _leaveBattle,
           )

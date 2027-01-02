@@ -28,7 +28,7 @@ class BattlePhaseBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final playing = this.playing;
-    final gathering = status.gathering;
+    final gathering = status.gathering && playing == null;
     BattleEvent line(String text) => BattleEvent(
       seq: 0,
       kind: 'phase',
@@ -100,7 +100,9 @@ class BattlePhaseBar extends StatelessWidget {
                   ],
                 ),
               ),
-              if (status.progress.isNotEmpty) ...[
+              // 進行を1回ずつ見せているあいだは、何回目で止まるかを先に出さない
+              if (status.progress.isNotEmpty &&
+                  playing?.kind != BattleCutInKind.progress) ...[
                 const SizedBox(width: 8),
                 Text(
                   status.progress,

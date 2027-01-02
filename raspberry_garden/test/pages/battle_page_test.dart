@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:raspberry_garden/widgets/battle/battle_controls.dart';
 import 'package:raspberry_garden/widgets/battle/battle_cut_in.dart';
 import 'package:raspberry_garden/widgets/battle/battle_dice.dart';
 import 'package:raspberry_garden/widgets/battle/battle_field.dart';
@@ -105,7 +104,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('戦闘の結果で、ドロップの記録先を選んで記録し、記録した内容を窓で見せる', (tester) async {
+  testWidgets('戦闘の結果で、ドロップの記録先を選んで記録し、記録した内容は結果の中に出す', (tester) async {
     Map<String, Object?> status = {
       ..._status(),
       'resultPhase': true,
@@ -159,18 +158,17 @@ void main() {
     await tester.tap(find.text('素材'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(posts.single, {'appUserId': 'U1', 'item': '人肉', 'list': '素材'});
-    // 記録した内容を窓で見せる
-    expect(find.textContaining('✥記録した内容'), findsOneWidget);
-    expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
-    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('閉じる')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    // 記録した内容は、窓ではなく結果の囲みの中に出す
     expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('記録した内容'), findsOneWidget);
+    expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
     expect(find.text('入手を記録する（記録先を選ぶ）'), findsNothing);
+    expect(find.text('戦闘を終える'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('戦闘の結果で閉じると、確かめずに閉じて、戻した記録を窓で見せる', (tester) async {
+  testWidgets('戦闘の結果で閉じると、確かめずに閉じて、戻した記録を戦場の中で見せる', (tester) async {
     Map<String, Object?> status = {
       ..._status(),
       'resultPhase': true,
@@ -200,13 +198,17 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    // 窓は出さず、下のボタンでそのまま閉じる
+    // 窓は出さず、結果の中のボタンでそのまま閉じる
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('操作'), findsNothing);
-    await tester.tap(find.text('閉じる'));
+    await tester.tap(find.text('戦闘を終える'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(closes.single, {'appUserId': 'U1'});
+    expect(find.byType(BottomSheet), findsNothing);
     expect(find.textContaining('戦闘前の値に戻しました'), findsOneWidget);
+    expect(find.textContaining('戦闘管理を終了'), findsNothing);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.textContaining('戦闘前の値に戻しました'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -323,12 +325,12 @@ void main() {
       expect(shown(), '戦闘開始');
     }
     // 見せ終えるまで、窓は出さない
-    for (var i = 0; i < 400 && shown().isNotEmpty; i++) {
+    for (var i = 0; i < 600 && shown().isNotEmpty; i++) {
       if (shown() != seen.last) seen.add(shown());
       expect(places(), first);
       diced = diced || find.byType(BattleRollDice).evaluate().isNotEmpty;
-      // 「操作」を押しても、見せ終えるまでは開かない
-      if (i % 20 == 0) await tester.tap(find.text('操作'), warnIfMissed: false);
+      // 宣言のボタンを押しても、見せ終えるまでは開かない
+      if (i % 20 == 0) await tester.tap(find.text('スキル・アイテムを宣言'), warnIfMissed: false);
       expect(find.byType(BottomSheet), findsNothing);
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -337,8 +339,6 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(shown(), '');
     expect(places(), first);
-    await tester.tap(find.textContaining('操作'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('使用するスキルを選択してください。'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
@@ -679,6 +679,36 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('戦闘の始まりに振られた結果は、後の攻撃より先に出す', (tester) async {
+      var status = _status();
+      final session = sessionOf(() => status);
+      await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+      status = _status(
+        seq: 5,
+        events: [
+          injury(2),
+          {'seq': 4, 'kind': 'skill', 'actorId': 'E', 'actor': 'スライム', 'skill': '体当たり', 'ok': true, 'text': '《体当たり》', 'roll': 57, 'target': 30},
+          {'seq': 5, 'kind': 'hit', 'actorId': 'A', 'actor': 'ゾルファ', 'text': '物理', 'amount': 120},
+        ],
+      );
+      for (var i = 0; i < 160 && find.byType(BattleInjuryCard).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byType(BattleRollingDamage), findsNothing);
+      }
+      expect(find.byType(BattleInjuryCard), findsOneWidget);
+      // 閉じるまで、攻撃は始まらない
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.byType(BattleRollingDamage), findsNothing);
+      await tester.tap(find.text('閉じる'));
+      for (var i = 0; i < 160 && find.byType(BattleRollingDamage).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(BattleRollingDamage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('窓を読んでいるあいだは、後に続く戦闘終了のアニメを待たせる', (tester) async {
       var status = _status();
       final session = sessionOf(() => status);
@@ -882,7 +912,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('戦闘の画面に緊急停止は出さず、進行ロールが残っていないときだけ「閉じる」で閉じられる', (tester) async {
+    testWidgets('戦闘の画面に緊急停止は出さず、進行ロールが残っていないときだけ戦闘を終えられる', (tester) async {
       final closes = <Map<String, dynamic>>[];
       var status = <String, Object?>{..._status(), 'canSurrender': true};
       final session = AppSession(
@@ -899,19 +929,10 @@ void main() {
         ),
         userId: 'U1',
       );
-      Future<void> openOperations() async {
-        await tester.pump(const Duration(seconds: 6));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-        if (find.byType(BottomSheet).evaluate().isEmpty) {
-          await tester.tap(find.text('操作'));
-          await tester.pumpAndSettle(const Duration(milliseconds: 100));
-        }
-      }
-
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
-      await openOperations();
-      // 戦闘の途中：下の欄にも窓にも、降参はあるが緊急停止は無い（打ち切るのは、メニューの緊急停止だけ）
-      expect(find.text('降参'), findsNWidgets(2));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      // 戦闘の途中：下の欄に、降参はあるが緊急停止は無い（打ち切るのは、メニューの緊急停止だけ）
+      expect(find.text('降参'), findsOneWidget);
       expect(find.text('緊急停止'), findsNothing);
 
       status = {
@@ -923,18 +944,20 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.text('次へ進む'), findsOneWidget);
-      expect(find.text('閉じる'), findsNothing);
+      expect(find.text('戦闘を終える'), findsNothing);
       expect(find.text('緊急停止'), findsNothing);
 
       status = {...status, 'continues': false};
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('閉じる'));
+      await tester.tap(find.text('戦闘を終える'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(closes, [
         {'appUserId': 'U1'},
       ]);
-      expect(inSheet('このチャンネルの戦闘管理を終了しました。'), findsOneWidget);
+      // 閉じたことだけなら、何も出さない
+      expect(find.textContaining('戦闘管理を終了'), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
     });
@@ -1065,12 +1088,11 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session, embedded: true)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      // 同じ意味のボタンは並べない。下の欄の「戦闘開始」だけで始められる
-      expect(find.text('操作'), findsNothing);
+      // 同じ意味のボタンは並べない。戦場の中の「戦闘開始」だけで始められる
       expect(find.byType(BottomSheet), findsNothing);
-      expect(find.widgetWithText(BattlePillButton, '参加'), findsNothing);
-      expect(find.widgetWithText(BattlePillButton, '戦闘開始'), findsOneWidget);
-      await tester.tap(find.widgetWithText(BattlePillButton, '戦闘開始'));
+      expect(find.text('参加'), findsNothing);
+      expect(find.text('戦闘開始'), findsOneWidget);
+      await tester.tap(find.text('戦闘開始'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(commands, ['?battle start']);
       expect(find.textContaining(reason), findsOneWidget);
@@ -1079,11 +1101,11 @@ void main() {
       await tester.tap(inSheet('閉じる'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.textContaining(reason), findsNothing);
-      expect(find.widgetWithText(BattlePillButton, '戦闘開始'), findsOneWidget);
+      expect(find.text('戦闘開始'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('降参は代表者だけに出て、確かめてから送り、全滅ロールまでの結果を窓で見せる', (tester) async {
+    testWidgets('降参は代表者だけに出て、確かめてから送り、全滅ロールまでの結果を戦場の中で見せる', (tester) async {
       final sent = <Map<String, dynamic>>[];
       var status = <String, Object?>{..._status(), 'canSurrender': false};
       final session = AppSession(
@@ -1129,7 +1151,8 @@ void main() {
       expect(find.textContaining('ゾルファ：HP 80→0、《戦闘不能》状態になりました。'), findsOneWidget);
       expect(find.textContaining('1d6(4) => 4'), findsOneWidget);
       expect(find.textContaining('?exp -3'), findsOneWidget);
-      await tester.tap(inSheet('閉じる'));
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.tap(find.text('閉じる'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.text('降参'), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -1163,7 +1186,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('進行の途中の戦闘でドロップがあれば、次へ進むで記録先を選び、同じ流れで次の進行に進む', (tester) async {
+    testWidgets('進行の途中の戦闘でドロップがあれば、先に記録先を選んでから、次の進行に進む', (tester) async {
       final commands = <String>[];
       final posts = <Map<String, dynamic>>[];
       Map<String, Object?> status = {
@@ -1215,19 +1238,20 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(find.byType(BottomSheet), findsNothing);
-      await tester.tap(find.text('次へ進む'));
+      // 記録先を選ぶまでは、次へ進むを出さない
+      expect(find.text('次へ進む'), findsNothing);
+      await tester.tap(find.text('入手を記録する（記録先を選ぶ）'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      // まだ進まずに、記録先を選ぶ窓を出す
       expect(commands, isEmpty);
       expect(find.textContaining('入手：人肉×2'), findsOneWidget);
       await tester.tap(inSheet('素材'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(posts.single['list'], '素材');
-      // 記録した内容と「次へ進む」を同じ窓で見せ、押したら進む
+      // 記録した内容と「次へ進む」を結果の中で見せ、押したら進む
       expect(find.textContaining('人肉×0 → 2'), findsOneWidget);
-      expect(find.textContaining('次の進行'), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
       expect(commands, isEmpty);
-      await tester.tap(inSheet('次へ進む'));
+      await tester.tap(find.text('次へ進む'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
       expect(commands, ['?y']);
@@ -1245,14 +1269,13 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(find.text('操作'), findsNothing);
-      expect(find.widgetWithText(BattlePillButton, '参加'), findsNothing);
-      expect(find.widgetWithText(BattlePillButton, '戦闘開始'), findsOneWidget);
+      expect(find.text('参加'), findsNothing);
+      expect(find.text('戦闘開始'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('エンカウントフェーズで案内が無くても、効果の選択・辞退・再開ができる', (tester) async {
+    testWidgets('エンカウントフェーズで案内が無くても、下の宣言のボタンから効果の選択と辞退ができる', (tester) async {
       final declares = <Map<String, dynamic>>[];
       final commands = <String>[];
       // 辞退を送ったら、Bot の状態が進む（次の人の番になる）
@@ -1279,14 +1302,8 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('操作'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(inSheet('効果を選択'), findsOneWidget);
-      expect(inSheet('辞退'), findsOneWidget);
-      expect(inSheet('処理を再開'), findsOneWidget);
-
       // 効果の一覧で辞退すると、案内が届いていなくても Bot に辞退（?n）を送る
-      await tester.tap(inSheet('効果を選択'));
+      await tester.tap(find.text('スキル・アイテムを宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(declares, hasLength(1));
       await tester.tap(inSheet('辞退'));
@@ -1296,16 +1313,6 @@ void main() {
       // 読み直して状態が進んだら、処理中が終わる
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(milliseconds: 100));
-
-      // 処理を再開は ?battle status を送る
-      if (find.byType(BottomSheet).evaluate().isEmpty) {
-        await tester.tap(find.text('操作'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      }
-      await tester.tap(inSheet('処理を再開'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(commands, ['?n', '?battle status']);
       // 返事待ちの時間を過ぎるまで進めて、残りのタイマーを終わらせる
       await tester.pump(const Duration(seconds: 3));
 
@@ -1338,9 +1345,8 @@ void main() {
         expect(find.textContaining('対象：スライム'), findsOneWidget);
       }
 
-      await tester.tap(find.text('操作'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('宣言'));
+      // 下の宣言のボタンで、スキルの一覧がそのまま開く
+      await tester.tap(find.text('スキル・アイテムを宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await chooseUntilConfirm();
       // 確認で取消：スキルの一覧に戻るだけで、サーバーには何も送らない（聞いただけで、宣言していない）
@@ -1454,9 +1460,7 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(home: BattlePage(session: session)));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('操作'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      await tester.tap(find.text('宣言'));
+      await tester.tap(find.text('スキル・アイテムを宣言'));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       // 同じ対象を重ねて選ぶときは、Bot の案内と同じく番号を入力する
       expect(inSheet('1：スライム'), findsOneWidget);

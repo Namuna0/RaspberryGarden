@@ -75,6 +75,9 @@ class BattleEventTracker {
   int? _seenSeq;
   int _id = 0;
 
+  /// 直前の [update] で届いた重症ロール（番号 → それより前に見せるものの数）。窓を、起きた順のところで出すため。
+  final Map<int, int> injuryAfter = {};
+
   /// 最後に見たフェーズの知らせ。まとめて届いた行動が、どのターンのものかを出すため。
   BattleEvent? _phase;
 
@@ -84,7 +87,13 @@ class BattleEventTracker {
 
   /// [gathered] は、参加者を集めている戦場で、相手と進行ロールの一覧をもう見せたか
   /// （見せていれば、戦闘開始のアニメでは繰り返さない）。
-  List<BattleCallout> update(BattleStatus status, {bool gathered = false}) {
+  /// [progress] は、まだ見せていない進行ロール。遭遇したところ・次の戦闘が始まるところで、先に1回ずつ見せる。
+  List<BattleCallout> update(
+    BattleStatus status, {
+    bool gathered = false,
+    BattleCutIn? progress,
+  }) {
+    injuryAfter.clear();
     final latest = status.lastEventSeq;
     if (latest == null) return const [];
 
@@ -92,7 +101,15 @@ class BattleEventTracker {
     if (seen == null || latest < seen) {
       _seenSeq = latest;
       _phase = null;
-      return const [];
+      return [
+        if (progress != null && status.gathering)
+          BattleCallout(
+            id: ++_id,
+            text: progress.title,
+            tone: BattleTone.neutral,
+            cutIn: progress,
+          ),
+      ];
     }
 
     final out = <BattleCallout>[];
@@ -125,20 +142,29 @@ class BattleEventTracker {
     // 次の戦闘までの進行の知らせは、戦闘開始のアニメの中に出す
     final lines = <String>[];
     var opened = false;
+    final walks = progress != null && (status.gathering || opens);
+    if (walks) cutIn(progress);
     for (final e in status.events) {
       if (e.seq <= seen) continue;
       if (e.kind == 'phase' && e.tags.isNotEmpty) _phase = e;
+      if (e.isInjury) injuryAfter[e.seq] = out.length;
       if (opens && !opened && e.kind == 'progress') {
         // 出目は進行ロールの一覧に出るので、判定やイベントなど、それ以外に起きたことだけを残す
-        if (!_plainRoll.hasMatch(e.text)) lines.add(e.text);
+        if (!walks && !_plainRoll.hasMatch(e.text)) lines.add(e.text);
         continue;
       }
       if (opens && e.kind == 'encounter') continue;
+      // 1回ずつ見せた進行と遭遇は、知らせとして繰り返さない
+      if (walks && (e.kind == 'progress' || e.kind == 'encounter')) continue;
       if (BattleCutIn.forPhase(e) case final value?) {
         if (e.kind == 'phase' && e.tags.first == 'Encounter') {
           opened = true;
           cutIn(
-            BattleCutIn.opening(status, lines: lines, announced: gathered),
+            BattleCutIn.opening(
+              status,
+              lines: lines,
+              announced: gathered || walks,
+            ),
           );
         }
         cutIn(value);

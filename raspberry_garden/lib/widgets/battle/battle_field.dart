@@ -26,6 +26,30 @@ List<String> areaImageUrls(String area) {
   ];
 }
 
+/// 戦場の枠（エリアの絵を敷いた、角の丸い面）。遭遇しなかった進行ロールと、戦闘を終えたあとの記録も、この上に出す。
+class BattleStage extends StatelessWidget {
+  const BattleStage({super.key, required this.area, required this.child});
+
+  final String area;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    // 半透明の戦場絵の下だけ、従来どおり背景の線画を薄める。
+    decoration: glassCard(
+      radius: 24,
+    ).copyWith(color: AppColors.wallpaperTint),
+    clipBehavior: Clip.antiAlias,
+    child: Stack(
+      children: [
+        // 戦場の背景は、エリアの絵（無ければ戦場の絵）
+        Positioned.fill(child: BattleBackdrop(area: area)),
+        child,
+      ],
+    ),
+  );
+}
+
 /// 戦場。上がエネミー、下が味方。行動できるキャラクターは金色に光り、今の番の人は名前の前の三角の印で示す。
 /// スキルの発動と成否・接近はキャラクターの上に出し、遭遇・進行・ドロップは戦場の上の知らせにする。
 /// フェーズ・ターン・行動順の知らせは、戦場の上の帯（BattlePhaseBar）に出す。
@@ -41,8 +65,16 @@ class BattleField extends StatelessWidget {
     this.actors,
     this.actingId,
     this.hushed = false,
+    this.hidden = false,
     this.board,
+    this.actions,
   });
+
+  /// 進行ロールを1回ずつ見せているあいだ、並びを出さない（遭遇する前に、エネミーを見せない）。
+  final bool hidden;
+
+  /// 参加者を集めているあいだ、並びの下に出す「参加」「戦闘開始」。[board] と同じところで広げ直す。
+  final Widget? actions;
 
   /// 参加者を集めているあいだ、並びの上に出す進行ロールの一覧。
   /// 始まったら、戦闘開始のアニメで並びが薄くなってから広げる（並びが動くところを見せない）。
@@ -85,28 +117,19 @@ class BattleField extends StatelessWidget {
         final inner = constraints.maxWidth - padding * 2;
         // 3体が並ぶ幅を目安に1体の幅を決める（狭い画面では小さく、広い画面では大きく）。
         final unit = ((inner - 16) / 3).clamp(88.0, 116.0).toDouble();
-        return Container(
-          // 半透明の戦場絵の下だけ、従来どおり背景の線画を薄める。
-          decoration: glassCard(
-            radius: 24,
-          ).copyWith(color: AppColors.wallpaperTint),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              // 戦場の背景は、エリアの絵（無ければ戦場の絵）
-              Positioned.fill(child: BattleBackdrop(area: status.area)),
-              Padding(
-                padding: const EdgeInsets.all(padding),
-                child: Column(
-                  children: [
-                    _edge(board),
-                    Expanded(
-                      child: _content(context, enemies, allies, inner, unit),
-                    ),
-                  ],
+        return BattleStage(
+          area: status.area,
+          child: Padding(
+            padding: const EdgeInsets.all(padding),
+            child: Column(
+              children: [
+                _edge(board),
+                Expanded(
+                  child: _content(context, enemies, allies, inner, unit),
                 ),
-              ),
-            ],
+                _edge(actions),
+              ],
+            ),
           ),
         );
       },
@@ -131,7 +154,7 @@ class BattleField extends StatelessWidget {
         // 高さが足りないときは縮めて、全員と知らせを見せる（上や下を切らない）。
         Positioned.fill(
           child: AnimatedOpacity(
-            opacity: hushed ? .12 : 1,
+            opacity: hidden ? 0 : (hushed ? .12 : 1),
             duration: const Duration(milliseconds: 320),
             child: FittedBox(
               fit: BoxFit.scaleDown,

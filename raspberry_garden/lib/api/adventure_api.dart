@@ -1,5 +1,6 @@
 import '../utils/discord_text.dart';
 import '../models/adventure_status.dart';
+import '../models/battle_status.dart';
 import '../models/discord_message.dart';
 import '../models/sale.dart';
 import 'api_client.dart';
@@ -533,6 +534,7 @@ class AdventureDeclareOutcome {
     this.once = false,
     this.detail = '',
     this.need,
+    this.run,
   });
 
   factory AdventureDeclareOutcome.fromJson(Map<String, dynamic> json) =>
@@ -553,7 +555,11 @@ class AdventureDeclareOutcome {
         need: json['need'] is Map<String, dynamic>
             ? AdventureNeed.fromJson(json['need'] as Map<String, dynamic>)
             : null,
+        run: BattleRun.fromJson(json['run']),
       );
+
+  /// 進行ロールで進んだところ（戦闘の画面で1回ずつ見せる）。ほかの宣言なら null。
+  final BattleRun? run;
 
   final String status;
   final String message;

@@ -19,7 +19,6 @@ class BattlePromptSheet extends StatefulWidget {
     required this.onAnswer,
     required this.onSendText,
     this.busy = false,
-    this.onSurrender,
     this.readOnly = false,
   });
 
@@ -37,9 +36,6 @@ class BattlePromptSheet extends StatefulWidget {
 
   /// 番号の入力欄から送る文字（?s 番号 など）。
   final ValueChanged<String> onSendText;
-
-  /// 降参。窓の見出しの横に出す。無いとき（代表者でないとき）は出さない。処理中は押せない。
-  final VoidCallback? onSurrender;
 
   /// ほかの人宛ての案内か。見るだけで、選択肢・ボタン・入力欄は押せない。
   final bool readOnly;
@@ -118,21 +114,13 @@ class _BattlePromptSheetState extends State<BattlePromptSheet> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.title,
-                          style: TextStyle(
-                            color: AppColors.raspberry,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      if (widget.onSurrender != null)
-                        BattleSurrender(onTap: widget.busy ? null : widget.onSurrender),
-                    ],
+                  Text(
+                    widget.title,
+                    style: TextStyle(
+                      color: AppColors.raspberry,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   // スキルの詳細は、データ検索と同じ囲みで出す（案内の文章より上）。
                   if (prompt.detail.isNotEmpty) ...[

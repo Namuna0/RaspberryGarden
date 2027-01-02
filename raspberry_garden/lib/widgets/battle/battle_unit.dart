@@ -267,13 +267,14 @@ class BattleUnit extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 消費したリソースは、ゲージの上に小さく浮かべる（減ったことが分かるように）。
+                  // 消費した ACT は、ゲージの上に浮かべる（減ったことが分かるように）。
                   for (final c in callouts.where((c) => c.costs.isNotEmpty))
                     if ([
                           for (final cost in c.costs.entries)
-                            if (cost.key != 'ACT')
-                              '${cost.key} -${formatNumber(cost.value)}',
-                        ].join('  ')
+                            // ほかのリソースは、ゲージが減って見えるので、いちばん大切な ACT だけを文字で出す
+                            if (cost.key == 'ACT')
+                              'ACT -${formatNumber(cost.value)}',
+                        ].join()
                         case final spent when spent.isNotEmpty)
                       Positioned(
                         key: ValueKey('costAt${c.id}'),
@@ -284,8 +285,8 @@ class BattleUnit extends StatelessWidget {
                           child: _FloatText(
                             key: ValueKey('cost${c.id}'),
                             text: spent,
-                            color: _costColor(c.costs.keys),
-                            size: 14,
+                            color: const Color(0xFFD9530B),
+                            size: 17,
                           ),
                         ),
                       ),
@@ -661,11 +662,6 @@ class _CalloutPill extends StatelessWidget {
 }
 
 /// 消費の文字の色（SP・MP などのゲージの色を、文字として読める濃さにする）。
-Color _costColor(Iterable<String> names) {
-  final name = names.firstWhere((n) => n != 'ACT', orElse: () => '');
-  return Color.lerp(_Gauges.colorOf(name, false), const Color(0xFF3A1F2B), .32)!;
-}
-
 /// 資源のゲージを2列に並べる。並びは HP・SAN ／ SP・MP（Bot の返す順には頼らない）。
 /// 1つだけのとき（エネミーの HP）は左に寄せる。
 class _Gauges extends StatelessWidget {
@@ -703,6 +699,17 @@ class _Gauges extends StatelessWidget {
   Widget _gauge(BattleResource resource) =>
       _Gauge(resource: resource, color: colorOf(resource.name, enemy));
 
+  /// 減った分の影の色：棒と同じ色合いのまま、鮮やかに濃くしたもの（灰色や茶色に濁らせない）。
+  static Color trailOf(Color color) {
+    final hsl = HSLColor.fromColor(color);
+    // 橙は暗くすると茶色にくすむので、明るいまま濃くする
+    final orange = hsl.hue > 12 && hsl.hue < 60;
+    return hsl
+        .withSaturation(.97)
+        .withLightness(orange ? .5 : .42)
+        .toColor();
+  }
+
   static Color colorOf(String name, bool enemy) => switch (name) {
     'HP' => enemy ? _plum : _hpAlly,
     'SP' => _amber,
@@ -715,7 +722,7 @@ class _Gauges extends StatelessWidget {
 
 /// 資源1つのゲージ。「名前 現在/最大」を、バーの中に入れる（画面を取らないように）。
 /// 文字は白い縁取りの濃い色にして、バーの色の上でも空の部分でも読めるようにする。
-/// 減ったときは、減った分を暗い影で残してから、あとを追って縮める。
+/// 減ったときは、減った分を鮮やかな濃い色で残してから、あとを追って縮める。
 /// 増えたときは、増える分を明るい色で先に伸ばしてから、あとを追って満たす。
 class _Gauge extends StatefulWidget {
   const _Gauge({required this.resource, required this.color});
@@ -777,12 +784,12 @@ class _GaugeState extends State<_Gauge> {
           fit: StackFit.expand,
           children: [
             ColoredBox(color: AppColors.blush.withValues(alpha: 0.9)),
-            // 後ろの棒は、減った分の影（暗い色）か、これから満ちる分（明るい色）
+            // 後ろの棒は、減った分の影（濃い色）か、これから満ちる分（明るい色）
             _bar(
               ratio,
               _gained
                   ? const Color(0xFFFFE27A)
-                  : Color.lerp(color, const Color(0xFF2E0F20), .68)!,
+                  : _Gauges.trailOf(color),
               _gained ? _lead : _follow,
               _gained ? Curves.easeOutCubic : _followCurve,
             ),

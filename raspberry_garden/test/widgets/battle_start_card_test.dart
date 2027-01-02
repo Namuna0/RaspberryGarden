@@ -33,34 +33,6 @@ void main() {
     expect(started, isEmpty);
   });
 
-  testWidgets('遭遇なしで終わったあとは、前回の結果を戦闘前の画面に出す（Bot の案内は出さず、ログで読む）', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _host(
-        const BattleStartCard(onStart: _ignore, lastRun: 'アルゼーペン近郊　進行：5/5（完了）'),
-      ),
-    );
-
-    expect(find.textContaining('前回の探索：アルゼーペン近郊'), findsOneWidget);
-    expect(find.text('Botからの案内'), findsNothing);
-    expect(find.text('探索を始める'), findsOneWidget);
-  });
-
-  testWidgets('終わった探索の結果は「探索の結果を閉じる」で閉じられる', (tester) async {
-    var closed = 0;
-    await tester.pumpWidget(
-      _host(
-        BattleStartCard(
-          onStart: _ignore,
-          lastRun: 'アルゼーペン近郊　進行：5/5（完了）',
-          onClose: () => closed++,
-        ),
-      ),
-    );
-    await tester.tap(find.text('探索の結果を閉じる'));
-    expect(closed, 1);
-  });
 
   testWidgets('戦闘が終わって次の遭遇の前は、冒険の画面へ案内する', (tester) async {
     var opened = 0;
@@ -114,5 +86,3 @@ void main() {
     expect(find.text('進行役が「戦闘開始」を押すと始まります。'), findsOneWidget);
   });
 }
-
-void _ignore(String _) {}

@@ -20,6 +20,7 @@ import '../widgets/battle/battle_log_sheet.dart';
 import '../widgets/battle/battle_phase_bar.dart';
 import '../widgets/battle/battle_prompt_sheet.dart';
 import '../widgets/battle/battle_result_card.dart';
+import '../widgets/battle/battle_run_scene.dart';
 import '../widgets/battle/battle_start_card.dart';
 import '../widgets/battle/gain_filing.dart';
 import '../widgets/battle/local_prompt.dart';
@@ -41,6 +42,8 @@ class BattlePage extends StatefulWidget {
     this.onOpenAdventure,
     this.embedded = false,
     this.onFinished,
+    this.run,
+    this.runGains = const [],
     this.onReady,
   });
 
@@ -55,6 +58,12 @@ class BattlePage extends StatefulWidget {
 
   /// 冒険の画面の中で出しているとき、戦闘が終わって冒険の画面に戻すとき。
   final VoidCallback? onFinished;
+
+  /// 遭遇せずに終わった進行ロール。あれば、戦況は読まずに、これを1回ずつ見せて結果を出す（閉じたら [onFinished]）。
+  final BattleRun? run;
+
+  /// そのときの、記録待ちの入手。
+  final List<PendingGain> runGains;
 
   /// 冒険の画面を開く（戦闘が終わって、探索の続きを進めるとき）。
   final VoidCallback? onOpenAdventure;
@@ -129,6 +138,11 @@ class _BattlePageState extends State<BattlePage>
 
   /// 少し後に行う。画面を閉じたときに止められるよう、待ちを覚えておく。
   void _later(Duration delay, VoidCallback action) {
+    // 重症ロールの結果を読んでもらうあいだに決まった演出も、閉じてから始める
+    if (_paused case final paused?) {
+      paused.add((left: delay, action: action));
+      return;
+    }
     _stepTimers.removeWhere((t) => !t.timer.isActive);
     _stepTimers.add((
       due: DateTime.now().add(delay),
@@ -201,7 +215,7 @@ class _BattlePageState extends State<BattlePage>
   /// 冒険の画面の中で出しているとき、戦闘が終わって、結果の窓などを見せ終えたら冒険の画面に戻す。
   void _finishIfDone() {
     if (!widget.embedded || _finishing || !_loaded) return;
-    if (_status.inCombat || _status.finished) return;
+    if (_status.inCombat || _status.finished || _report != null) return;
     if (_processing || localPrompt != null || filingGains) return;
     if (_injuries.isNotEmpty) return;
     _finishing = true;
@@ -210,6 +224,22 @@ class _BattlePageState extends State<BattlePage>
     });
   }
   String? _error;
+
+  /// 戦闘を終えたあとの記録（全滅ロールの結果など）。窓ではなく、戦場の中に出して読んでもらう。
+  ({String title, String text})? _report;
+
+  /// 最後に見ていた戦場のエリア（戦闘を閉じたあとも、同じ絵の上に記録を出すため）。
+  String _area = '';
+
+  /// この結果の画面で、入手を記録した内容と、もう記録先を聞いた記録待ちの入手（「あとで記録する」）。
+  final List<String> _filed = [];
+  String _askedGains = '';
+
+  /// 案内も自分の番も来ないまま、しばらく経った（「処理を再開」を出す）。
+  bool _stuck = false;
+  Timer? _stuckTimer;
+  static const _stuckAfter = Duration(seconds: 8);
+
   final List<BattleFloat> _floats = [];
   final List<BattleCallout> _callouts = [];
   final List<BattleCallout> _notes = [];
@@ -275,11 +305,10 @@ class _BattlePageState extends State<BattlePage>
   /// 出来事の演出（数字・知らせ）が再生し終わる時刻。これより前は、新しい案内の窓を出さない。
   DateTime _playingUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// 案内が来て自動で開いた窓の鍵。同じ案内は一度だけ自動で開く（もう一度は「操作」から）。
+  /// 案内が来て自動で開いた窓の鍵。同じ案内は一度だけ自動で開く（もう一度は下の宣言のボタンから）。
   String? _shownKey;
 
-  /// 操作の窓が自動で開いたものか、その窓の中身（案内が変わると差し替える）。
-  bool _sheetAuto = false;
+  /// 操作の窓の中身（案内が変わると差し替える）。
   final ValueNotifier<_Shown?> _sheet = ValueNotifier<_Shown?>(null);
 
   /// 操作を送っているあいだ（送信と、その後の読み直しの間）。
@@ -298,6 +327,13 @@ class _BattlePageState extends State<BattlePage>
   @override
   void initState() {
     super.initState();
+    if (widget.run != null) {
+      // 遭遇しなかった進行ロールは、読むものが無いのですぐに見せる
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onReady?.call();
+      });
+      return;
+    }
     if (widget.active) _refresh();
     _timer = Timer.periodic(_interval, (_) {
       if (widget.active) _refresh();
@@ -308,7 +344,7 @@ class _BattlePageState extends State<BattlePage>
   void didUpdateWidget(covariant BattlePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 表示に戻ったら、すぐ読み直す。隠れていた間の出来事はまとめて再生せず、今の状態から見せる。
-    if (widget.active && !oldWidget.active) {
+    if (widget.run == null && widget.active && !oldWidget.active) {
       _eventTracker.reset();
       _floatTracker.reset();
       _catchingUp = true;
@@ -319,6 +355,7 @@ class _BattlePageState extends State<BattlePage>
   @override
   void dispose() {
     _timer?.cancel();
+    _stuckTimer?.cancel();
     _playTimer?.cancel();
     for (final t in _stepTimers) {
       t.timer.cancel();
@@ -333,6 +370,7 @@ class _BattlePageState extends State<BattlePage>
   /// 戦況を読む。HP が変わった人には数字を出し、新しい出来事を画面に出して、少しして消す。
   /// [fresh] なら、読んでいる途中のもの（操作を送る前に読み始めたもの）が終わってから、もう一度読む。
   Future<void> _refresh({bool fresh = false}) async {
+    if (widget.run != null) return;
     if (_refreshing) {
       if (!fresh) return;
       while (_refreshing && mounted) {
@@ -355,6 +393,7 @@ class _BattlePageState extends State<BattlePage>
       final fresh = _eventTracker.update(
         status,
         gathered: _status.gathering,
+        progress: _freshProgress(status),
       );
       final injuries = _freshInjuries(status);
       // 次の戦闘が始まった：前の戦闘のエネミーと同じ名前でも、HP の差を数字に出さない
@@ -439,7 +478,14 @@ class _BattlePageState extends State<BattlePage>
             fresh.any((c) => c.cutIn != null)) {
           _heldBar ??= _status;
         }
+        // 前の戦闘の結果で記録した内容は、次の戦闘には持ち越さない
+        if (!status.resultPhase && !(status.finished && _status.finished)) {
+          _filed.clear();
+          _askedGains = '';
+        }
+        if (status.area.isNotEmpty) _area = status.area;
         _status = status;
+        _watchStuck();
         if (!_loaded) widget.onReady?.call();
         _loaded = true;
         _error = null;
@@ -469,7 +515,8 @@ class _BattlePageState extends State<BattlePage>
       // 一緒に見せる演出が無ければすぐに出す（前のアニメの途中なら、見せ終えてから）
       if (injuries.isNotEmpty) {
         final at = fresh.isNotEmpty || floats.isNotEmpty
-            ? resultAt + _injuryDelay
+            ? _nextAfterInjury(injuries.first, fresh, delays) ??
+                  resultAt + _injuryDelay
             : behind;
         if (at > Duration.zero) {
           _later(at, () => _showInjuries(injuries));
@@ -512,7 +559,7 @@ class _BattlePageState extends State<BattlePage>
           });
         }
 
-        if (delays[i] == Duration.zero) {
+        if (delays[i] == Duration.zero && _paused == null) {
           show();
         } else {
           _later(delays[i], show);
@@ -524,6 +571,47 @@ class _BattlePageState extends State<BattlePage>
     } finally {
       _refreshing = false;
     }
+  }
+
+  /// まだ見せていない進行ロール（前に見せた次の回から、今の戦闘の回まで）。無ければ null。
+  BattleCutIn? _freshProgress(BattleStatus status) {
+    final session = widget.session;
+    final now = status.rolls.where((r) => r.now).firstOrNull;
+    if (now == null) {
+      if (!status.inCombat) session.seenProgress = null;
+      return null;
+    }
+    final table =
+        '${status.area}|${[for (final r in status.rolls) r.die].join(',')}';
+    final seen = session.seenProgress;
+    final from = seen?.table == table ? seen!.step : 0;
+    session.seenProgress = (table: table, step: now.step);
+    final steps = [
+      for (final r in status.rolls)
+        if (r.step > from && r.step <= now.step) r,
+    ];
+    return steps.isEmpty
+        ? null
+        : BattleCutIn.progress(steps, total: status.rolls.length);
+  }
+
+  /// 案内も自分の番も来ないまま止まっていないかを見張る（止まっていたら「処理を再開」を出す）。
+  void _watchStuck() {
+    final waits =
+        _status.inCombat &&
+        _status.started &&
+        !_status.resultPhase &&
+        _status.prompt == null &&
+        !_canDeclare;
+    if (waits) {
+      _stuckTimer ??= Timer(_stuckAfter, () {
+        if (mounted) setState(() => _stuck = true);
+      });
+      return;
+    }
+    _stuckTimer?.cancel();
+    _stuckTimer = null;
+    _stuck = false;
   }
 
   /// 開始アニメを戦場の上に出し、終わったら消す。
@@ -570,6 +658,25 @@ class _BattlePageState extends State<BattlePage>
         else
           a,
     ];
+  }
+
+  /// 重症ロールのあとにも行動やアニメが続くとき、それが始まる直前（窓を出して、続きを待たせるところ）。
+  /// 戦闘の始まりに振られた結果を、あとの攻撃を見せてから出さないため。続きが無ければ null。
+  Duration? _nextAfterInjury(
+    BattleEvent injury,
+    List<BattleCallout> fresh,
+    List<Duration> delays,
+  ) {
+    final before = _eventTracker.injuryAfter[injury.seq];
+    if (before == null) return null;
+    final step = before == 0 ? -1 : fresh[before - 1].step;
+    final next = [
+      for (final (i, c) in fresh.indexed)
+        if (c.step > step) delays[i],
+    ];
+    if (next.isEmpty) return null;
+    final at = next.reduce((a, b) => a < b ? a : b);
+    return at - const Duration(milliseconds: 20);
   }
 
   /// まだ窓で出していない重症ロールの結果。
@@ -669,7 +776,7 @@ class _BattlePageState extends State<BattlePage>
   /// Bot が今求めている案内（戦闘の中だけ）。
   BattlePrompt? get _botPrompt => _status.inCombat ? _status.prompt : null;
 
-  /// 案内が無いときの操作（宣言・行動終了・結果の閉じる。参加者を集めているあいだは、下の欄のボタンで行う）。
+  /// 案内が無いときの操作（全滅ロール・次へ進む・閉じるは、結果の囲みの中のボタンになる）。
   BattlePrompt _idleOperation() {
     // 味方が全滅したら、閉じる代わりに全滅ロールを行う（行わずに閉じると、《戦闘不能》のまま何も宣言できなくなる）
     if (_wiped) {
@@ -685,84 +792,33 @@ class _BattlePageState extends State<BattlePage>
       );
     }
     if (_status.resultPhase) {
-      final drops = _status.gains.isNotEmpty;
-      // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは、メニューの緊急停止だけ）。
-      // ドロップが記録待ちなら、「次へ進む」で記録先を選んでから進む（窓を閉じて選び直さなくてよい）
-      if (_status.continues) {
-        return const BattlePrompt(
-          text: '',
-          buttons: [
-            BattlePromptButton(label: '次へ進む', command: '?y', style: 'primary'),
-          ],
-        );
-      }
       return BattlePrompt(
         text: '戦闘は終了しています。',
         buttons: [
-          if (drops)
-            const BattlePromptButton(
-              label: 'ドロップを記録する',
-              command: _fileGainsCommand,
-              style: 'success',
-            ),
-          const BattlePromptButton(
-            label: '閉じる',
-            command: '?battle close',
-            style: 'danger',
-          ),
+          // 進行ロールの途中なら、残りの進行ロールに進む（遭遇すれば続けて戦闘）。途中では終われない（打ち切るのは、メニューの緊急停止だけ）。
+          _status.continues
+              ? const BattlePromptButton(
+                  label: '次へ進む',
+                  command: '?y',
+                  style: 'primary',
+                )
+              : const BattlePromptButton(
+                  label: '戦闘を終える',
+                  command: '?battle close',
+                  style: 'primary',
+                ),
         ],
       );
     }
-    if (_canDeclare) {
-      return const BattlePrompt(
-        text: '行動を選んでください。',
-        buttons: [
-          BattlePromptButton(label: '宣言', command: '?dec', style: 'primary'),
-          BattlePromptButton(
-            label: '行動終了',
-            command: '?end',
-            style: 'secondary',
-          ),
-        ],
-      );
-    }
-    // エンカウントフェーズなど（メインフェーズ以外）：案内が届いていなくても、効果の選択・辞退ができる
-    if (_status.started && _status.inCombat && _declinesWithN) {
-      return BattlePrompt(
-        text:
-            '${_status.phaseName.isEmpty ? _status.phase : _status.phaseName}\n'
-            '効果を使うなら「効果を選択」、使わないなら「辞退」を押してください。',
-        buttons: const [
-          BattlePromptButton(label: '効果を選択', command: '?dec', style: 'primary'),
-          BattlePromptButton(label: '辞退', command: '?n', style: 'danger'),
-          _resumeButton,
-        ],
-      );
-    }
-    if (_status.started && _status.inCombat) {
-      return const BattlePrompt(
-        text: '今は操作がありません。止まっているときは「処理を再開」を押してください。',
-        buttons: [_resumeButton],
-      );
-    }
-    return const BattlePrompt(text: '今は操作がありません。');
+    // 案内の代わりの文は、自分の番かどうかで変える（送った操作の返事が来たかを、これで見分ける）
+    return BattlePrompt(text: _canDeclare ? '行動を選んでください。' : '今は操作がありません。');
   }
-
-  /// 結果の窓の「ドロップを記録する」：サーバーには送らず、手元で記録先を選ぶ窓を開く。
-  static const _fileGainsCommand = 'local:gains';
 
   /// 全滅した結果の窓の「全滅ロールを行う」：確かめてから、全滅ロールを送る。
   static const _wipeRollCommand = 'local:wipe';
 
   /// 味方が全滅して、全滅ロールを行うところか（試しの戦闘は、閉じると戦闘前に戻るので行わない）。
   bool get _wiped => _status.resultPhase && (_status.result?.wiped ?? false);
-
-  /// 止まった戦闘を進め直す（Bot が案内を出し直し、自動の処理をもう一度試す）。
-  static const _resumeButton = BattlePromptButton(
-    label: '処理を再開',
-    command: '?battle status',
-    style: 'secondary',
-  );
 
   /// 辞退（?n）で抜けるフェーズか（エンカウント・スタンバイ・ターン終了時など。メインフェーズと行動順ロールは除く）。
   bool get _declinesWithN =>
@@ -803,32 +859,33 @@ class _BattlePageState extends State<BattlePage>
       final bot = _botPrompt;
       // 結果の操作は下のボタンで行うので、開いたままの窓は閉じる
       if (!processing &&
-          ((_sheetAuto && (bot == null || !bot.forMe)) ||
+          (bot == null ||
+              !bot.forMe ||
               _resultButtons.isNotEmpty ||
-              _gathersInFooter)) {
+              _gathersInField)) {
         closePromptSheet();
       } else {
-        if (bot != null) _shownKey = bot.key;
+        _shownKey = bot?.key ?? _shownKey;
         _sheet.value = _shownContent(busy: processing);
       }
     } else if (widget.active &&
         _settled &&
         !processing &&
         _resultButtons.isEmpty &&
-        !_gathersInFooter) {
+        !_gathersInField) {
       final bot = _botPrompt;
-      // 他の人宛ての案内では開かない（操作の窓からは見られる）。
+      // 他の人宛ての案内では開かない。
       if (bot != null && bot.forMe && bot.key != _shownKey) {
         _shownKey = bot.key;
-        _openSheet(auto: true);
+        openPromptSheet();
       }
     }
   }
 
-  /// 操作の窓を開く。自動で開いたものは、案内が消えたら閉じる。
-  void _openSheet({required bool auto}) {
+  /// 操作の窓を開く。案内が消えたら閉じる。
+  @override
+  void openPromptSheet() {
     if (sheetOpen) return;
-    _sheetAuto = auto;
     _sheet.value = _shownContent(busy: _processing);
     showPromptSheet(
       (_) => ValueListenableBuilder<_Shown?>(
@@ -843,15 +900,11 @@ class _BattlePageState extends State<BattlePage>
               readOnly: shown.readOnly,
               onAnswer: _answer,
               onSendText: _answerText,
-              onSurrender: _status.canSurrender ? _surrender : null,
             );
           },
         ),
     );
   }
-
-  @override
-  void openPromptSheet() => _openSheet(auto: true);
 
   @override
   void refreshPromptSheet() => _sheet.value = _shownContent(busy: _processing);
@@ -862,10 +915,26 @@ class _BattlePageState extends State<BattlePage>
     closePromptSheet();
   }
 
-  /// 「操作」を押したとき：窓を開く（閉じていれば）。
-  void _openOperations() {
+  /// 下の宣言のボタンで、今スキルやアイテムを宣言できるか（カウンターなど、自分宛ての選択も同じボタンから開き直せる）。
+  bool get _declares {
+    final bot = _botPrompt;
+    if (bot != null) {
+      return bot.forMe && _resultButtons.isEmpty && !_gathersInField;
+    }
+    return _status.inCombat &&
+        _status.started &&
+        !_status.resultPhase &&
+        (_canDeclare || _declinesWithN);
+  }
+
+  /// 宣言のボタンを押したとき：自分宛ての案内があればその窓を、無ければスキルの一覧を開く。
+  void _openDeclaration() {
     if (sheetOpen || _processing || !_settled) return;
-    _openSheet(auto: false);
+    if (_botPrompt != null) {
+      openPromptSheet();
+    } else {
+      unawaited(_declare());
+    }
   }
 
   /// 窓で選んだ操作。宣言（?y）は、窓を閉じて演出を見せる（キャラクターが窓に隠れないように）。
@@ -947,7 +1016,10 @@ class _BattlePageState extends State<BattlePage>
       await _showResult('できませんでした。\n\n$refusal');
       return;
     }
-    if (_shownContent().prompt.key == _answeredKey) {
+    if (!_status.inCombat && !_status.finished) {
+      // 閉じ終えたら、次の案内は来ないので待たない
+      _answeredKey = null;
+    } else if (_shownContent().prompt.key == _answeredKey) {
       await Future<void>.delayed(_afterSendDelay);
       await _refresh();
       await Future<void>.delayed(_settleDelay);
@@ -970,64 +1042,11 @@ class _BattlePageState extends State<BattlePage>
       await _declare();
       return;
     }
-    if (command == _fileGainsCommand) {
-      await _openGains();
-      return;
-    }
     if (command == _wipeRollCommand) {
       await _wipeRoll();
       return;
     }
-    // 進行の途中の戦闘のあと：ドロップが記録待ちなら、記録先を選んでから次の進行に進む
-    if (command == '?y' &&
-        _status.resultPhase &&
-        _status.continues &&
-        _status.gains.isNotEmpty) {
-      await _fileGainsThenNext();
-      return;
-    }
     await _send(command);
-  }
-
-  /// ドロップの記録先を選んでもらって記録し、記録した内容と「次へ進む」を同じ窓で見せる。
-  /// 「次へ進む」を押したら、残りの進行に進む（?y）。「あとで記録する」なら、そのまま進む。
-  /// 記録先を選ばずに窓を閉じたら、進まずに結果の画面に戻る。
-  Future<void> _fileGainsThenNext() async {
-    if (_declaring || filingGains || localPrompt != null) return;
-    String? reply;
-    try {
-      final filing = await fileGains(_status.gains);
-      if (!mounted) return;
-      if (filing.records.isEmpty) {
-        reply = filing.closed ? null : '?y';
-      } else {
-        await _refresh();
-        if (!mounted) return;
-        reply = await askLocal(
-          LocalPrompt(
-            text: filing.lines.join('\n'),
-            kind: 'result',
-            buttons: const [
-              BattlePromptButton(
-                label: '次へ進む',
-                command: '?y',
-                style: 'primary',
-              ),
-            ],
-          ),
-        );
-      }
-    } finally {
-      endLocalPrompt();
-      if (mounted) {
-        setState(() {});
-        _syncPrompt();
-      }
-    }
-    if (reply == '?y' && mounted) {
-      closePromptSheet();
-      await _send('?y');
-    }
   }
 
   @override
@@ -1068,7 +1087,10 @@ class _BattlePageState extends State<BattlePage>
     );
     if (ok != true || !mounted) return;
     await _sendThenShow(
-      () async => (await _battle.wipe(appUserId: widget.session.userId)).text,
+      () async => (await _battle.wipe(
+        appUserId: widget.session.userId,
+      )).text.replaceFirst(RegExp(r'^✥全滅ロール\s*'), ''),
+      title: '全滅ロール',
       failed: '全滅ロールを送れませんでした',
     );
   }
@@ -1106,19 +1128,26 @@ class _BattlePageState extends State<BattlePage>
     await _sendThenShow(
       () async =>
           (await _battle.surrender(appUserId: widget.session.userId)).text,
+      title: '降参',
       failed: '降参を送れませんでした',
     );
   }
 
-  /// 戦闘を閉じて、閉じた結果を窓で見せる。
+  /// 戦闘を閉じる。閉じたことだけなら何も出さず、データベースを戻した記録や、行えなかった処理があれば、戦場の中に出す。
   Future<void> _close() => _sendThenShow(
-    () => _battle.close(appUserId: widget.session.userId),
+    () async {
+      final text = await _battle.close(appUserId: widget.session.userId);
+      return text.replaceFirst(RegExp(r'^このチャンネルの戦闘管理を終了しました。\s*'), '');
+    },
+    title: '戦闘の終了',
     failed: '戦闘を閉じられませんでした',
   );
 
-  /// 戦闘を終える操作を送り、戦況を読み直してから、結果の文（空なら出さない）を窓で見せる。
+  /// 戦闘を終える操作を送り、戦況を読み直してから、結果の文（空なら出さない）を戦場の中に出す。
+  /// 断られて戦闘が続いているときは、その理由を窓で見せる。
   Future<void> _sendThenShow(
     Future<String> Function() send, {
+    required String title,
     required String failed,
   }) async {
     _sending = true;
@@ -1136,9 +1165,18 @@ class _BattlePageState extends State<BattlePage>
       _notice(failureText(failed, e));
       return;
     }
-    _sending = false;
+    // 読み直して戦闘が閉じていても、記録を読み終えるまでは冒険の画面に戻らない（_sending のあいだは戻らない）
     await _refresh(fresh: true);
-    await _showResult(message);
+    _sending = false;
+    if (!mounted) return;
+    if (message.trim().isEmpty) {
+      setState(() {});
+      _syncPrompt();
+    } else if (_status.inCombat) {
+      await _showResult(message);
+    } else {
+      setState(() => _report = (title: title, text: message));
+    }
   }
 
   /// 操作の結果の文（空なら出さない）を窓で見せる。閉じたら、今の案内に戻す。
@@ -1167,29 +1205,28 @@ class _BattlePageState extends State<BattlePage>
     }
   }
 
-  /// 記録待ちの入手（ドロップなど）の記録先を、窓で選んでもらって記録する。記録したら、その内容を窓で見せる。
+  /// 記録待ちの入手（戦闘の結果・遭遇しなかった進行ロール）。
+  late List<PendingGain> _runGains = widget.runGains;
+  List<PendingGain> get _gains => widget.run != null ? _runGains : _status.gains;
+
+  static String _gainsKey(List<PendingGain> gains) =>
+      [for (final g in gains) g.label].join('|');
+
+  /// 記録先をもう聞いて、「あとで記録する」を選んだか。
+  bool get _filesLater => _gainsKey(_gains) == _askedGains;
+
+  /// 記録待ちの入手（ドロップなど）の記録先を、窓で選んでもらって記録する。記録した内容は、結果の囲みの中に出す。
   Future<void> _openGains() async {
     if (_declaring || filingGains || localPrompt != null) return;
     try {
-      final filing = await fileGains(_status.gains);
+      final filing = await fileGains(_gains);
       if (!mounted) return;
-      if (filing.records.isNotEmpty) {
-        await _refresh();
-        if (!mounted) return;
-        await askLocal(
-          LocalPrompt(
-            text: filing.lines.join('\n'),
-            kind: 'result',
-            buttons: const [
-              BattlePromptButton(
-                label: '閉じる',
-                command: '?n',
-                style: 'secondary',
-              ),
-            ],
-          ),
-        );
-      }
+      _filed.addAll(filing.records);
+      _runGains = filing.left;
+      if (filing.records.isNotEmpty) await _refresh();
+      if (!mounted) return;
+      // 窓を閉じただけなら、もう一度選べるようにしておく
+      if (!filing.closed) _askedGains = _gainsKey(_gains);
     } finally {
       endLocalPrompt();
       if (mounted) {
@@ -1237,9 +1274,16 @@ class _BattlePageState extends State<BattlePage>
               final reply = await askLocal(local);
               if (reply == null) return;
               if (reply == '?n') {
-                // 行動終了・辞退は Bot に送る（Bot が自分の案内を出しているときだけ）
-                // 案内が届いていないときも、メインフェーズ以外では辞退を送る（送らないとフェーズが進まない）
-                if (_botPrompt?.forMe ?? _declinesWithN) after = '?n';
+                // 行動終了・辞退は Bot に送る（案内がほかの人宛てなら、何も送らない）
+                final bot = _botPrompt;
+                if (bot != null) {
+                  if (bot.forMe) after = '?n';
+                } else if (_canDeclare) {
+                  after = '?end';
+                } else if (_declinesWithN) {
+                  // メインフェーズ以外では辞退を送る（送らないとフェーズが進まない）
+                  after = '?n';
+                }
                 return;
               }
               final answer = local.read(reply);
@@ -1396,66 +1440,58 @@ class _BattlePageState extends State<BattlePage>
       !_status.resultPhase &&
       _status.actors.any((a) => a.mine && _status.actionable.contains(a.name));
 
-  /// 戦闘の結果のところで、下の欄にそのまま出すボタン（次へ進む・終了など。窓は開かない）。
-  /// 結果の画面の中に同じものがあれば出さない。選んだり書いたりする案内なら空（窓で答えてもらう）。
+  /// 戦闘の結果の囲みの中に出すボタン（次へ進む・終了など。窓は開かない）。
+  /// 選んだり書いたりする案内なら空（窓で答えてもらう）。
   List<BattlePromptButton> get _resultButtons {
     if (!_status.inCombat || !_status.resultPhase) return const [];
     final bot = _wiped ? null : _botPrompt;
     if (bot != null && (bot.choices.isNotEmpty || bot.asksInput)) {
       return const [];
     }
-    return [
-      for (final b in (bot ?? _idleOperation()).buttons)
-        if (b.command != _fileGainsCommand) b,
-    ];
+    return (bot ?? _idleOperation()).buttons;
   }
 
-  /// 参加者を集めているあいだの操作を、下の欄のボタンで行うか（選んだり書いたりする案内なら、窓で答えてもらう）。
-  bool get _gathersInFooter {
+  /// 参加者を集めているあいだの操作を、戦場の中のボタンで行うか（選んだり書いたりする案内なら、窓で答えてもらう）。
+  bool get _gathersInField {
     final bot = _botPrompt;
     return _status.gathering &&
         !(bot != null && (bot.choices.isNotEmpty || bot.asksInput));
   }
 
-  /// 下の欄（戦闘の中）：「操作」（案内があれば選択待ちを示す）と、下のすみの小さな操作。
-  /// 高さは案内の有無で変わらない（戦場の並びを動かさない）。
-  List<Widget> _footerChildren() {
-    final pending = _settled && _botPrompt != null;
+  /// 結果の囲みの中のボタン（次へ進む・戦闘を終える・全滅ロールを行う）。
+  List<Widget> _resultActions() {
     final processing = _processing;
-    final result = _settled ? _resultButtons : const <BattlePromptButton>[];
     // ほかの人（進行役）が押すのを待っているあいだは、押せない
     //（全滅ロールは、参加している人ならだれでも行える）
     final waits = !_wiped && _botPrompt?.forMe == false;
     return [
-      if (result.isNotEmpty) ...[
-        for (final b in result) ...[
-          BattlePillButton(
-            label: processing ? '処理中…' : b.label,
-            style: b.style,
-            onTap:
-                processing || waits || filingGains || localPrompt != null
-                ? null
-                : () => _answer(b.command),
-          ),
-          const SizedBox(height: 4),
-        ],
-      ] else if (_gathersInFooter) ...[
-        // 「操作」の窓にも同じボタンがあるので、並べて出さない
-        BattleGatherButtons(
-          busy: processing,
-          onJoin: _status.canJoin ? () => _run('?add party') : null,
-          onStart: _status.isHost && !_status.canJoin
-              ? () => _run('?battle start')
-              : null,
-        ),
-        const SizedBox(height: 4),
-      ] else if (_status.inCombat) ...[
+      for (final b in _resultButtons)
         BattlePillButton(
-          label: processing ? '処理中…' : (pending ? '操作する（選択待ち）' : '操作'),
-          style: pending && !processing ? 'primary' : 'secondary',
-          // 演出を見せ終えるまでは開かない（全滅ロールなど、まだ見せていない結果の操作を先に出さない）。
-          // 重症ロールの結果の窓も、閉じるまで待つ
-          onTap: processing || !_settled ? null : _openOperations,
+          label: processing
+              ? '処理中…'
+              : waits
+              ? '進行役の操作を待っています'
+              : b.label,
+          style: b.style,
+          onTap: processing || waits || filingGains || localPrompt != null
+              ? null
+              : () => _answer(b.command),
+        ),
+    ];
+  }
+
+  /// 下の欄：スキルやアイテムの宣言だけに使うボタンと、下のすみの小さな操作。
+  /// 高さは状況で変わらない（戦場の並びを動かさない）。
+  List<Widget> _footerChildren() {
+    final processing = _processing;
+    final ready = _settled && !processing && _declares;
+    return [
+      if (_status.inCombat || widget.embedded) ...[
+        BattlePillButton(
+          label: processing ? '処理中…' : 'スキル・アイテムを宣言',
+          style: ready ? 'primary' : 'secondary',
+          // 演出を見せ終えるまでは開かない。重症ロールの結果の窓も、閉じるまで待つ
+          onTap: ready ? _openDeclaration : null,
         ),
         const SizedBox(height: 4),
       ],
@@ -1464,15 +1500,62 @@ class _BattlePageState extends State<BattlePage>
     ];
   }
 
-  /// 下のすみの小さな操作：「ログ」（補助）と、代表者の「降参」（目立たない文字）。
+  /// 下のすみの小さな操作：「ログ」（補助）、止まったときの「処理を再開」と、代表者の「降参」（目立たない文字）。
   Widget _utilityRow({required bool enabled}) {
     return Row(
       children: [
         BattleLogButton(onTap: enabled ? _openLog : null),
         const Spacer(),
+        // 止まった戦闘を進め直す（Bot が案内を出し直し、自動の処理をもう一度試す）
+        if (_stuck && _settled)
+          TextButton(
+            onPressed: enabled ? () => _run('?battle status') : null,
+            child: const Text('処理を再開', style: TextStyle(fontSize: 12)),
+          ),
         if (_status.canSurrender)
           BattleSurrender(onTap: enabled ? _surrender : null),
       ],
+    );
+  }
+
+  /// 戦闘を閉じたあと・遭遇せずに終わったあとに、戦場の中に出すもの（記録・進行ロール・探索の結果）。無ければ null。
+  Widget? _endedScene() {
+    final label = widget.embedded ? '冒険に戻る' : '閉じる';
+    if (_report case final report?) {
+      return BattleReportScene(
+        area: _area,
+        title: report.title,
+        text: report.text,
+        label: label,
+        onClose: () => setState(() => _report = null),
+      );
+    }
+    final local = widget.run;
+    if (local == null && !_status.finished) return null;
+    final close = _processing || filingGains || localPrompt != null
+        ? null
+        : local != null
+        ? widget.onFinished
+        : () => _send('?battle close');
+    final run = local ?? _status.run;
+    if (run == null) {
+      return BattleReportScene(
+        area: _area,
+        title: '探索の結果',
+        text: _status.lastRun,
+        label: label,
+        onClose: close,
+      );
+    }
+    return BattleRunScene(
+      key: ValueKey('${run.area}|${run.from}|${[for (final r in run.rolls) r.die]}'),
+      run: run,
+      closeLabel: label,
+      pending: _gains,
+      filed: _filed,
+      fileLater: _filesLater,
+      onFile: _processing || filingGains ? null : _openGains,
+      onClose: close,
     );
   }
 
@@ -1483,26 +1566,20 @@ class _BattlePageState extends State<BattlePage>
         _error == null && inCombat && _status.resultPhase && _settled;
 
     Widget body;
-    if (_error != null) {
+    final ended = !inCombat && _error == null ? _endedScene() : null;
+    if (ended != null) {
+      body = ended;
+    } else if (_error != null) {
       body = Center(
         child: Text(_error!, style: TextStyle(color: AppColors.ink)),
       );
     } else if (!inCombat && widget.embedded) {
-      // 冒険の画面の中：戦闘が終わったら冒険の画面に戻す。探索が終わった結果だけが残っていれば、閉じるボタンを出す
-      body = _status.finished
-          ? _FinishedRunCard(
-              lastRun: _status.lastRun,
-              onClose: _processing ? null : () => _send('?battle close'),
-            )
-          : const Center(child: CircularProgressIndicator());
+      // 冒険の画面の中：戦闘が終わったら冒険の画面に戻す
+      body = const Center(child: CircularProgressIndicator());
       _finishIfDone();
     } else if (!inCombat) {
       body = BattleStartCard(
         onStart: _startArea,
-        lastRun: _status.finished ? _status.lastRun : null,
-        onClose: _status.finished && !_processing
-            ? () => _send('?battle close')
-            : null,
       );
     } else if (!_status.started && !_status.gathering) {
       body = BattleBetweenCard(
@@ -1524,9 +1601,28 @@ class _BattlePageState extends State<BattlePage>
               BattleCutInKind.ending => true,
               _ => false,
             },
-        // 参加者を集めるところも、戦場の中で行う
+        hidden: _playedCutIn?.kind == BattleCutInKind.progress,
+        // 参加者を集めるところも、戦場の中で行う（場所は先に取っておき、進行を見せ終えてから浮かべる）
         board: _status.gathering && _status.rolls.length > 1
-            ? BattleGatherBoard(rolls: _status.rolls)
+            ? _Reveal(
+                shown: _settled,
+                child: BattleGatherBoard(
+                  rolls: _status.rolls,
+                  records: _status.records,
+                ),
+              )
+            : null,
+        actions: _gathersInField
+            ? _Reveal(
+                shown: _settled,
+                child: BattleGatherButtons(
+                  busy: _processing,
+                  onJoin: _status.canJoin ? () => _run('?add party') : null,
+                  onStart: _status.isHost && !_status.canJoin
+                      ? () => _run('?battle start')
+                      : null,
+                ),
+              )
             : null,
         floats: _floats,
         callouts: _callouts,
@@ -1546,27 +1642,24 @@ class _BattlePageState extends State<BattlePage>
       fit: StackFit.expand,
       children: [
         body,
-        if (_cutIn case final shown? when inCombat && _status.started)
+        if (_cutIn case final shown?
+            when inCombat && (_status.started || _status.gathering))
           BattleCutInLayer(
             key: ValueKey(shown.id),
             cutIn: shown.cutIn!,
           ),
-        // 戦闘が終わったら、戦場の上にリザルトを出す（次へ進むなどの操作は、下の欄のボタンで行う）
+        // 戦闘が終わったら、戦場の上にリザルトと、次の操作を出す
         if (showsResult)
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(14),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: _Appear(
-                  child: BattleResultCard(
-                    result: _status.result,
-                    pending: _status.gains,
-                    notes: _status.resultNotes,
-                    onFile: _processing || filingGains ? null : _openGains,
-                  ),
-                ),
-              ),
+          BattleStageCard(
+            framed: false,
+            child: BattleResultCard(
+              result: _status.result,
+              pending: _status.gains,
+              filed: _filed,
+              fileLater: _filesLater,
+              notes: _status.resultNotes,
+              onFile: _processing || filingGains ? null : _openGains,
+              actions: _resultActions(),
             ),
           ),
         if (_injuries.isNotEmpty)
@@ -1588,6 +1681,23 @@ class _BattlePageState extends State<BattlePage>
           Expanded(child: body),
         ],
       );
+    } else if (ended != null) {
+      // 戦闘を閉じたあとも、上の帯の場所を空けない（戦場の大きさを変えない）
+      final run = widget.run ?? _status.run;
+      body = Column(
+        children: [
+          BattlePhaseBar(
+            status: BattleStatus(
+              inCombat: true,
+              started: true,
+              phaseName: _report != null || run == null ? '結果' : '進行ロール',
+            ),
+            busy: _processing,
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: body),
+        ],
+      );
     }
 
     return GardenPage(
@@ -1603,60 +1713,25 @@ class _BattlePageState extends State<BattlePage>
   }
 }
 
-/// 冒険の画面の中で、探索が終わった結果だけが残っているとき（閉じると冒険の画面に戻る）。
-class _FinishedRunCard extends StatelessWidget {
-  const _FinishedRunCard({required this.lastRun, required this.onClose});
+/// 場所は取ったまま、[shown] になったらふわりと現れる（それまでは押せない）。
+class _Reveal extends StatelessWidget {
+  const _Reveal({required this.shown, required this.child});
 
-  final String lastRun;
-  final VoidCallback? onClose;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 420),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: descriptionCard(),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            lastRun.isEmpty ? '探索は終わりました。' : '探索は終わりました。\n$lastRun',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
-          ),
-          const SizedBox(height: 12),
-          BattlePillButton(
-            label: '探索の結果を閉じる',
-            style: 'secondary',
-            onTap: onClose,
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// 下からふわりと現れる。
-class _Appear extends StatelessWidget {
-  const _Appear({required this.child});
-
+  final bool shown;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: const Duration(milliseconds: 420),
-    curve: Curves.easeOutCubic,
-    builder: (_, t, child) => Opacity(
-      opacity: t,
-      child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !shown,
+    child: AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: const Duration(milliseconds: 360),
+      child: child,
     ),
-    child: child,
   );
 }
 
-/// 下の欄。高さを変えないように、中身は「操作」と「ログ」の行だけにする。
+/// 下の欄。高さを変えないように、中身は宣言のボタンと「ログ」の行だけにする。
 class _BattleFooter extends StatelessWidget {
   const _BattleFooter({required this.children});
 
