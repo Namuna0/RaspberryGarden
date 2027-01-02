@@ -155,7 +155,7 @@ void main() {
 
   testWidgets('始めても、キャラクターは消えず、場所も変わらない', (tester) async {
     final server = _Server(_gathering());
-    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3);
+    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3, more: true);
     await tester.pumpWidget(MaterialApp(home: BattlePage(session: server.session, embedded: true)));
     await tester.pumpAndSettle(_frame);
     server.answer = (_) {
@@ -197,7 +197,7 @@ void main() {
         },
     };
     final server = _Server(turn(true, 1));
-    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3);
+    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3, more: true);
     await tester.pumpWidget(MaterialApp(home: BattlePage(session: server.session, embedded: true)));
     Future<void> wait() async {
       for (var i = 0; i < 120; i++) {
@@ -223,7 +223,7 @@ void main() {
 
   testWidgets('次の戦闘までの進行も、戦闘開始の前に1回ずつ見せる', (tester) async {
     final server = _Server(_fighting(3));
-    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3);
+    server.session.seenProgress = (table: 'テスト平原|10,11,12,13,14', step: 3, more: true);
     await tester.pumpWidget(MaterialApp(home: BattlePage(session: server.session, embedded: true)));
     await tester.pump(_frame);
     expect(_cutIn(tester), isNull);
@@ -244,6 +244,33 @@ void main() {
     }
     expect(kinds.take(2), [BattleCutInKind.progress, BattleCutInKind.opening]);
     expect(steps, {'4', '5'});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('次の戦闘を待つあいだに戦闘中でない返事が混ざっても、進行ロールを1回目から見せ直さない', (tester) async {
+    final server = _Server(_fighting(3));
+    await tester.pumpWidget(MaterialApp(home: BattlePage(session: server.session)));
+    await tester.pump(_frame);
+    Future<Set<String>> watch(int frames) async {
+      final steps = <String>{};
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(_frame);
+        for (var n = 1; n <= 5; n++) {
+          if (find.text('進行 $n/5').evaluate().isNotEmpty) steps.add('$n');
+        }
+      }
+      return steps;
+    }
+
+    server.status = {'inCombat': false, 'lastEventSeq': 1};
+    expect(await watch(60), isEmpty);
+    server.status = _fighting(5, seq: 9, events: [_phase(8, 'Encounter'), _phase(9, 'Start')]);
+    expect(await watch(400), {'4', '5'});
+
+    // 最後の遭遇まで見せたあとなら、次の進行ロールのために忘れる
+    server.status = {'inCombat': false, 'lastEventSeq': 9};
+    await watch(60);
+    expect(server.session.seenProgress, isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

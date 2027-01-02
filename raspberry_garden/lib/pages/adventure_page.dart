@@ -162,7 +162,7 @@ class _AdventurePageState extends State<AdventurePage>
   /// 隠れている画面と、演出を減らす設定では、すぐに入れ替える。
   bool get _still => !widget.active || MediaQuery.disableAnimationsOf(context);
 
-  /// この画面の中で戦闘を出す（花びらと魔法陣を見せながら、戦場に入れ替える）。
+  /// この画面の中で戦闘を出す（花の輪と魔法陣を見せながら、戦場に入れ替える）。
   /// [show] は、冒険の画面に出す中身の切り替え（消えてから行う。先に替えると、消える前に画面が動いて見える）。
   void _openBattle([VoidCallback? show]) {
     if (_inBattle || _passage.running) return;

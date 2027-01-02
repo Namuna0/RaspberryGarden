@@ -34,7 +34,8 @@ class AppSession {
   int closedInjurySeq = 0;
 
   /// 戦闘の画面で、どの進行ロールの何回目までを見せたか（画面を開き直しても、同じところをもう一度は見せない）。
-  ({String table, int step})? seenProgress;
+  /// more は、そのあとの回にも遭遇が残っているか（戦闘の合間に忘れないため）。
+  ({String table, int step, bool more})? seenProgress;
 
   /// もう見せた（または、冒険の画面を開く前からあった）宣言の結果の番号。新しい結果が届いたら、冒険の画面が窓で見せる。
   /// ほかの画面（活動の放棄）で見せた結果も、ここに書いて、もう一度は出さない。

@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
-import '../widgets/garden_magic.dart';
-import '../widgets/garden_ornament.dart';
+import '../widgets/garden_wreath.dart';
 import 'page_fade.dart';
 
 /// 冒険の画面の中で、エリアを移ったとき・町と戦闘を入れ替えるときの演出の進み。
@@ -18,7 +15,7 @@ class GardenPassage {
 
   final AnimationController clock;
 
-  /// 花びらを流す時計。次の画面を待つあいだも、花が止まって見えないように、[clock] とは別に進める。
+  /// 花の輪を回す時計。次の画面を待つあいだも、花が止まって見えないように、[clock] とは別に進める。
   final AnimationController _wind;
   static const _windLength = Duration(seconds: 8);
 
@@ -47,7 +44,7 @@ class GardenPassage {
   bool _running = false;
   bool get running => _running;
 
-  /// 花びらを添えない、静かな入れ替えか（エリアの移動）。
+  /// 花を添えない、静かな入れ替えか（エリアの移動）。
   bool get calm => _calm;
   bool _calm = false;
 
@@ -104,7 +101,7 @@ class GardenPassageScope extends InheritedWidget {
       passage != oldWidget.passage;
 }
 
-/// 入れ替えの演出の絵：ページの切り替えと同じ魔法陣と、戦闘との行き来で添える花びら。
+/// 入れ替えの演出の絵：ページの切り替えと同じ魔法陣と、戦闘との行き来で添える花。
 /// 進んでいないあいだは、何も置かない。
 class GardenPassageArt extends StatelessWidget {
   const GardenPassageArt(this.passage, {super.key});
@@ -127,7 +124,13 @@ class GardenPassageArt extends StatelessWidget {
               emblem!,
               if (!passage.calm)
                 RepaintBoundary(
-                  child: CustomPaint(painter: _PassagePainter(passage)),
+                  child: CustomPaint(
+                    painter: GardenWreathPainter(
+                      progress: () => passage.clock.value,
+                      seconds: () => passage.seconds,
+                      repaint: Listenable.merge([passage.clock, passage._wind]),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -135,61 +138,4 @@ class GardenPassageArt extends StatelessWidget {
       );
     },
   );
-}
-
-/// 画面いっぱいを、風に乗って斜めに舞い上がる花びらと小さな花。
-/// 背景が淡い桃色なので、濃いめの色をまぜて、1枚ずつはっきり見えるようにする。
-class _PassagePainter extends CustomPainter {
-  _PassagePainter(this.passage)
-    : super(repaint: Listenable.merge([passage.clock, passage._wind]));
-
-  final GardenPassage passage;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = passage.clock.value, s = passage.seconds;
-    // 出だしと終わりだけで濃さを変え、あいだはずっとはっきり見せる
-    final fade =
-        Curves.easeOut.transform((t / .3).clamp(0.0, 1.0)) *
-        Curves.easeIn.transform(((2 - t) / .55).clamp(0.0, 1.0));
-    // 広い画面では、まばらにならないように数を増やす
-    final count = (size.width * size.height / 3800).round().clamp(80, 180);
-    final colors = [
-      AppColors.raspberryLight,
-      AppColors.raspberry,
-      Color.lerp(AppColors.raspberryLight, AppColors.blush, .5)!,
-    ];
-    for (var i = 0; i < count; i++) {
-      final a = i * .618034 % 1, b = i * .754878 % 1, c = i * .569840 % 1;
-      final depth = .45 + .55 * c;
-      // 左下から右上へ。手前（大きいもの）ほど速い。はみ出したら反対側から入り直す
-      final x = (a + s * .34 * depth) % 1.2 - .1;
-      final y = 1.1 - (b + s * .26 * depth) % 1.2;
-      final sway = math.sin(s * 2.2 + i * 1.7) * 16 * depth;
-      final at = Offset(x * size.width + sway, y * size.height + sway * .6);
-      if (i % 7 == 3) {
-        // 花は、濃さの代わりに大きさで現れて消える
-        canvas
-          ..save()
-          ..translate(at.dx, at.dy)
-          ..rotate(s * 1.1 + i);
-        paintGardenFlower(canvas, Offset.zero, (9 + 9 * c) * fade);
-        canvas.restore();
-        continue;
-      }
-      final roll = i * 1.9 + s * (2.2 + 1.6 * b);
-      paintGardenPetal(
-        canvas,
-        at,
-        9 + 13 * c,
-        i * 2.399 + s * (.9 + b),
-        roll,
-        colors[i % colors.length],
-        fade * (.65 + .35 * c),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PassagePainter old) => old.passage != passage;
 }

@@ -579,14 +579,22 @@ class _BattlePageState extends State<BattlePage>
     final session = widget.session;
     final now = status.rolls.where((r) => r.now).firstOrNull;
     if (now == null) {
-      if (!status.inCombat) session.seenProgress = null;
+      // 進行ロールの途中なら、次の戦闘を待つあいだ（戦闘中でない返事が混ざることがある）も覚えておく。
+      // 忘れると、次の戦闘の前に、また1回目から見せてしまう
+      if (!status.inCombat && !(session.seenProgress?.more ?? false)) {
+        session.seenProgress = null;
+      }
       return null;
     }
     final table =
         '${status.area}|${[for (final r in status.rolls) r.die].join(',')}';
     final seen = session.seenProgress;
     final from = seen?.table == table ? seen!.step : 0;
-    session.seenProgress = (table: table, step: now.step);
+    session.seenProgress = (
+      table: table,
+      step: now.step,
+      more: status.rolls.any((r) => r.encounter && r.step > now.step),
+    );
     final steps = [
       for (final r in status.rolls)
         if (r.step > from && r.step <= now.step) r,
