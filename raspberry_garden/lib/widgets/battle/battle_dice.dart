@@ -169,7 +169,8 @@ class BattleRollingDamage extends StatelessWidget {
         return Opacity(
           opacity: fade,
           child: Transform.translate(
-            offset: Offset(0, -36 * rise),
+            // ダイスに重ならないところまで浮かべる
+            offset: Offset(0, -22 * rise),
             child: Transform.scale(
               scale: scale,
               child: Stack(

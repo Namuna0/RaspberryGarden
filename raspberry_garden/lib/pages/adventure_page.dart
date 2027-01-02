@@ -147,6 +147,9 @@ class _AdventurePageState extends State<AdventurePage>
   /// この画面の中で戦闘を出しているか（冒険の宣言から始まった戦闘。バトルの画面には移らない）。
   bool _inBattle = false;
 
+  /// 戦闘の画面へ入れ替わる途中で、まだ帳に隠れきっていないか。
+  bool _entering = false;
+
   /// 遭遇せずに終わった進行ロール（戦闘の画面の中で、1回ずつ見せて結果を出す）。
   BattleRun? _run;
 
@@ -159,21 +162,30 @@ class _AdventurePageState extends State<AdventurePage>
   /// 隠れている画面と、演出を減らす設定では、すぐに入れ替える。
   bool get _still => !widget.active || MediaQuery.disableAnimationsOf(context);
 
-  /// この画面の中で戦闘を出す（花びらを連れた光で包んで、戦場に入れ替える）。
-  void _openBattle() {
+  /// この画面の中で戦闘を出す（レースの帳で包んで、戦場に入れ替える）。
+  /// [show] は、冒険の画面に出す中身の切り替え（帳に隠れてから行う。先に替えると、閉じる前に画面が動いて見える）。
+  void _openBattle([VoidCallback? show]) {
     if (_inBattle || _passage.running) return;
     closePromptSheet();
+    _entering = true;
     final ready = _battleReady = Completer<void>();
     unawaited(
       _pass(() {
-        if (mounted) setState(() => _inBattle = true);
-      }, ready.future),
+        _entering = false;
+        if (!mounted) return;
+        show?.call();
+        setState(() => _inBattle = true);
+      }, ready.future, PassageKind.battle),
     );
   }
 
   /// 入れ替えの演出を見せる。演出のあいだに届いた案内や入手の窓は、終わってから出す（演出に重ねない）。
-  Future<void> _pass(VoidCallback turn, Future<void> ready) async {
-    await _passage.run(turn, ready: ready, still: _still);
+  Future<void> _pass(
+    VoidCallback turn,
+    Future<void> ready,
+    PassageKind kind,
+  ) async {
+    await _passage.run(turn, ready: ready, still: _still, kind: kind);
     if (mounted && !_inBattle) _offerNews();
   }
 
@@ -213,7 +225,7 @@ class _AdventurePageState extends State<AdventurePage>
       turn();
       return;
     }
-    unawaited(_pass(turn, ready.future));
+    unawaited(_pass(turn, ready.future, PassageKind.home));
   }
 
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
@@ -289,14 +301,19 @@ class _AdventurePageState extends State<AdventurePage>
         if (moved) _loadChoices().whenComplete(ready.complete);
       }
 
+      // 戦闘が始まったら（進行で遭遇したときなど）、画面を移らずに、この画面の中で戦闘を出す
+      final starts = status.battle && !wasBattle && widget.active && !_inBattle;
+      if (starts && !_entering && !_passage.running) _openBattle(show);
+
       // エリアを移ったときは、ページの切り替えと同じように、魔法陣を見せながら次のエリアに替える
-      if (moved && !status.battle && !_inBattle && !_passage.running) {
+      if (starts) {
+        // 中身は、帳に隠れてから替える
+      } else if (moved && !status.battle && !_inBattle && !_passage.running) {
         closePromptSheet();
         await _passage.run(
           show,
           ready: ready.future,
           still: _still,
-          calm: true,
         );
         if (!mounted) return;
       } else {
@@ -315,11 +332,7 @@ class _AdventurePageState extends State<AdventurePage>
       if (_answeredKey != null && status.prompt?.key != _answeredKey) {
         _answeredKey = null;
       }
-      // 戦闘が始まったら（進行で遭遇したときなど）、画面を移らずに、この画面の中で戦闘を出す
-      if (status.battle && !wasBattle && widget.active) {
-        _openBattle();
-        return;
-      }
+      if (starts) return;
       _offerNews();
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
@@ -344,7 +357,11 @@ class _AdventurePageState extends State<AdventurePage>
   /// 今宣言できることを読む（チャンネルには何も出さない）。
   Future<void> _loadChoices() async {
     final status = _status;
-    if (_loadingChoices || status == null || status.battle || _needsLogin) {
+    if (_loadingChoices ||
+        _entering ||
+        status == null ||
+        status.battle ||
+        _needsLogin) {
       return;
     }
     _loadingChoices = true;
@@ -823,7 +840,7 @@ class _AdventurePageState extends State<AdventurePage>
       if (done != null) results.add(done.result);
       // 2回目からは確認を出さずに、同じ入力で続けて宣言する
       for (var i = 2; done != null && i <= times && mounted; i++) {
-        if (_status?.battle ?? false) break;
+        if (_entering || (_status?.battle ?? false)) break;
         if (_declarationOf(label) == null) {
           stopped = '$i回目：${_choices?.unavailable[label] ?? 'もう宣言できません。'}';
           break;
@@ -849,7 +866,9 @@ class _AdventurePageState extends State<AdventurePage>
     _cancelled = false;
     // 進行ロールの結果は、戦闘の画面の中で見せる（遭遇したら戦闘、しなければ1回ずつの進行）。窓は出さない
     if (done?.run case final run?) {
-      if (!(_status?.battle ?? false) && !run.steps.any((r) => r.encounter)) {
+      if (!_entering &&
+          !(_status?.battle ?? false) &&
+          !run.steps.any((r) => r.encounter)) {
         _run = run;
         _openBattle();
       }
@@ -1914,7 +1933,7 @@ class _AdventurePageState extends State<AdventurePage>
           // 戦闘・宣言の途中など、今の状態の知らせ
           if (status.battle) ...[
             const SizedBox(height: AreaCard.gap),
-            _BattleBanner(onOpen: _openBattle),
+            _BattleBanner(onOpen: () => _openBattle()),
           ] else if (status.hasMenu && prompt!.forMe) ...[
             // Discord で ?dec を使ったときの一覧
             const SizedBox(height: AreaCard.gap),

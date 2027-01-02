@@ -23,8 +23,10 @@ const _sky = Color(0xFF5E9BD1);
 const _gold = Color(0xFFFFE5C5);
 const _damage = Color(0xFFC8254F);
 
-/// 味方の HP のゲージ。スキンに関わらず同じ赤にする（黒のスキンでアクセント色にすると、バーが黒く沈むため）。
-const _hpAlly = Color(0xFFE2557F);
+/// HP のゲージ。スキンに関わらず同じ色にする（黒のスキンでアクセント色にすると、バーが黒く沈むため）。
+/// エネミーは、空の部分（淡い桃色）と見分けられるように、はっきりした赤紫にする。
+const _hpAlly = Color(0xFFF0709A);
+const _hpEnemy = Color(0xFFDB79D2);
 const _heal = Color(0xFF2E9C73);
 // 攻撃を受けたときの衝撃。〈物理〉は赤、〈魔法〉は青。
 const _impactPhysical = Color(0xFFE5303A);
@@ -48,6 +50,9 @@ class BattleUnit extends StatelessWidget {
 
   /// 《接近》状態のとき、アイコンが前へ出る幅。ふだんは、この分だけ後ろに下がっている。
   static const double stepForward = 16;
+
+  /// アイコンの頭の上に空ける高さ。スキル名とダイスを、アイコンに重ねずに出すため。
+  static const double _headroom = 38;
 
   /// 長押ししたとき（ステータスの窓を開く）。
   final VoidCallback? onLongPress;
@@ -125,7 +130,7 @@ class BattleUnit extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 88,
+              height: _headroom + 88,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.bottomCenter,
@@ -256,7 +261,7 @@ class BattleUnit extends StatelessWidget {
                   for (final f in floats)
                     Positioned(
                       key: ValueKey('floatAt${f.id}'),
-                      top: 18,
+                      top: _headroom + 32,
                       left: 0,
                       right: 0,
                       child: Center(
@@ -294,7 +299,7 @@ class BattleUnit extends StatelessWidget {
                   for (final c in received.where((c) => c.cue!.label.isNotEmpty))
                     Positioned(
                       key: ValueKey('stateAt${c.id}'),
-                      top: 34,
+                      top: _headroom + 34,
                       left: -20,
                       right: -20,
                       child: Center(
@@ -312,7 +317,7 @@ class BattleUnit extends StatelessWidget {
                     Positioned(
                       // 前の数字が消えても、作り直して転がり直さないよう、外側に鍵を付ける
                       key: ValueKey('damageAt${c.id}'),
-                      top: 18,
+                      top: _headroom + 32,
                       left: 0,
                       right: 0,
                       child: Center(
@@ -661,7 +666,6 @@ class _CalloutPill extends StatelessWidget {
   }
 }
 
-/// 消費の文字の色（SP・MP などのゲージの色を、文字として読める濃さにする）。
 /// 資源のゲージを2列に並べる。並びは HP・SAN ／ SP・MP（Bot の返す順には頼らない）。
 /// 1つだけのとき（エネミーの HP）は左に寄せる。
 class _Gauges extends StatelessWidget {
@@ -697,21 +701,24 @@ class _Gauges extends StatelessWidget {
   }
 
   Widget _gauge(BattleResource resource) =>
-      _Gauge(resource: resource, color: colorOf(resource.name, enemy));
+      _Gauge(
+        resource: resource,
+        color: colorOf(resource.name, enemy),
+        trail: trailOf(resource.name, enemy),
+        enemy: enemy,
+      );
 
-  /// 減った分の影の色：棒と同じ色合いのまま、鮮やかに濃くしたもの（灰色や茶色に濁らせない）。
-  static Color trailOf(Color color) {
-    final hsl = HSLColor.fromColor(color);
-    // 橙は暗くすると茶色にくすむので、明るいまま濃くする
-    final orange = hsl.hue > 12 && hsl.hue < 60;
-    return hsl
-        .withSaturation(.97)
-        .withLightness(orange ? .5 : .42)
-        .toColor();
-  }
+  /// 減った分の影の色：ゲージと同じ色を淡くしたもの（濃い色や濁った色にせず、ふわりと残って消えるように見せる）。
+  static Color trailOf(String name, bool enemy) => switch (name) {
+    'HP' => enemy ? const Color(0xFFF2B0E9) : const Color(0xFFFFA9C3),
+    'SP' => const Color(0xFFFFCDAA),
+    'SAN' => const Color(0xFFA3C8EC),
+    'MP' => const Color(0xFFD5BAF0),
+    _ => AppColors.raspberryLight,
+  };
 
   static Color colorOf(String name, bool enemy) => switch (name) {
-    'HP' => enemy ? _plum : _hpAlly,
+    'HP' => enemy ? _hpEnemy : _hpAlly,
     'SP' => _amber,
     'SAN' => _sky,
     'MP' => _lavender,
@@ -725,10 +732,19 @@ class _Gauges extends StatelessWidget {
 /// 減ったときは、減った分を鮮やかな濃い色で残してから、あとを追って縮める。
 /// 増えたときは、増える分を明るい色で先に伸ばしてから、あとを追って満たす。
 class _Gauge extends StatefulWidget {
-  const _Gauge({required this.resource, required this.color});
+  const _Gauge({
+    required this.resource,
+    required this.color,
+    required this.trail,
+    required this.enemy,
+  });
 
   final BattleResource resource;
   final Color color;
+
+  /// 減った分に残す影の色。
+  final Color trail;
+  final bool enemy;
 
   static const double height = 12;
 
@@ -740,14 +756,23 @@ class _GaugeState extends State<_Gauge> {
   /// 直前の変化が、増えた（回復した）ものか。
   bool _gained = false;
 
-  static double _ratioOf(BattleResource r) =>
-      r.max <= 0 ? 0.0 : (r.value / r.max).clamp(0.0, 1.0).toDouble();
+  /// 何体目か。同じ名前の次のエネミーが出てきたら進める（前の戦闘で倒れた空のゲージを引き継がない）。
+  int _life = 0;
+
+  /// 満ちている割合。最大値がまだ分からないときは、残っていれば満タンとして出す。
+  static double _ratioOf(BattleResource r) => r.max <= 0
+      ? (r.value > 0 ? 1.0 : 0.0)
+      : (r.value / r.max).clamp(0.0, 1.0).toDouble();
 
   @override
   void didUpdateWidget(_Gauge old) {
     super.didUpdateWidget(old);
     final before = _ratioOf(old.resource), now = _ratioOf(widget.resource);
     if (before != now) _gained = now > before;
+    if (widget.enemy && before <= 0 && now >= 1) {
+      _life++;
+      _gained = false;
+    }
   }
 
   /// 先に動く棒と、あとを追う棒の動き方。
@@ -781,21 +806,23 @@ class _GaugeState extends State<_Gauge> {
       child: SizedBox(
         height: _Gauge.height,
         child: Stack(
+          key: ValueKey(_life),
           fit: StackFit.expand,
           children: [
-            ColoredBox(color: AppColors.blush.withValues(alpha: 0.9)),
-            // 後ろの棒は、減った分の影（濃い色）か、これから満ちる分（明るい色）
+            // 空の部分は白に近くして、満ちている色とはっきり分ける
+            ColoredBox(color: Color.lerp(Colors.white, AppColors.blush, .45)!),
+            // 後ろの棒は、減った分の影（淡い色）か、これから満ちる分（明るい色）
             _bar(
               ratio,
               _gained
                   ? const Color(0xFFFFE27A)
-                  : _Gauges.trailOf(color),
+                  : widget.trail,
               _gained ? _lead : _follow,
               _gained ? Curves.easeOutCubic : _followCurve,
             ),
             _bar(
               ratio,
-              Color.lerp(AppColors.blush, color, .85)!,
+              color,
               _gained ? _follow : _lead,
               _gained ? _followCurve : Curves.easeOutCubic,
             ),
@@ -915,7 +942,8 @@ class _FloatText extends StatelessWidget {
         return Opacity(
           opacity: fade,
           child: Transform.translate(
-            offset: Offset(0, -40 * rise),
+            // ダイスに重ならないところまで浮かべる
+            offset: Offset(0, -22 * rise),
             child: Transform.scale(scale: scale, child: child),
           ),
         );

@@ -158,6 +158,8 @@ class BattleField extends StatelessWidget {
             duration: const Duration(milliseconds: 320),
             child: FittedBox(
               fit: BoxFit.scaleDown,
+              // 頭の上のダイスの分だけ背が高いので、並びを少し上に寄せる
+              alignment: const Alignment(0, -.3),
               child: SizedBox(
                 width: inner,
                 child: Column(

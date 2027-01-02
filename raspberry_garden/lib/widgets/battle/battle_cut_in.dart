@@ -32,6 +32,7 @@ class BattleCutIn {
     this.enemies = const [],
     this.rolls = const [],
     this.total = 0,
+    this.lead = 450,
     this.lines = const [],
     this.allyRoll,
     this.enemyRoll,
@@ -57,6 +58,9 @@ class BattleCutIn {
 
   /// 進行ロール：全部で何回か（[rolls] は、今回見せる分だけ）。
   final int total;
+
+  /// 進行ロール：初めの1回を出すまでの間（ミリ秒）。画面の切り替わりや、前の並びが消えるのと重ねない。
+  final int lead;
 
   /// 行動順ロール：両チームの平均。
   final double? allyRoll;
@@ -94,16 +98,13 @@ class BattleCutIn {
   static const walkRoll = 720.0;
   static const _walkTail = 260;
 
-  /// 初めの1回を出すまでの間（画面の切り替わりや、前の並びが消えるのと重ねない）。
-  static const _walkLead = 450;
-
   /// 進行ロール1回分を見せている長さ（起きたことがあれば、読めるように長くする）。
   static int walkTime(BattleProgressRoll r) =>
       1600 + (r.encounter ? 350 : 0) + math.min(r.notes.length, 4) * 450;
 
   /// 進行ロール：始まって [ms] ミリ秒のときに見せている回と、その回が始まってからの時間。
   (int index, double at) walkAt(double ms) {
-    var left = ms - _walkLead;
+    var left = ms - lead;
     for (final (i, r) in rolls.indexed) {
       if (left < walkTime(r) || i == rolls.length - 1) return (i, left);
       left -= walkTime(r);
@@ -115,28 +116,30 @@ class BattleCutIn {
   static BattleCutIn progress(
     List<BattleProgressRoll> rolls, {
     required int total,
+    int lead = 450,
   }) => BattleCutIn(
     kind: BattleCutInKind.progress,
     title: '進行ロール',
     phaseName: '進行ロール',
     rolls: rolls,
     total: total,
+    lead: lead,
   );
 
   /// 出している長さ。
   Duration get duration => switch (kind) {
     BattleCutInKind.progress => Duration(
-      milliseconds: rolls.fold(_walkLead + _walkTail, (sum, r) => sum + walkTime(r)),
+      milliseconds: rolls.fold(lead + _walkTail, (sum, r) => sum + walkTime(r)),
     ),
     BattleCutInKind.opening => Duration(
-      milliseconds: math.min(2700 + 220 * (rolls.length + lines.length), 4700),
+      milliseconds: math.min(2200 + 220 * (rolls.length + lines.length), 4400),
     ),
     BattleCutInKind.phase => const Duration(milliseconds: 1500),
     BattleCutInKind.initiative =>
       const Duration(milliseconds: 2800) + averageDelay,
     BattleCutInKind.turn => const Duration(milliseconds: 1600),
     BattleCutInKind.actor => const Duration(milliseconds: 1200),
-    BattleCutInKind.ending => const Duration(milliseconds: 3300),
+    BattleCutInKind.ending => const Duration(milliseconds: 2800),
   };
 
   /// 戦闘開始（エンカウントフェーズの前に出す）。
@@ -428,31 +431,15 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
                         _clock,
                         tone: tone,
                         seconds: _total / 1000,
-                        count: _grand ? 18 : 5,
+                        count: _grand ? 12 : 5,
                         glad: cutIn.subtitle != '敗北',
                       ),
                     ),
                   ),
-                if (_grand && !still)
-                  RepaintBoundary(
-                    child: CustomPaint(
-                      painter: BattleFanfarePainter(
-                        _clock,
-                        tone: tone,
-                        seconds: _total / 1000,
-                        glad: cutIn.subtitle != '敗北',
-                        // 戦闘終了は、見出しのあとの「勝利」に合わせてもう一度咲かせる
-                        second: cutIn.kind == BattleCutInKind.ending &&
-                                cutIn.subtitle == '勝利'
-                            ? .62
-                            : null,
-                      ),
-                    ),
-                  ),
-                if (_grand)
-                  for (final top in [true, false])
-                    for (final left in [true, false])
-                      _corner(left: left, top: top),
+                if (_grand) ...[
+                  _corner(left: true),
+                  _corner(left: false),
+                ],
                 place(
                   height,
                   Center(
@@ -484,27 +471,18 @@ class _BattleCutInLayerState extends State<BattleCutInLayer>
     );
   }
 
-  /// 四すみからのびる、木苺の枝。
-  Widget _corner({required bool left, required bool top}) => Align(
-    alignment: Alignment(left ? -1 : 1, top ? -1 : 1),
+  /// 上のすみから下がる、木苺の枝。
+  Widget _corner({required bool left}) => Align(
+    alignment: left ? Alignment.topLeft : Alignment.bottomRight,
     child: SlideTransition(
       position: _clock.drive(
         Tween(
-          begin: Offset(left ? -.5 : .5, top ? -.4 : .4),
+          begin: Offset(left ? -.4 : .4, left ? -.3 : .3),
           end: Offset.zero,
-        ).chain(
-          CurveTween(
-            curve: Interval(
-              left == top ? 0 : .06,
-              left == top ? .26 : .32,
-              curve: Curves.easeOutBack,
-            ),
-          ),
-        ),
+        ).chain(CurveTween(curve: const Interval(0, .3, curve: Curves.easeOut))),
       ),
-      child: Transform.flip(
-        flipX: !left,
-        flipY: !top,
+      child: Transform.rotate(
+        angle: left ? 0 : math.pi,
         child: const Padding(
           padding: EdgeInsets.all(4),
           child: Opacity(
@@ -631,69 +609,19 @@ class _Content extends StatelessWidget {
         );
 
   /// 飾りの文字の見出し。1文字ずつ、下からふわりと浮かぶ。
-  /// [grand] なら、大きいところから舞い降りて弾み、そろったあとに光がすべる（戦闘の始まりと終わり）。
-  Widget _title(
-    String text,
-    double size, {
-    double from = 120,
-    bool grand = false,
-  }) {
-    final glyphs = text.characters.toList();
-    final row = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, c) in glyphs.indexed)
-            grand
-                ? _land(_Glyph(c, size: size, color: tone.text), from + i * 95)
-                : _rise(
-                    _Glyph(c, size: size, color: tone.text),
-                    from + i * 45,
-                  ),
-        ],
-      ),
-    );
-    if (!grand || still) return row;
-    final start = from + glyphs.length * 95 + 300;
-    final shine = _part(start, start + 620, Curves.easeInOut);
-    return AnimatedBuilder(
-      animation: shine,
-      child: row,
-      builder: (_, child) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (box) {
-          // 文字の左の外から右の外へ、斜めの光を通す
-          final x = -1.6 + 3.2 * shine.value;
-          return LinearGradient(
-            begin: Alignment(x - .5, -.6),
-            end: Alignment(x + .5, .6),
-            colors: const [
-              Color(0x00FFFFFF),
-              Color(0xCCFFF6DC),
-              Color(0x00FFFFFF),
-            ],
-          ).createShader(box);
-        },
-        child: child,
-      ),
-    );
-  }
-
-  /// 大きいところから降りてきて、ふわりと弾んで止まる。
-  Widget _land(Widget child, double from) {
-    final shown = _part(from, from + 200);
-    final fall = _part(from, from + 460, Curves.easeOutBack);
-    return FadeTransition(
-      opacity: shown,
-      child: AnimatedBuilder(
-        animation: fall,
-        child: child,
-        builder: (_, child) =>
-            Transform.scale(scale: 1.9 - .9 * fall.value, child: child),
-      ),
-    );
-  }
+  Widget _title(String text, double size, {double from = 120}) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, c) in text.characters.indexed)
+          _rise(
+            _Glyph(c, size: size, color: tone.text),
+            from + i * 45,
+          ),
+      ],
+    ),
+  );
 
   Widget _rise(Widget child, double from) {
     final p = _part(from, from + 380, Curves.easeOutCubic);
@@ -736,16 +664,10 @@ class _Content extends StatelessWidget {
     BattleCutInKind.opening => _opening(),
     BattleCutInKind.ending => _framed([
       if (cutIn.subtitle.isEmpty)
-        _title(cutIn.title, 46, grand: true)
+        _title(cutIn.title, 42)
       else ...[
-        _title(cutIn.title, 25),
-        _title(
-          cutIn.subtitle,
-          70,
-          from: 520,
-          // 敗北は、弾ませずに静かに浮かべる
-          grand: cutIn.subtitle != '敗北',
-        ),
+        _title(cutIn.title, 23),
+        _title(cutIn.subtitle, 60, from: 420),
       ],
     ]),
     BattleCutInKind.initiative => _framed([
@@ -909,7 +831,7 @@ class _Content extends StatelessWidget {
         '${cutIn.enemies.take(6).join('、')}'
         '${cutIn.enemies.length > 6 ? ' ほか${cutIn.enemies.length - 6}体' : ''}';
     return _framed([
-      _title(cutIn.title, 50, grand: true),
+      _title(cutIn.title, 44),
       if (cutIn.subtitle.isNotEmpty)
         _rise(_text(cutIn.subtitle, 14, color: tone.text), 460),
       const SizedBox(height: 4),
@@ -1070,190 +992,6 @@ class _TrailPainter extends CustomPainter {
   @override
   bool shouldRepaint(_TrailPainter old) =>
       old.step != step || old.bloom != bloom || old.total != total;
-}
-
-/// 戦闘の始まりと終わりの華やぎ：まん中から光の筋が回り、光の輪が広がって、花びらと花が外へ舞い散る。
-/// 戦場は見えたままにする（光は薄く、白い面を重ねない）。[glad] でなければ、光の筋と花は出さず、輪だけを静かに広げる。
-class BattleFanfarePainter extends CustomPainter {
-  BattleFanfarePainter(
-    this.clock, {
-    required this.tone,
-    required this.seconds,
-    required this.glad,
-    this.second,
-  }) : super(repaint: clock);
-
-  final Animation<double> clock;
-  final GardenMagicTone tone;
-  final double seconds;
-  final bool glad;
-
-  /// もう一度花を咲かせる時刻（秒）。無ければ一度だけ。
-  final double? second;
-
-  static double _ease(double t) => Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = clock.value * seconds;
-    final center = size.center(Offset.zero);
-    final reach = size.longestSide * .62;
-    if (glad) _rays(canvas, center, reach, t);
-    for (final (i, start) in [.05, .3, .6, if (second case final s?) ...[s + .1, s + .35]].indexed) {
-      _ring(canvas, center, reach, (t - start) / (glad ? 1.3 : 2.1), i);
-    }
-    if (!glad) return;
-    _burst(canvas, center, size, t - .12, 26, 0);
-    if (second case final s?) _burst(canvas, center, size, t - s, 30, 50);
-    _wreath(canvas, center, math.min(size.shortestSide * .43, 168), t);
-  }
-
-  /// まん中から外へ薄れる、細い光の筋。明るい金色と花の色を交互に、太さと長さをばらつかせて、ゆっくり回す。
-  void _rays(Canvas canvas, Offset center, double reach, double t) {
-    final open = _ease((t - .05) / .9);
-    if (open <= 0) return;
-    const count = 22;
-    for (final (layer, color) in [const Color(0xFFFFCF70), tone.petal].indexed) {
-      final path = Path();
-      for (var i = layer; i < count; i += 2) {
-        final f = i * .618 % 1;
-        final a = t * (layer == 0 ? .12 : -.09) + (i + .5 * f) * math.pi * 2 / count;
-        final half = .014 + .03 * f;
-        final r = reach * open;
-        path
-          ..moveTo(center.dx, center.dy)
-          ..lineTo(
-            center.dx + math.cos(a - half) * r,
-            center.dy + math.sin(a - half) * r,
-          )
-          ..lineTo(
-            center.dx + math.cos(a + half) * r,
-            center.dy + math.sin(a + half) * r,
-          )
-          ..close();
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: .1),
-              color.withValues(alpha: .6),
-              color.withValues(alpha: 0),
-            ],
-            stops: const [0, .35, 1],
-          ).createShader(
-            Rect.fromCircle(
-              center: center,
-              // 先は薄れて消える（切れ目を見せない）。花の色の筋は少し短く
-              radius: reach * open * (layer == 0 ? .95 : .78),
-            ),
-          ),
-      );
-    }
-  }
-
-  void _ring(Canvas canvas, Offset center, double reach, double p, int i) {
-    if (p <= 0 || p >= 1) return;
-    final e = _ease(p);
-    canvas.drawCircle(
-      center,
-      26 + reach * e,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5 * (1 - e) + 1
-        ..color = (i.isEven ? tone.line : tone.petal).withValues(
-          alpha: .85 * (1 - e),
-        ),
-    );
-  }
-
-  /// 花びらと小さな花、きらめきが、まん中から外へ舞い散る。
-  void _burst(
-    Canvas canvas,
-    Offset center,
-    Size size,
-    double t,
-    int count,
-    int seed,
-  ) {
-    if (t <= 0 || t >= 2.2) return;
-    final p = t / 2.2, e = _ease(t / 1.5);
-    final fade = (1 - p) < .45 ? (1 - p) / .45 : 1.0;
-    for (var i = 0; i < count; i++) {
-      final f = (i + seed) * .618 % 1, a = (i + seed) * 2.399;
-      final far = (.26 + .34 * f) * e;
-      final at =
-          center +
-          Offset(
-            math.cos(a) * far * size.width * 1.15,
-            math.sin(a) * far * size.height * .95 + 46 * p * p,
-          );
-      if (i % 5 == 0) {
-        paintGardenSparkle(
-          canvas,
-          at,
-          (7 + 7 * f) * (.55 + .45 * math.sin(t * 9 + i)) * fade,
-          tone.line.withValues(alpha: .9 * fade),
-        );
-      } else if (i % 5 == 1) {
-        canvas.save();
-        canvas.translate(at.dx, at.dy);
-        canvas.rotate(t * (1 + f) + i);
-        paintGardenFlower(canvas, Offset.zero, (6 + 5 * f) * fade);
-        canvas.restore();
-      } else {
-        final roll = t * (2.2 + 2 * f) + i;
-        paintGardenPetal(
-          canvas,
-          at,
-          8 + 8 * f,
-          a + roll * .4,
-          roll,
-          tone.petal,
-          .95 * fade,
-        );
-      }
-    }
-  }
-
-  /// 見出しを囲む花の輪。まわりながら、順に咲く。
-  void _wreath(Canvas canvas, Offset center, double r, double t) {
-    final p = ((t - .15) / 1.0).clamp(0.0, 1.0);
-    if (p <= 0) return;
-    final spin = t * .12 - math.pi / 2;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: r),
-      spin,
-      math.pi * 2 * Curves.easeInOut.transform(p),
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
-        ..color = tone.line.withValues(alpha: .8),
-    );
-    const count = 20;
-    for (var i = 0; i < count; i++) {
-      final bloom = Curves.easeOutBack.transform(
-        ((p * (count + 4) - i) / 4).clamp(0.0, 1.0),
-      );
-      if (bloom <= 0) break;
-      final a = spin + math.pi * 2 * i / count;
-      final at = center + Offset(math.cos(a), math.sin(a)) * r;
-      switch (i % 4) {
-        case 0:
-          paintGardenFlower(canvas, at, 11 * bloom);
-        case 2:
-          paintGardenFlower(canvas, at, 7 * bloom);
-        default:
-          paintGardenPetal(canvas, at, 9 * bloom, a + 1.2, .6, tone.petal, .9);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(BattleFanfarePainter old) =>
-      old.tone.petal != tone.petal || old.glad != glad;
 }
 
 /// 飾りの文字の1文字。白い縁取りで、どの絵の上でも読めるようにする。

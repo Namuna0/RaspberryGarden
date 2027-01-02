@@ -8,6 +8,7 @@ import '../api/api_client.dart';
 import '../api/battle_api.dart';
 import '../models/battle_status.dart';
 import '../models/pending_gain.dart';
+import '../navigation/garden_passage.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
@@ -592,8 +593,13 @@ class _BattlePageState extends State<BattlePage>
     ];
     return steps.isEmpty
         ? null
-        : BattleCutIn.progress(steps, total: status.rolls.length);
+        : BattleCutIn.progress(steps, total: status.rolls.length, lead: _walkLead);
   }
+
+  /// 進行ロールの初めの1回を出すまでの間。冒険の画面から入れ替わってきたところなら、帳が開くまで待つ。
+  int get _walkLead => widget.embedded && !_loaded
+      ? GardenPassage.lead.inMilliseconds
+      : 450;
 
   /// 案内も自分の番も来ないまま止まっていないかを見張る（止まっていたら「処理を再開」を出す）。
   void _watchStuck() {
@@ -1551,6 +1557,7 @@ class _BattlePageState extends State<BattlePage>
       key: ValueKey('${run.area}|${run.from}|${[for (final r in run.rolls) r.die]}'),
       run: run,
       closeLabel: label,
+      lead: _walkLead,
       pending: _gains,
       filed: _filed,
       fileLater: _filesLater,

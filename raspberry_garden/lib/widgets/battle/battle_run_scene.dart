@@ -19,10 +19,14 @@ class BattleRunScene extends StatefulWidget {
     this.fileLater = false,
     this.onFile,
     this.closeLabel = '閉じる',
+    this.lead = 450,
   });
 
   final BattleRun run;
   final String closeLabel;
+
+  /// 初めの1回を出すまでの間（ミリ秒）。
+  final int lead;
 
   /// 結果を閉じる。null のときは押せない（処理中など）。
   final VoidCallback? onClose;
@@ -42,6 +46,7 @@ class _BattleRunSceneState extends State<BattleRunScene>
   late final BattleCutIn _walk = BattleCutIn.progress(
     widget.run.steps,
     total: widget.run.rolls.length,
+    lead: widget.lead,
   );
 
   late final AnimationController _clock =

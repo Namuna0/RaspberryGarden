@@ -32,7 +32,44 @@ BattleActor _actor(
 }
 
 void main() {
-  testWidgets('減ったゲージは暗い影を残して追い、増えるゲージは明るい色が先に伸びる', (tester) async {
+  testWidgets('連戦で同じ名前の次のエネミーが出たら、前の空のゲージを引き継がず、はじめから満ちている', (tester) async {
+    Future<void> show(double hp) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BattleUnit(
+            actor: BattleActor(
+              id: 'スライム',
+              name: 'スライム',
+              team: '敵',
+              isNpc: true,
+              mine: false,
+              state: '',
+              act: 0,
+              resources: [BattleResource(name: 'HP', value: hp, max: 100)],
+              buffs: const [],
+            ),
+            width: 120,
+            active: false,
+          ),
+        ),
+      ),
+    );
+    await show(100);
+    await show(0);
+    await tester.pumpAndSettle();
+    await show(100);
+    await tester.pump();
+    final bars = tester.widgetList<FractionallySizedBox>(
+      find.descendant(
+        of: find.byType(BattleUnit),
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(bars.map((b) => b.widthFactor), everyElement(1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('減ったゲージは淡い影を残して追い、増えるゲージは明るい色が先に伸びる', (tester) async {
     Future<void> show(double hp) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -70,7 +107,7 @@ void main() {
     var [back, front] = bars();
     expect(back.$1, closeTo(1, .001));
     expect(front.$1, closeTo(.4, .001));
-    expect(back.$2.computeLuminance(), lessThan(front.$2.computeLuminance()));
+    expect(back.$2.computeLuminance(), greaterThan(front.$2.computeLuminance()));
     await tester.pumpAndSettle();
     expect(bars().map((b) => b.$1), everyElement(closeTo(.4, .001)));
 

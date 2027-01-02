@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../models/battle_status.dart';
+import '../garden_magic.dart';
 
 /// 肖像（アイコン）の動き。
 enum BattleCueMotion {
@@ -197,7 +198,7 @@ const battleCueMagic = Color(0xFF2F7BEA);
 const battleCueHeal = Color(0xFF3CCB7F);
 const battleCueBuff = Color(0xFFF2B63C);
 const battleCueDebuff = Color(0xFF8E5BD0);
-const battleCueDown = Color(0xFF4A3550);
+const battleCueDown = Color(0xFFD6407F);
 const battleCueFail = Color(0xFF9A93A0);
 const battleCueWind = Color(0xFF5EC8E8);
 
@@ -826,11 +827,11 @@ class _CuePainter extends CustomPainter {
         }
 
       case BattleCueShape.fall:
-        // 肖像が暗く沈み、かけらが下へ散る
+        // 肖像が薔薇色に染まって沈み、花びらが下へ散る
         canvas.drawCircle(
           c,
           r + 1,
-          Paint()..color = color.withValues(alpha: .6 * math.sin(math.pi * t)),
+          Paint()..color = color.withValues(alpha: .42 * math.sin(math.pi * t)),
         );
         canvas.drawCircle(
           c,
@@ -842,14 +843,7 @@ class _CuePainter extends CustomPainter {
         for (var i = 0; i < 6; i++) {
           final x = c.dx + (i - 2.5) * 9;
           final y = c.dy + r * .4 + (14 + i % 3 * 6) * t * t * 2;
-          canvas.save();
-          canvas.translate(x, y);
-          canvas.rotate(t * 5 + i);
-          canvas.drawRect(
-            Rect.fromCenter(center: Offset.zero, width: 5, height: 3),
-            Paint()..color = color.withValues(alpha: fade),
-          );
-          canvas.restore();
+          paintGardenPetal(canvas, Offset(x, y), 6, t * 3 + i, t * 5 + i, color, fade);
         }
 
       case BattleCueShape.notes:
