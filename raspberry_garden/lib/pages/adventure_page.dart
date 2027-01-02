@@ -245,9 +245,9 @@ class _AdventurePageState extends State<AdventurePage>
   void initState() {
     super.initState();
     if (widget.active) _refresh();
-    // 戦闘を出しているあいだは、戦闘の画面が読み直す（冒険の画面は読まない）
+    // 戦闘へ入れ替えているあいだと、戦闘を出しているあいだは、戦闘の画面が読み直す（冒険の画面は読まない）
     _timer = Timer.periodic(_interval, (_) {
-      if (widget.active && !_inBattle) _refresh();
+      if (widget.active && !_inBattle && !_entering) _refresh();
     });
   }
 
@@ -272,7 +272,8 @@ class _AdventurePageState extends State<AdventurePage>
   }
 
   /// 読み直す。[fresh] なら、読んでいる途中のもの（操作を送る前に読み始めたもの）が終わってから、もう一度読む。
-  Future<void> _refresh({bool fresh = false}) async {
+  /// [hold] なら、読んだ内容をまだ画面に出さず [_held] に取っておく（結果を見せる演出より先に、結果が分からないように）。
+  Future<void> _refresh({bool fresh = false, bool hold = false}) async {
     if (_refreshing) {
       if (!fresh) return;
       while (_refreshing && mounted) {
@@ -317,6 +318,8 @@ class _AdventurePageState extends State<AdventurePage>
       // エリアを移ったときは、ページの切り替えと同じように、魔法陣を見せながら次のエリアに替える
       if (starts) {
         // 中身は、消えてから替える
+      } else if (hold) {
+        _held = show;
       } else if (moved && !status.battle && !_inBattle && !_passage.running) {
         closePromptSheet();
         await _passage.run(
@@ -344,7 +347,7 @@ class _AdventurePageState extends State<AdventurePage>
           (status.prompt?.key != _answeredKey || _answerLate)) {
         setState(() => _answeredKey = null);
       }
-      if (starts) return;
+      if (starts || hold) return;
       _offerNews();
       // 初めて読んだとき・エリアを移ったとき・戦闘が終わったときは、宣言できることも読み直す
       if (!status.battle &&
@@ -364,6 +367,18 @@ class _AdventurePageState extends State<AdventurePage>
     } finally {
       _refreshing = false;
     }
+  }
+
+  /// 読んだけれど、まだ画面に出していない内容を出すもの。
+  VoidCallback? _held;
+
+  /// 取っておいた内容を画面に出し、宣言できることも読み直す。
+  void _showHeld() {
+    final show = _held;
+    _held = null;
+    if (show == null) return;
+    show();
+    unawaited(_loadChoices());
   }
 
   /// 今宣言できることを読む（チャンネルには何も出さない）。
@@ -869,13 +884,18 @@ class _AdventurePageState extends State<AdventurePage>
     _cancelled = false;
     // 進行ロールの結果は、戦闘の画面の中で見せる（遭遇したら戦闘、しなければ1回ずつの進行）。窓は出さない
     if (done?.run case final run?) {
-      if (!_entering &&
-          !(_status?.battle ?? false) &&
-          !run.steps.any((r) => r.encounter)) {
-        _run = run;
-        _openBattle();
+      if (!run.peaceful || _entering || (_status?.battle ?? false)) {
+        _showHeld();
+        return;
       }
-      return;
+      if (!_passage.running) {
+        _run = run;
+        // 冒険の画面の中身は、消えてから替える（先に替えると、振る前に「達成済み」などが見えてしまう）
+        _openBattle(_showHeld);
+        return;
+      }
+      // ほかの入れ替えの途中で出せないときは、結果の窓で見せる
+      _showHeld();
     }
     await _showResult(
       results.length == 1 && stopped.isEmpty
@@ -1276,7 +1296,10 @@ class _AdventurePageState extends State<AdventurePage>
             }
             _sending = true;
             try {
-              await _refresh(fresh: true);
+              // 遭遇しなかった進行ロールは、1回ずつ見せてから結果が分かるように、読んだ内容をまだ出さない
+              final hold = outcome.run?.peaceful ?? false;
+              await _refresh(fresh: true, hold: hold);
+              if (hold) return outcome;
               // 所持金や回数が変わったので、宣言できることを読み直す（続けて採取できるかも、これで分かる）
               await _loadChoices();
             } finally {

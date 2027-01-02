@@ -2408,6 +2408,67 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('遭遇しなかった進行ロールは、見せ終わるまで、冒険の画面に達成済みと出さない', (tester) async {
+    const reason = '進行ロールは達成済みです。同じエリアへ移動しなおすまで、もう一度は振れません。';
+    final server = _Server()..choices = [_oneShot('進行・エンカウント')];
+    server.onDeclare = (_) {
+      server
+        ..choices = [_oneShot('移動しなおす・セーム平原')]
+        ..unavailable = {'進行・エンカウント': reason}
+        ..adventure = {
+          ...server.adventure,
+          'gains': [
+            {'item': '薬草', 'count': 1, 'lists': ['素材']},
+          ],
+        };
+      return {
+        'status': 'done',
+        'log': <Object>[],
+        'run': {
+          'area': 'セーム平原', 'from': 0, 'to': 1, 'closing': '進行ロール達成', //
+          'records': <Object>[],
+          'rolls': [
+            {'step': 1, 'die': 10, 'text': '何もなし', 'encounter': false, 'done': true},
+          ],
+        },
+      };
+    };
+    await tester.pumpWidget(
+      MaterialApp(home: AdventurePage(session: server.session())),
+    );
+    await _settle(tester, 10);
+    await tester.scrollUntilVisible(find.text('エンカウント'), 200);
+    await tester.pump();
+    await tester.tap(find.text('エンカウント'));
+    await _settle(tester, 10);
+    await tester.tap(find.text('宣言'));
+
+    // 戦闘の画面に替わるまで、冒険の画面は宣言する前のまま
+    var before = 0;
+    while (find.byType(BattlePage).evaluate().isEmpty) {
+      expect(before++, lessThan(100));
+      expect(find.text('エンカウント'), findsOneWidget);
+      expect(find.text(reason), findsNothing);
+      expect(find.textContaining('入手を記録する'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(before, greaterThan(20));
+
+    // 入手は、戦闘の画面の結果に出る。戻ったら、新しい内容になっている
+    await _settle(tester, 200);
+    await tester.tap(find.text('入手を記録する（記録先を選ぶ）'));
+    await _settle(tester, 20);
+    await tester.tap(find.text('あとで記録する'));
+    await _settle(tester, 20);
+    await tester.tap(find.text('冒険に戻る'));
+    await _settle(tester, 60);
+    expect(find.byType(BattlePage), findsNothing);
+    await tester.scrollUntilVisible(find.text(reason), 200);
+    expect(find.text('エンカウント'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('共通商店はボタンで開き、店の「購入」から品を選べる', (tester) async {
     final server = _Server()
       ..adventure = _adventure(commonShop: true)

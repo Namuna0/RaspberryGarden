@@ -338,6 +338,9 @@ class BattleRun {
     for (final r in rolls)
       if (r.step > from && r.step <= to) r,
   ];
+
+  /// 今回進んだところで、一度も遭遇しなかったか。
+  bool get peaceful => !steps.any((r) => r.encounter);
 }
 
 /// 戦場の出来事。kind は encounter（遭遇）・progress（進行ロール）・skill（スキルの発動と成否）・approach（接近）・drop（ドロップ）・
