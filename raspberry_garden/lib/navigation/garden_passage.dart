@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../widgets/garden_wreath.dart';
+import '../widgets/petal_gust.dart';
 import 'page_fade.dart';
 
 /// 冒険の画面の中で、エリアを移ったとき・町と戦闘を入れ替えるときの演出の進み。
@@ -11,17 +11,23 @@ import 'page_fade.dart';
 class GardenPassage {
   GardenPassage(TickerProvider vsync)
     : clock = AnimationController(vsync: vsync, upperBound: 2),
-      _wind = AnimationController(vsync: vsync, duration: _windLength);
+      _wind = AnimationController(vsync: vsync, duration: _windLength) {
+    PetalGustPainter.load();
+  }
 
   final AnimationController clock;
 
-  /// 花の輪を回す時計。次の画面を待つあいだも、花が止まって見えないように、[clock] とは別に進める。
+  /// 花びらを流す時計。次の画面を待つあいだも、花が止まって見えないように、[clock] とは別に進める。
   final AnimationController _wind;
   static const _windLength = Duration(seconds: 8);
 
   /// 始まってからの秒数。
   double get seconds =>
       _wind.value * _windLength.inMilliseconds / Duration.millisecondsPerSecond;
+
+  /// 画面を入れ替えた時の秒数（まだなら null）。
+  double? get turnedAt => _turnedAt;
+  double? _turnedAt;
 
   /// 花を舞わせるときは、花がよく見えるように、静かな入れ替えより少し長くする。
   static const _petalHalf = Duration(milliseconds: 750);
@@ -63,6 +69,7 @@ class GardenPassage {
     }
     _running = true;
     _calm = calm;
+    _turnedAt = null;
     clock.value = 0;
     final half = calm ? PageVeil.duration : _petalHalf;
     if (!calm) unawaited(_wind.forward(from: 0));
@@ -70,6 +77,7 @@ class GardenPassage {
     turn();
     if (ready != null) await ready.timeout(_wait, onTimeout: () {});
     if (!_running) return;
+    _turnedAt = seconds;
     await clock.animateTo(2, duration: half);
     _running = false;
     clock.value = 0;
@@ -125,9 +133,10 @@ class GardenPassageArt extends StatelessWidget {
               if (!passage.calm)
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: GardenWreathPainter(
+                    painter: PetalGustPainter(
                       progress: () => passage.clock.value,
                       seconds: () => passage.seconds,
+                      turnedAt: () => passage.turnedAt,
                       repaint: Listenable.merge([passage.clock, passage._wind]),
                     ),
                   ),
