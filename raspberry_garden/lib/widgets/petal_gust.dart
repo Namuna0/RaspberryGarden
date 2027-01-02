@@ -33,7 +33,7 @@ class PetalGustPainter extends CustomPainter {
   final double? Function() turnedAt;
 
   /// 花びらの濃さ。
-  static const opacity = .92;
+  static const opacity = .1;
 
   static ui.Image? _sheet;
   static Future<void>? _loading;
