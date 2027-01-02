@@ -32,7 +32,6 @@ class BattleCutIn {
     this.enemies = const [],
     this.rolls = const [],
     this.total = 0,
-    this.lead = 450,
     this.lines = const [],
     this.allyRoll,
     this.enemyRoll,
@@ -58,9 +57,6 @@ class BattleCutIn {
 
   /// 進行ロール：全部で何回か（[rolls] は、今回見せる分だけ）。
   final int total;
-
-  /// 進行ロール：初めの1回を出すまでの間（ミリ秒）。画面の切り替わりや、前の並びが消えるのと重ねない。
-  final int lead;
 
   /// 行動順ロール：両チームの平均。
   final double? allyRoll;
@@ -98,13 +94,16 @@ class BattleCutIn {
   static const walkRoll = 720.0;
   static const _walkTail = 260;
 
+  /// 初めの1回を出すまでの間（画面の切り替わりや、前の並びが消えるのと重ねない）。
+  static const _walkLead = 450;
+
   /// 進行ロール1回分を見せている長さ（起きたことがあれば、読めるように長くする）。
   static int walkTime(BattleProgressRoll r) =>
       1600 + (r.encounter ? 350 : 0) + math.min(r.notes.length, 4) * 450;
 
   /// 進行ロール：始まって [ms] ミリ秒のときに見せている回と、その回が始まってからの時間。
   (int index, double at) walkAt(double ms) {
-    var left = ms - lead;
+    var left = ms - _walkLead;
     for (final (i, r) in rolls.indexed) {
       if (left < walkTime(r) || i == rolls.length - 1) return (i, left);
       left -= walkTime(r);
@@ -116,20 +115,18 @@ class BattleCutIn {
   static BattleCutIn progress(
     List<BattleProgressRoll> rolls, {
     required int total,
-    int lead = 450,
   }) => BattleCutIn(
     kind: BattleCutInKind.progress,
     title: '進行ロール',
     phaseName: '進行ロール',
     rolls: rolls,
     total: total,
-    lead: lead,
   );
 
   /// 出している長さ。
   Duration get duration => switch (kind) {
     BattleCutInKind.progress => Duration(
-      milliseconds: rolls.fold(lead + _walkTail, (sum, r) => sum + walkTime(r)),
+      milliseconds: rolls.fold(_walkLead + _walkTail, (sum, r) => sum + walkTime(r)),
     ),
     BattleCutInKind.opening => Duration(
       milliseconds: math.min(2200 + 220 * (rolls.length + lines.length), 4400),

@@ -70,20 +70,21 @@ class BattleField extends StatelessWidget {
     this.actions,
   });
 
-  /// 進行ロールを1回ずつ見せているあいだ、並びを出さない（遭遇する前に、エネミーを見せない）。
+  /// 進行ロールを1回ずつ見せているあいだと、戦闘開始のアニメのあいだ、並びを出さない
+  /// （遭遇する前にエネミーを見せない。並びの場所が変わるところも見せない）。
   final bool hidden;
 
   /// 参加者を集めているあいだ、並びの下に出す「参加」「戦闘開始」。[board] と同じところで広げ直す。
   final Widget? actions;
 
   /// 参加者を集めているあいだ、並びの上に出す進行ロールの一覧。
-  /// 始まったら、戦闘開始のアニメで並びが薄くなってから広げる（並びが動くところを見せない）。
+  /// 始まったら、戦闘開始のアニメで並びが消えてから広げる（並びが動くところを見せない）。
   final Widget? board;
 
   /// 今の番の人（演出で見せている行動の人）。無ければ status のもの。
   final String? actingId;
 
-  /// 戦闘開始・戦闘終了のアニメのあいだ、文字と重ならないように、キャラクターを薄くする。
+  /// 戦闘終了のアニメからあと、文字と重ならないように、キャラクターを薄くする。
   final bool hushed;
 
   /// 戦場に出すキャラクター（HP などの見え方）。無ければ status のもの。
@@ -137,8 +138,9 @@ class BattleField extends StatelessWidget {
   }
 
   Widget _edge(Widget? child) => AnimatedSize(
+    // 並びがすっかり消えてから、一度に広げ直す（並びが滑って動くところを見せない）
     duration: const Duration(milliseconds: 700),
-    curve: const Interval(.55, 1, curve: Curves.easeInOut),
+    curve: const Threshold(.55),
     child: child ?? const SizedBox(width: double.infinity),
   );
 

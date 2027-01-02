@@ -163,16 +163,19 @@ void main() {
     };
     await tester.tap(find.text('戦闘開始'));
 
-    // ボタンと一覧が消えて並びの場所が変わるのは、キャラクターが薄くなっているあいだだけ
-    final name = find.descendant(of: find.byType(BattleField), matching: find.text('スライム')).first;
-    var at = tester.getCenter(name);
+    // ボタンと一覧が消えて並びの場所が変わるのは、キャラクターがすっかり消えているあいだだけ（味方もエネミーも。横は、今の番の印が名前に付くと動く）
+    List<Offset> places() => [
+      for (final name in ['スライム', 'ゾルファ'])
+        tester.getCenter(find.descendant(of: find.byType(BattleField), matching: find.text(name)).first),
+    ];
+    var at = places();
     var moved = 0;
     for (var i = 0; i < 700; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final next = tester.getCenter(name);
-      if ((next - at).distance > .01) {
+      final next = places();
+      if ([for (var n = 0; n < 2; n++) (next[n].dy - at[n].dy).abs()].any((d) => d > .01)) {
         moved++;
-        expect(_unitsOpacity(tester), lessThan(.14), reason: '$i コマ目');
+        expect(_unitsOpacity(tester), lessThan(.01), reason: '$i コマ目');
       }
       at = next;
     }
@@ -276,6 +279,9 @@ void main() {
     }
     expect(server.posts.single.$2, '?battle close');
     expect(closed, 1);
+    // 消えていくあいだは、最後に見ていた画面のまま（急に空の画面にしない）
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('残りの進行では、エネミーと遭遇しませんでした。'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

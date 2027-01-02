@@ -24,9 +24,8 @@ const _gold = Color(0xFFFFE5C5);
 const _damage = Color(0xFFC8254F);
 
 /// HP のゲージ。スキンに関わらず同じ色にする（黒のスキンでアクセント色にすると、バーが黒く沈むため）。
-/// エネミーは、空の部分（淡い桃色）と見分けられるように、はっきりした赤紫にする。
-const _hpAlly = Color(0xFFF0709A);
-const _hpEnemy = Color(0xFFDB79D2);
+const _hp = Color(0xFFF0709A);
+const _act = Color(0xFFF5C862);
 const _heal = Color(0xFF2E9C73);
 // 攻撃を受けたときの衝撃。〈物理〉は赤、〈魔法〉は青。
 const _impactPhysical = Color(0xFFE5303A);
@@ -175,13 +174,6 @@ class BattleUnit extends StatelessWidget {
                                 away: away,
                               ),
                             ),
-                        // ACT（行動に使う大事な値）は、アイコンのすぐ下に付ける。アイコンと一緒に前へ出る。
-                        Positioned(
-                          left: -24,
-                          right: -24,
-                          bottom: -_ActBadge.overhang,
-                          child: Center(child: _ActBadge(act: actor.act)),
-                        ),
                         // 衝撃はアイコンより大きいので、場所を取らずに上に重ねる
                         //（大きさで並びが変わると、アイコンの位置がずれる）。
                         if (impacts.isNotEmpty)
@@ -332,8 +324,7 @@ class BattleUnit extends StatelessWidget {
                 ],
               ),
             ),
-            // アイコンの下に付けた ACT の分だけ空ける。
-            const SizedBox(height: 1 + _ActBadge.overhang),
+            const SizedBox(height: 2),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
@@ -379,6 +370,11 @@ class BattleUnit extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 3),
+            // ACT（行動に使う大事な値）は、ほかのゲージの上に、1本だけ横に長く出す
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: _ActGauge(act: actor.act),
+            ),
             _Gauges(resources: gauges, enemy: enemy),
             const SizedBox(height: 2),
             Text(
@@ -703,22 +699,24 @@ class _Gauges extends StatelessWidget {
   Widget _gauge(BattleResource resource) =>
       _Gauge(
         resource: resource,
-        color: colorOf(resource.name, enemy),
-        trail: trailOf(resource.name, enemy),
+        color: colorOf(resource.name),
+        trail: trailOf(resource.name),
         enemy: enemy,
       );
 
   /// 減った分の影の色：ゲージと同じ色を淡くしたもの（濃い色や濁った色にせず、ふわりと残って消えるように見せる）。
-  static Color trailOf(String name, bool enemy) => switch (name) {
-    'HP' => enemy ? const Color(0xFFF2B0E9) : const Color(0xFFFFA9C3),
+  static Color trailOf(String name) => switch (name) {
+    'HP' => const Color(0xFFFFB3CA),
+    'ACT' => const Color(0xFFFBE3A4),
     'SP' => const Color(0xFFFFCDAA),
     'SAN' => const Color(0xFFA3C8EC),
     'MP' => const Color(0xFFD5BAF0),
     _ => AppColors.raspberryLight,
   };
 
-  static Color colorOf(String name, bool enemy) => switch (name) {
-    'HP' => enemy ? _hpEnemy : _hpAlly,
+  static Color colorOf(String name) => switch (name) {
+    'HP' => _hp,
+    'ACT' => _act,
     'SP' => _amber,
     'SAN' => _sky,
     'MP' => _lavender,
@@ -799,8 +797,10 @@ class _GaugeState extends State<_Gauge> {
     final resource = widget.resource;
     final color = widget.color;
     final ratio = _ratioOf(resource);
-    String label(double value) =>
-        '${resource.name} ${formatNumber(value)}/${formatNumber(resource.max)}';
+    // ACT には上限が無いので、今の値だけを書く
+    String label(double value) => resource.name == 'ACT'
+        ? 'ACT ${formatNumber(value)}'
+        : '${resource.name} ${formatNumber(value)}/${formatNumber(resource.max)}';
     return ClipRRect(
       borderRadius: BorderRadius.circular(_Gauge.height / 2),
       child: SizedBox(
@@ -864,44 +864,35 @@ Widget _bar(double ratio, Color color, Duration duration, Curve curve) =>
       ),
     );
 
-/// ACT の札。アイコンの下端に重ねて出す。0 のときは薄くする（もう行動できない）。
-class _ActBadge extends StatelessWidget {
-  const _ActBadge({required this.act});
+/// ACT のゲージ。ACT には上限が無いので、ターンの開始時に得る量（10）を満タンとし、
+/// 効果でそれより多く得たターンは、得たときの量を満タンとして減り方を見せる。
+class _ActGauge extends StatefulWidget {
+  const _ActGauge({required this.act});
 
   final double act;
 
-  /// アイコンの下へはみ出す高さ。
-  static const double overhang = 6;
+  @override
+  State<_ActGauge> createState() => _ActGaugeState();
+}
+
+class _ActGaugeState extends State<_ActGauge> {
+  static const _base = 10.0;
+
+  late double _full = math.max(_base, widget.act);
 
   @override
-  Widget build(BuildContext context) {
-    final empty = act <= 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-      decoration: BoxDecoration(
-        color: empty ? Colors.white : _gold,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: empty ? AppColors.blush : _amber, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.raspberry.withValues(alpha: 0.14),
-            blurRadius: 3,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Text(
-        'ACT ${formatNumber(act)}',
-        maxLines: 1,
-        style: TextStyle(
-          color: empty ? AppColors.inkSoft : AppColors.ink,
-          fontSize: 10,
-          height: 1.2,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
+  void didUpdateWidget(_ActGauge old) {
+    super.didUpdateWidget(old);
+    if (widget.act > old.act) _full = math.max(_base, widget.act);
   }
+
+  @override
+  Widget build(BuildContext context) => _Gauge(
+    resource: BattleResource(name: 'ACT', value: widget.act, max: _full),
+    color: _Gauges.colorOf('ACT'),
+    trail: _Gauges.trailOf('ACT'),
+    enemy: false,
+  );
 }
 
 /// 数字が跳ねてから上へ浮かんで消える演出。白い縁取りで、どの背景でも読めるようにする。

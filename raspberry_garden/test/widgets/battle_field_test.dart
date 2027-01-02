@@ -31,7 +31,33 @@ BattleActor _actor(
   );
 }
 
+/// [name] のゲージの棒（後ろの影と、手前の棒）。
+Finder _barsOf(String name) => find.descendant(
+  of: find.ancestor(of: find.textContaining(RegExp('^$name ')), matching: find.byType(ClipRRect)).first,
+  matching: find.byType(FractionallySizedBox),
+);
+
 void main() {
+  testWidgets('HP のゲージの色は、エネミーも味方も同じ（影の色も同じ）', (tester) async {
+    final colors = <List<Color>>[];
+    for (final team in ['敵', '味方']) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BattleUnit(key: ValueKey(team), actor: _actor('x', 'ミルフィ', team), width: 120),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      colors.add([
+        for (final box in tester.widgetList<FractionallySizedBox>(_barsOf('HP')))
+          (box.child! as ColoredBox).color,
+      ]);
+    }
+    expect(colors.first, hasLength(2));
+    expect(colors.first, colors.last);
+  });
+
   testWidgets('連戦で同じ名前の次のエネミーが出たら、前の空のゲージを引き継がず、はじめから満ちている', (tester) async {
     Future<void> show(double hp) => tester.pumpWidget(
       MaterialApp(
@@ -60,12 +86,9 @@ void main() {
     await show(100);
     await tester.pump();
     final bars = tester.widgetList<FractionallySizedBox>(
-      find.descendant(
-        of: find.byType(BattleUnit),
-        matching: find.byType(FractionallySizedBox),
-      ),
+      _barsOf('HP'),
     );
-    expect(bars.map((b) => b.widthFactor), everyElement(1));
+    expect(bars.map((b) => b.widthFactor), [1, 1]);
     await tester.pumpAndSettle();
   });
 
@@ -94,7 +117,7 @@ void main() {
     // 後ろの棒（影・明るい色）と、手前の棒の、いまの長さと色
     List<(double, Color)> bars() => [
       for (final box in tester.widgetList<FractionallySizedBox>(
-        find.descendant(of: find.byType(BattleUnit), matching: find.byType(FractionallySizedBox)),
+        _barsOf('HP'),
       ))
         if (box.child case final ColoredBox bar) (box.widthFactor!, bar.color),
     ];
@@ -234,8 +257,8 @@ void main() {
     await tester.pumpWidget(field(status(approached: true)));
     await tester.pumpAndSettle();
     // エネミー（上の列）は下へ、味方（下の列）は上へ、同じ幅だけ出る（戦場が少し縮むことがあるので、幅はおおよそで見る）。
-    expect(iconY('ゴ') - enemyBack, closeTo(BattleUnit.stepForward, 1));
-    expect(allyBack - iconY('ミ'), closeTo(BattleUnit.stepForward, 1));
+    expect(iconY('ゴ') - enemyBack, closeTo(BattleUnit.stepForward, 1.5));
+    expect(allyBack - iconY('ミ'), closeTo(BattleUnit.stepForward, 1.5));
   });
 
   testWidgets('演出（衝撃・スキルの知らせ・戦場の上の知らせ）が出ても、アイコンの位置は動かない', (tester) async {

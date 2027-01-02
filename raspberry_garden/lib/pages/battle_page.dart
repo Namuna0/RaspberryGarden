@@ -8,7 +8,6 @@ import '../api/api_client.dart';
 import '../api/battle_api.dart';
 import '../models/battle_status.dart';
 import '../models/pending_gain.dart';
-import '../navigation/garden_passage.dart';
 import '../session/app_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/battle/battle_controls.dart';
@@ -593,13 +592,8 @@ class _BattlePageState extends State<BattlePage>
     ];
     return steps.isEmpty
         ? null
-        : BattleCutIn.progress(steps, total: status.rolls.length, lead: _walkLead);
+        : BattleCutIn.progress(steps, total: status.rolls.length);
   }
-
-  /// 進行ロールの初めの1回を出すまでの間。冒険の画面から入れ替わってきたところなら、帳が開くまで待つ。
-  int get _walkLead => widget.embedded && !_loaded
-      ? GardenPassage.lead.inMilliseconds
-      : 450;
 
   /// 案内も自分の番も来ないまま止まっていないかを見張る（止まっていたら「処理を再開」を出す）。
   void _watchStuck() {
@@ -1557,7 +1551,6 @@ class _BattlePageState extends State<BattlePage>
       key: ValueKey('${run.area}|${run.from}|${[for (final r in run.rolls) r.die]}'),
       run: run,
       closeLabel: label,
-      lead: _walkLead,
       pending: _gains,
       filed: _filed,
       fileLater: _filesLater,
@@ -1581,9 +1574,11 @@ class _BattlePageState extends State<BattlePage>
         child: Text(_error!, style: TextStyle(color: AppColors.ink)),
       );
     } else if (!inCombat && widget.embedded) {
-      // 冒険の画面の中：戦闘が終わったら冒険の画面に戻す
-      body = const Center(child: CircularProgressIndicator());
+      // 冒険の画面の中：戦闘が終わったら冒険の画面に戻す。
+      // 消えていくあいだは、最後に見ていた画面をそのまま見せる（急に空にしない）
       _finishIfDone();
+      if (_lastPage case final page?) return page;
+      body = const Center(child: CircularProgressIndicator());
     } else if (!inCombat) {
       body = BattleStartCard(
         onStart: _startArea,
@@ -1600,15 +1595,14 @@ class _BattlePageState extends State<BattlePage>
         status: _status,
         actors: _heldActors,
         actingId: _playedCutIn == null ? null : _playedCutIn!.actor?.id ?? '',
-        // 戦闘開始のアニメのあいだと、戦闘終了のアニメからあとは、キャラクターを薄くする
-        hushed:
-            showsResult ||
-            switch (_playedCutIn?.kind) {
-              BattleCutInKind.opening => _cutIn != null,
-              BattleCutInKind.ending => true,
-              _ => false,
-            },
-        hidden: _playedCutIn?.kind == BattleCutInKind.progress,
+        // 戦闘終了のアニメからあとは、キャラクターを薄くする
+        hushed: showsResult || _playedCutIn?.kind == BattleCutInKind.ending,
+        // 進行ロールと戦闘開始のアニメのあいだは出さず、終わったら全員を一緒に浮かべる
+        hidden: switch (_playedCutIn?.kind) {
+          BattleCutInKind.progress => true,
+          BattleCutInKind.opening => _cutIn != null,
+          _ => false,
+        },
         // 参加者を集めるところも、戦場の中で行う（場所は先に取っておき、進行を見せ終えてから浮かべる）
         board: _status.gathering && _status.rolls.length > 1
             ? _Reveal(
@@ -1707,7 +1701,7 @@ class _BattlePageState extends State<BattlePage>
       );
     }
 
-    return GardenPage(
+    final page = GardenPage(
       header: PageHeader(
         title: widget.embedded ? '冒険' : 'バトル',
         icon: widget.embedded ? Icons.explore_rounded : Icons.shield_rounded,
@@ -1717,7 +1711,12 @@ class _BattlePageState extends State<BattlePage>
       body: body,
       footer: [_BattleFooter(children: _footerChildren())],
     );
+    if (inCombat || ended != null) _lastPage = page;
+    return page;
   }
+
+  /// 最後に見せていた戦闘の画面（冒険の画面に戻るときに、消えていくあいだ見せておく）。
+  Widget? _lastPage;
 }
 
 /// 場所は取ったまま、[shown] になったらふわりと現れる（それまでは押せない）。

@@ -133,7 +133,7 @@ void main() {
     expect(find.text('MP 12/20'), findsOneWidget);
   });
 
-  testWidgets('戦場の1体：ACT はアイコンのすぐ下（名前より上）に出し、資源の文字はバーの中に入れる', (tester) async {
+  testWidgets('戦場の1体：ACT もゲージにして HP などの上に出し、資源の文字はバーの中に入れる', (tester) async {
     const actor = BattleActor(
       id: 'p1',
       name: 'ミルフィ',
@@ -153,9 +153,18 @@ void main() {
     final icon = tester.getRect(find.text('ミ'));
     final act = tester.getRect(find.text('ACT 4'));
     final name = tester.getRect(find.text('ミルフィ'));
-    expect(act.top, greaterThan(icon.bottom));
-    expect(act.bottom, lessThanOrEqualTo(name.top));
+    final hp = tester.getRect(find.text('HP 22/30'));
+    expect(act.top, greaterThanOrEqualTo(name.bottom));
+    expect(act.bottom, lessThanOrEqualTo(hp.top));
     expect((act.center.dx - icon.center.dx).abs(), lessThan(1));
+    // ACT はターンの開始時に 10 得るので、10 を満タンとして残りを塗る
+    final fills = tester.widgetList<FractionallySizedBox>(
+      find.descendant(
+        of: find.ancestor(of: find.text('ACT 4'), matching: find.byType(ClipRRect)).first,
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(fills.map((b) => b.widthFactor), everyElement(closeTo(.4, .001)));
 
     // 文字はバー（角の丸い枠）の中に収まる。
     final text = tester.getRect(find.text('HP 22/30'));

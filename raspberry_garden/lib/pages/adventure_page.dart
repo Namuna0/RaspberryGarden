@@ -147,7 +147,7 @@ class _AdventurePageState extends State<AdventurePage>
   /// この画面の中で戦闘を出しているか（冒険の宣言から始まった戦闘。バトルの画面には移らない）。
   bool _inBattle = false;
 
-  /// 戦闘の画面へ入れ替わる途中で、まだ帳に隠れきっていないか。
+  /// 戦闘の画面へ入れ替わる途中で、まだ冒険の画面が消えきっていないか。
   bool _entering = false;
 
   /// 遭遇せずに終わった進行ロール（戦闘の画面の中で、1回ずつ見せて結果を出す）。
@@ -162,8 +162,8 @@ class _AdventurePageState extends State<AdventurePage>
   /// 隠れている画面と、演出を減らす設定では、すぐに入れ替える。
   bool get _still => !widget.active || MediaQuery.disableAnimationsOf(context);
 
-  /// この画面の中で戦闘を出す（レースの帳で包んで、戦場に入れ替える）。
-  /// [show] は、冒険の画面に出す中身の切り替え（帳に隠れてから行う。先に替えると、閉じる前に画面が動いて見える）。
+  /// この画面の中で戦闘を出す（花びらと魔法陣を見せながら、戦場に入れ替える）。
+  /// [show] は、冒険の画面に出す中身の切り替え（消えてから行う。先に替えると、消える前に画面が動いて見える）。
   void _openBattle([VoidCallback? show]) {
     if (_inBattle || _passage.running) return;
     closePromptSheet();
@@ -175,17 +175,13 @@ class _AdventurePageState extends State<AdventurePage>
         if (!mounted) return;
         show?.call();
         setState(() => _inBattle = true);
-      }, ready.future, PassageKind.battle),
+      }, ready.future),
     );
   }
 
   /// 入れ替えの演出を見せる。演出のあいだに届いた案内や入手の窓は、終わってから出す（演出に重ねない）。
-  Future<void> _pass(
-    VoidCallback turn,
-    Future<void> ready,
-    PassageKind kind,
-  ) async {
-    await _passage.run(turn, ready: ready, still: _still, kind: kind);
+  Future<void> _pass(VoidCallback turn, Future<void> ready) async {
+    await _passage.run(turn, ready: ready, still: _still);
     if (mounted && !_inBattle) _offerNews();
   }
 
@@ -225,7 +221,7 @@ class _AdventurePageState extends State<AdventurePage>
       turn();
       return;
     }
-    unawaited(_pass(turn, ready.future, PassageKind.home));
+    unawaited(_pass(turn, ready.future));
   }
 
   final ValueNotifier<_SheetShown?> _sheet = ValueNotifier<_SheetShown?>(null);
@@ -307,13 +303,14 @@ class _AdventurePageState extends State<AdventurePage>
 
       // エリアを移ったときは、ページの切り替えと同じように、魔法陣を見せながら次のエリアに替える
       if (starts) {
-        // 中身は、帳に隠れてから替える
+        // 中身は、消えてから替える
       } else if (moved && !status.battle && !_inBattle && !_passage.running) {
         closePromptSheet();
         await _passage.run(
           show,
           ready: ready.future,
           still: _still,
+          calm: true,
         );
         if (!mounted) return;
       } else {

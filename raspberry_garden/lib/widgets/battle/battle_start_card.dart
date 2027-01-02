@@ -271,7 +271,7 @@ class BattleGatherButtons extends StatelessWidget {
   }
 }
 
-/// 戦場の中に置く、大きなボタン（戦闘開始・参加）。金の縁と小さな花で、下の欄の宣言のボタンと見分けられるようにする。
+/// 戦場の中に置く、大きなボタン（戦闘開始・参加）。淡い縁と小さな花で、下の欄の宣言のボタンと見分けられるようにする。
 class BattleGrandButton extends StatelessWidget {
   const BattleGrandButton({super.key, required this.label, this.onTap});
 
@@ -282,7 +282,6 @@ class BattleGrandButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gold = Color(0xFFE0B36A);
     final shape = BorderRadius.circular(27);
     return Opacity(
       opacity: onTap == null ? .55 : 1,
@@ -293,7 +292,11 @@ class BattleGrandButton extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: AppColors.gradient,
             borderRadius: shape,
-            border: Border.all(color: gold, width: 2),
+            // 縁は、ボタンの桃色になじむ、白に近い淡い色にする
+            border: Border.all(
+              color: Color.lerp(AppColors.blush, Colors.white, .45)!,
+              width: 2,
+            ),
             boxShadow: [
               BoxShadow(
                 color: AppColors.raspberry.withValues(alpha: .35),
